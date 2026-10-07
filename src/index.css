@@ -1,0 +1,1380 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* JWRLCS Design System — professional Rocket League esports interface.
+   Dark navy foundation, electric cyan primary accent, competitive blue
+   structure, red as controlled secondary accent. */
+
+@layer base {
+  :root {
+    /* ── Backgrounds — substantially darker for high contrast ── */
+    --background: 222 44% 3.5%; /* #03060D page background */
+    --background-2: 221 50% 5%; /* #050A13 sidebar/header background */
+    --elevated: 217 50% 8%; /* #07111F raised surface */
+    --card: 215 48% 11.5%; /* #091321 primary card surface */
+    --card-2: 215 46% 14.5%; /* #0D1A2D secondary/raised card */
+    --foreground: 214 40% 98%; /* #F4F8FF primary text */
+    --text-secondary: 214 22% 82%; /* #A8B7CC secondary text */
+    --text-muted: 215 16% 60%; /* #74859D muted text */
+    --text-disabled: 216 14% 43%; /* #5F6B7D disabled text */
+
+    /* ── Popover ── */
+    --popover: 217 46% 10.2%;
+    --popover-foreground: 0 0% 97.6%;
+
+    /* ── Primary: electric cyan ── */
+    --primary: 182 83% 52%; /* #20E4EA */
+    --primary-foreground: 220 39% 4.5%;
+    --primary-2: 218 48% 41.2%; /* #365B9C competitive blue */
+    --cyan-bright: 180 96% 68%; /* #5EFBFC highlight */
+    --blue-deep: 221 54% 31.4%; /* #253D7B deep blue */
+    --electric-blue: 217 100% 60%; /* #2788FF electric blue */
+
+    /* ── Secondary ── */
+    --secondary: 221 54% 31.4%;
+    --secondary-foreground: 0 0% 97.6%;
+
+    /* ── Purple & magenta accents ── */
+    --purple: 258 90% 66%; /* #8B5CF6 */
+    --purple-foreground: 0 0% 100%;
+    --magenta: 310 83% 65%; /* #E64DFF */
+    --magenta-foreground: 0 0% 100%;
+
+    /* ── Gradients ── */
+    --gradient-primary: linear-gradient(
+      135deg,
+      hsl(182 83% 52%),
+      hsl(217 100% 60%)
+    );
+    --gradient-blue-purple: linear-gradient(
+      135deg,
+      hsl(217 100% 60%),
+      hsl(258 90% 66%)
+    );
+    --gradient-purple-magenta: linear-gradient(
+      135deg,
+      hsl(258 90% 66%),
+      hsl(310 83% 65%)
+    );
+    --gradient-gold: linear-gradient(135deg, hsl(42 79% 60%), hsl(38 92% 50%));
+    --gradient-text: linear-gradient(
+      100deg,
+      hsl(182 96% 68%),
+      hsl(217 100% 65%) 60%,
+      hsl(258 90% 70%)
+    );
+
+    /* ── Muted ── */
+    --muted: 217 45% 11.4%;
+    --muted-foreground: 218 18% 62%;
+
+    /* ── Accent: bright cyan ── */
+    --accent: 180 96% 68%;
+    --accent-foreground: 220 39% 4.5%;
+
+    /* ── Destructive: signal red ── */
+    --destructive: 0 99% 66%; /* #FE5555 */
+    --destructive-foreground: 0 0% 97.6%;
+
+    /* ── Functional ── */
+    --success: 152 63% 52%; /* #34D399 win/completed */
+    --success-foreground: 220 39% 4.5%;
+    --warning: 40 89% 61%; /* #F4B942 pending/TBD */
+    --warning-foreground: 220 39% 4.5%;
+    --gold: 42 79% 60%; /* #E9B949 champion */
+    --gold-foreground: 220 39% 4.5%;
+
+    /* ── Borders — higher contrast ── */
+    --border: 210 56% 21%; /* #1A3553 default border */
+    --border-strong: 207 57% 30%; /* #245477 strong border */
+    --input: 217 50% 8%; /* #07111F input background */
+    --ring: 182 96% 56%; /* cyan focus ring */
+
+    --radius: 0.375rem; /* 6px */
+    --radius-sm: 0.375rem; /* 6px controls */
+    --radius-card: 0.625rem; /* 10px standard cards */
+    --radius-panel: 0.875rem; /* 14px feature panels */
+
+    /* ── Shadows ── */
+    --shadow-card: 0 1px 2px hsl(220 40% 2% / 0.4);
+    --shadow-elevated: 0 8px 24px -8px hsl(220 40% 2% / 0.6);
+    --shadow-dialog: 0 16px 48px -12px hsl(220 40% 2% / 0.7);
+    --shadow-glow: 0 0 16px -4px hsl(182 83% 52% / 0.35);
+
+    /* ── Spacing scale ── */
+    --space-1: 0.25rem; /* 4px */
+    --space-2: 0.5rem; /* 8px */
+    --space-3: 0.75rem; /* 12px */
+    --space-4: 1rem; /* 16px */
+    --space-5: 1.25rem; /* 20px */
+    --space-6: 1.5rem; /* 24px */
+    --space-8: 2rem; /* 32px */
+    --space-12: 3rem; /* 48px */
+    --space-16: 4rem; /* 64px */
+
+    /* ── Sidebar — darker than content surfaces ── */
+    --sidebar-background: 221 53% 4%; /* #050A13 */
+    --sidebar-foreground: 215 16% 60%;
+    --sidebar-primary: 182 96% 56%;
+    --sidebar-primary-foreground: 0 0% 97.6%;
+    --sidebar-accent: 215 46% 9%; /* slightly lighter on hover */
+    --sidebar-accent-foreground: 0 0% 97.6%;
+    --sidebar-border: 210 52% 14%;
+    --sidebar-ring: 182 96% 56%;
+
+    /* ── Fonts ── */
+    --font-display: "Oxanium", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-body);
+    font-feature-settings: "tnum";
+    overflow-x: hidden;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--background-2));
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--primary-2));
+  }
+}
+
+@layer utilities {
+  /* ── Shared component primitives ── */
+
+  /* Standard surface card — the workhorse container across the portal.
+     Dark navy, subtle gradient, top-edge highlight, 12px radius. */
+  .surface-card {
+    @apply rounded-xl border border-border bg-card-grad card-edge;
+    transition:
+      border-color 0.18s ease,
+      transform 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+  .surface-card:hover {
+    @apply border-primary/30;
+  }
+
+  /* Hover lift — subtle elevation on interactive cards/links. */
+  .hover-lift {
+    transition:
+      border-color 0.18s ease,
+      transform 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px -12px hsl(220 39% 2% / 0.8);
+  }
+
+  /* Feature panel — larger, slightly more elevated surface for heroes,
+     broadcast cards, and major feature sections. 14px radius. */
+  .feature-panel {
+    @apply rounded-2xl border border-border bg-card-grad card-edge;
+  }
+
+  /* Elevated shadow for dialogs, menus, popovers, and highlighted matches. */
+  .shadow-elevated {
+    box-shadow:
+      0 12px 32px -12px hsl(220 39% 2% / 0.7),
+      0 4px 12px -4px hsl(220 39% 2% / 0.5);
+  }
+
+  /* ── Typography scale ── */
+  .text-card-title {
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .text-section-title {
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .text-micro {
+    font-size: 0.625rem;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .text-cyan-bright {
+    color: hsl(var(--cyan-bright));
+  }
+
+  /* ── Backgrounds ── */
+  /* Layered esports background — radial cyan + purple lighting, faint
+     diagonal arena lines, soft edge vignette. Never reduces readability.
+     Visual 2.0: ~30% stronger ambient lighting + speed-line texture. */
+  .bg-app {
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(
+        1000px 620px at 4% -12%,
+        hsl(182 83% 52% / 0.14),
+        transparent 60%
+      ),
+      radial-gradient(
+        900px 560px at 100% -6%,
+        hsl(258 90% 66% / 0.12),
+        transparent 58%
+      ),
+      radial-gradient(
+        1300px 820px at 50% 112%,
+        hsl(217 100% 60% / 0.08),
+        transparent 68%
+      ),
+      repeating-linear-gradient(
+        102deg,
+        transparent 0,
+        transparent 38px,
+        hsl(219 40% 23.5% / 0.04) 38px,
+        hsl(219 40% 23.5% / 0.04) 39px
+      );
+  }
+
+  /* Hero / feature background — stronger layered lighting for heroes. */
+  .bg-hero-glow {
+    background-color: hsl(var(--card));
+    background-image:
+      radial-gradient(
+        560px 340px at 10% 0%,
+        hsl(182 83% 52% / 0.24),
+        transparent 64%
+      ),
+      radial-gradient(
+        520px 320px at 94% 6%,
+        hsl(258 90% 66% / 0.2),
+        transparent 60%
+      ),
+      radial-gradient(
+        700px 420px at 50% 120%,
+        hsl(217 100% 60% / 0.12),
+        transparent 70%
+      );
+  }
+
+  /* Section-local lighting environments. Apply behind important content. */
+  .light-cyan {
+    background-image: radial-gradient(
+      420px 260px at 0% 0%,
+      hsl(182 83% 52% / 0.1),
+      transparent 65%
+    );
+  }
+  .light-purple {
+    background-image: radial-gradient(
+      420px 260px at 100% 0%,
+      hsl(258 90% 66% / 0.1),
+      transparent 65%
+    );
+  }
+  .light-gold {
+    background-image: radial-gradient(
+      420px 260px at 50% 0%,
+      hsl(42 79% 60% / 0.1),
+      transparent 65%
+    );
+  }
+  .light-danger {
+    background-image: radial-gradient(
+      420px 260px at 100% 0%,
+      hsl(0 99% 66% / 0.08),
+      transparent 65%
+    );
+  }
+
+  /* Gradient text — used on hero titles and key numbers. */
+  .text-gradient-primary {
+    background: var(--gradient-text);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+  .text-gradient-gold {
+    background: var(--gradient-gold);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+
+  /* Gradient fills */
+  .bg-gradient-primary {
+    background-image: var(--gradient-primary);
+  }
+  .bg-gradient-blue-purple {
+    background-image: var(--gradient-blue-purple);
+  }
+  .bg-gradient-purple-magenta {
+    background-image: var(--gradient-purple-magenta);
+  }
+  .bg-gradient-gold {
+    background-image: var(--gradient-gold);
+  }
+
+  /* Gradient border via mask — for featured/championship cards. */
+  .gradient-border {
+    position: relative;
+  }
+  .gradient-border::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--gradient-primary);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .bg-card-grad {
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(
+      180deg,
+      hsl(var(--card-2) / 0.5),
+      hsl(var(--card))
+    );
+  }
+  .bg-elevated {
+    background-color: hsl(var(--elevated));
+  }
+  .bg-card-2 {
+    background-color: hsl(var(--card-2));
+  }
+
+  /* ── Radii ── */
+  .radius-sm {
+    border-radius: var(--radius-sm);
+  }
+  .radius-card {
+    border-radius: var(--radius-card);
+  }
+  .radius-panel {
+    border-radius: var(--radius-panel);
+  }
+
+  /* ── Shadows ── */
+  .shadow-card {
+    box-shadow: var(--shadow-card);
+  }
+  .shadow-elevated {
+    box-shadow: var(--shadow-elevated);
+  }
+  .shadow-dialog {
+    box-shadow: var(--shadow-dialog);
+  }
+  .shadow-glow {
+    box-shadow: var(--shadow-glow);
+  }
+
+  /* ── Typography ── */
+  .font-display {
+    font-family: var(--font-display);
+  }
+  .text-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  .text-secondary {
+    color: hsl(var(--text-secondary));
+  }
+  .text-muted {
+    color: hsl(var(--text-muted));
+  }
+  .text-disabled {
+    color: hsl(var(--text-disabled));
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Type scale ── */
+  .text-hero {
+    font-family: var(--font-display);
+    font-size: clamp(1.875rem, 3.2vw, 2.5rem);
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .text-page-title {
+    font-size: clamp(1.5rem, 4.5vw, 1.875rem);
+    line-height: 1.15;
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .text-section-title {
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .text-card-title {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    line-height: 1.25;
+    font-weight: 700;
+  }
+  .text-micro {
+    font-size: 0.6875rem;
+    line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+
+  /* ── Section labels ── */
+  .section-label {
+    font-family: var(--font-body);
+    text-transform: uppercase;
+    color: hsl(var(--primary));
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+
+  /* ── Surface cards ── */
+  .surface-card {
+    border-radius: var(--radius-card);
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(
+      180deg,
+      hsl(var(--card-2) / 0.45),
+      hsl(var(--card))
+    );
+    box-shadow: var(--shadow-card);
+  }
+  .surface-raised {
+    border-radius: var(--radius-card);
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--elevated));
+    box-shadow: var(--shadow-elevated);
+  }
+  .surface-panel {
+    border-radius: var(--radius-panel);
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(
+      180deg,
+      hsl(var(--card-2) / 0.4),
+      hsl(var(--card))
+    );
+    box-shadow: var(--shadow-card);
+  }
+
+  /* ── Hover lift (cards / rows) ── */
+  .hover-lift {
+    transition:
+      border-color 0.18s ease,
+      box-shadow 0.18s ease,
+      transform 0.18s ease;
+  }
+  .hover-lift:hover {
+    border-color: hsl(var(--primary) / 0.4);
+    box-shadow: var(--shadow-elevated);
+  }
+
+  /* ── Status badges ── */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 9999px;
+    border: 1px solid hsl(var(--border));
+    padding: 0.125rem 0.5rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1.2;
+  }
+
+  /* ── Semantic color utilities ── */
+  .bg-success {
+    background-color: hsl(var(--success));
+  }
+  .bg-success\/10 {
+    background-color: hsl(var(--success) / 0.1);
+  }
+  .bg-success\/15 {
+    background-color: hsl(var(--success) / 0.15);
+  }
+  .bg-success\/20 {
+    background-color: hsl(var(--success) / 0.2);
+  }
+  .bg-success\/\[0\.04\] {
+    background-color: hsl(var(--success) / 0.04);
+  }
+  .text-success {
+    color: hsl(var(--success));
+  }
+  .border-success\/20 {
+    border-color: hsl(var(--success) / 0.2);
+  }
+  .border-success\/30 {
+    border-color: hsl(var(--success) / 0.3);
+  }
+  .border-success\/40 {
+    border-color: hsl(var(--success) / 0.4);
+  }
+
+  .bg-warning\/10 {
+    background-color: hsl(var(--warning) / 0.1);
+  }
+  .bg-warning\/15 {
+    background-color: hsl(var(--warning) / 0.15);
+  }
+  .text-warning {
+    color: hsl(var(--warning));
+  }
+  .border-warning\/30 {
+    border-color: hsl(var(--warning) / 0.3);
+  }
+
+  .bg-gold {
+    background-color: hsl(var(--gold));
+  }
+  .bg-gold\/10 {
+    background-color: hsl(var(--gold) / 0.1);
+  }
+  .bg-gold\/15 {
+    background-color: hsl(var(--gold) / 0.15);
+  }
+  .bg-gold\/20 {
+    background-color: hsl(var(--gold) / 0.2);
+  }
+  .bg-gold\/\[0\.04\] {
+    background-color: hsl(var(--gold) / 0.04);
+  }
+  .bg-gold\/\[0\.07\] {
+    background-color: hsl(var(--gold) / 0.07);
+  }
+  .text-gold {
+    color: hsl(var(--gold));
+  }
+  .border-gold\/30 {
+    border-color: hsl(var(--gold) / 0.3);
+  }
+  .border-gold\/40 {
+    border-color: hsl(var(--gold) / 0.4);
+  }
+  .border-gold\/50 {
+    border-color: hsl(var(--gold) / 0.5);
+  }
+
+  .bg-primary\/\[0\.04\] {
+    background-color: hsl(var(--primary) / 0.04);
+  }
+  .bg-primary\/5 {
+    background-color: hsl(var(--primary) / 0.05);
+  }
+  .bg-primary\/10 {
+    background-color: hsl(var(--primary) / 0.1);
+  }
+  .bg-primary\/15 {
+    background-color: hsl(var(--primary) / 0.15);
+  }
+  .bg-primary\/20 {
+    background-color: hsl(var(--primary) / 0.2);
+  }
+  .text-primary {
+    color: hsl(var(--primary));
+  }
+  .border-primary\/20 {
+    border-color: hsl(var(--primary) / 0.2);
+  }
+  .border-primary\/30 {
+    border-color: hsl(var(--primary) / 0.3);
+  }
+  .border-primary\/40 {
+    border-color: hsl(var(--primary) / 0.4);
+  }
+  .ring-primary\/30 {
+    --tw-ring-color: hsl(var(--primary) / 0.3);
+  }
+
+  .bg-primary-2 {
+    background-color: hsl(var(--primary-2));
+  }
+  .bg-primary-2\/20 {
+    background-color: hsl(var(--primary-2) / 0.2);
+  }
+  .text-primary-2 {
+    color: hsl(var(--primary-2));
+  }
+  .border-primary-2\/40 {
+    border-color: hsl(var(--primary-2) / 0.4);
+  }
+
+  .bg-destructive\/10 {
+    background-color: hsl(var(--destructive) / 0.1);
+  }
+  .bg-destructive\/20 {
+    background-color: hsl(var(--destructive) / 0.2);
+  }
+  .text-destructive {
+    color: hsl(var(--destructive));
+  }
+  .border-destructive\/30 {
+    border-color: hsl(var(--destructive) / 0.3);
+  }
+
+  /* ── Loss / elimination (alias of destructive red) ── */
+  .bg-loss\/15 {
+    background-color: hsl(var(--destructive) / 0.15);
+  }
+  .bg-loss\/20 {
+    background-color: hsl(var(--destructive) / 0.2);
+  }
+  .text-loss {
+    color: hsl(var(--destructive));
+  }
+  .border-loss\/30 {
+    border-color: hsl(var(--destructive) / 0.3);
+  }
+  .border-loss\/40 {
+    border-color: hsl(var(--destructive) / 0.4);
+  }
+
+  /* Arbitrary primary opacities used by standings top-four rows. */
+  .bg-primary\/\[0\.05\] {
+    background-color: hsl(var(--primary) / 0.05);
+  }
+  .bg-primary\/\[0\.06\] {
+    background-color: hsl(var(--primary) / 0.06);
+  }
+  .bg-purple\/\[0\.06\] {
+    background-color: hsl(var(--purple) / 0.06);
+  }
+
+  .bg-secondary\/10 {
+    background-color: hsl(var(--secondary) / 0.1);
+  }
+  .bg-secondary\/15 {
+    background-color: hsl(var(--secondary) / 0.15);
+  }
+  .bg-secondary\/20 {
+    background-color: hsl(var(--secondary) / 0.2);
+  }
+  .text-secondary-foreground {
+    color: hsl(var(--secondary-foreground));
+  }
+  .border-secondary\/30 {
+    border-color: hsl(var(--secondary) / 0.3);
+  }
+  .border-secondary\/40 {
+    border-color: hsl(var(--secondary) / 0.4);
+  }
+
+  .bg-accent\/10 {
+    background-color: hsl(var(--accent) / 0.1);
+  }
+  .bg-accent\/15 {
+    background-color: hsl(var(--accent) / 0.15);
+  }
+  .text-accent {
+    color: hsl(var(--accent));
+  }
+  .border-accent\/30 {
+    border-color: hsl(var(--accent) / 0.3);
+  }
+
+  /* ── Purple / magenta accents ── */
+  .bg-purple\/10 {
+    background-color: hsl(var(--purple) / 0.1);
+  }
+  .bg-purple\/15 {
+    background-color: hsl(var(--purple) / 0.15);
+  }
+  .bg-purple\/20 {
+    background-color: hsl(var(--purple) / 0.2);
+  }
+  .text-purple {
+    color: hsl(var(--purple));
+  }
+  .border-purple\/30 {
+    border-color: hsl(var(--purple) / 0.3);
+  }
+  .border-purple\/40 {
+    border-color: hsl(var(--purple) / 0.4);
+  }
+
+  .bg-magenta\/10 {
+    background-color: hsl(var(--magenta) / 0.1);
+  }
+  .bg-magenta\/15 {
+    background-color: hsl(var(--magenta) / 0.15);
+  }
+  .text-magenta {
+    color: hsl(var(--magenta));
+  }
+  .border-magenta\/30 {
+    border-color: hsl(var(--magenta) / 0.3);
+  }
+
+  .bg-electric-blue\/15 {
+    background-color: hsl(var(--electric-blue) / 0.15);
+  }
+  .text-electric-blue {
+    color: hsl(var(--electric-blue));
+  }
+  .border-electric-blue\/30 {
+    border-color: hsl(var(--electric-blue) / 0.3);
+  }
+
+  .border-strong {
+    border-color: hsl(var(--border-strong));
+  }
+
+  /* ── Visual motifs ── */
+
+  /* Digital grid pattern */
+  .bg-grid {
+    background-image:
+      linear-gradient(hsl(219 40% 23.5% / 0.25) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(219 40% 23.5% / 0.25) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  /* Fine scan lines */
+  .bg-scanlines {
+    background-image: repeating-linear-gradient(
+      0deg,
+      transparent 0,
+      transparent 3px,
+      hsl(var(--primary) / 0.015) 3px,
+      hsl(var(--primary) / 0.015) 4px
+    );
+  }
+
+  /* Subtle top-edge highlight on cards */
+  .card-edge {
+    position: relative;
+  }
+  .card-edge::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--primary) / 0.25),
+      transparent
+    );
+    pointer-events: none;
+  }
+
+  /* Angular corner bracket */
+  .corner-bracket {
+    position: relative;
+  }
+  .corner-bracket::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 10px;
+    height: 10px;
+    border-top: 1px solid hsl(var(--primary) / 0.4);
+    border-right: 1px solid hsl(var(--primary) / 0.4);
+    pointer-events: none;
+  }
+
+  /* Cyan glow for active states */
+  .glow-cyan {
+    box-shadow:
+      inset 2px 0 0 hsl(var(--primary)),
+      0 0 12px -2px hsl(var(--primary) / 0.25);
+  }
+
+  /* Watermark logo — subtle, top-right, away from primary text. Hidden on
+     mobile to prevent overflow. Very low opacity so it never reduces table
+     readability. Masked so it fades toward content. */
+  .watermark-logo {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 320px;
+    max-width: 26vw;
+    opacity: 0.025;
+    pointer-events: none;
+    user-select: none;
+    z-index: 0;
+    display: none;
+    mask-image: linear-gradient(
+      to bottom left,
+      hsl(0 0% 100% / 0.6),
+      transparent 70%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom left,
+      hsl(0 0% 100% / 0.6),
+      transparent 70%
+    );
+  }
+  @media (min-width: 1024px) {
+    .watermark-logo {
+      display: block;
+    }
+  }
+
+  /* ── Responsive helpers ── */
+
+  /* Touch target minimum (44px) for icon buttons */
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* Prevent body scroll when drawer open — keep scroll position by
+     avoiding position:fixed (which resets scroll offset). */
+  .no-body-scroll {
+    overflow: hidden;
+  }
+
+  /* Horizontal scroll container with edge fade hint */
+  .scroll-x {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .scroll-x::-webkit-scrollbar {
+    height: 6px;
+  }
+  .scroll-x::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 9999px;
+  }
+
+  /* Hide the visible scrollbar while preserving wheel/touch scrolling.
+     Used on the sidebar navigation region so the rail stays visually clean
+     at normal desktop heights; scrolling still works when a viewport is
+     short enough to overflow. Does NOT hide the document scrollbar. */
+  .scrollbar-hidden {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Scroll-snap for bracket rounds */
+  .snap-x {
+    scroll-snap-type: x mandatory;
+  }
+  .snap-center {
+    scroll-snap-align: center;
+  }
+
+  /* Rank-movement badge one-shot pop animation (respects reduced-motion). */
+  @keyframes rank-pop {
+    0% {
+      opacity: 0;
+      transform: translateY(2px) scale(0.6);
+    }
+    60% {
+      opacity: 1;
+      transform: translateY(0) scale(1.12);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  .animate-rank-pop {
+    animation: rank-pop 0.32s ease-out;
+  }
+
+  /* Rank medallions — gold/silver/bronze for standings & leaderboards. */
+  .medallion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.5rem;
+    min-width: 1.5rem;
+    padding: 0 0.25rem;
+    border-radius: 0.375rem;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    font-family: var(--font-display);
+    line-height: 1;
+    border: 1px solid transparent;
+  }
+  .medallion-gold {
+    background: hsl(var(--gold) / 0.16);
+    border-color: hsl(var(--gold) / 0.5);
+    color: hsl(var(--gold));
+    box-shadow: 0 0 10px -4px hsl(var(--gold) / 0.5);
+  }
+  .medallion-silver {
+    background: hsl(var(--text-secondary) / 0.12);
+    border-color: hsl(var(--text-secondary) / 0.3);
+    color: hsl(var(--text-secondary));
+  }
+  .medallion-default {
+    background: hsl(var(--card-2));
+    border-color: hsl(var(--border));
+    color: hsl(var(--text-muted));
+  }
+
+  /* ── Entrance & reveal animations ── */
+
+  /* Page / hero entrance — fade + small upward move. */
+  @keyframes enter-up {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .animate-enter-up {
+    animation: enter-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Section scroll reveal — initial hidden state until revealed. */
+  @keyframes reveal-up {
+    from {
+      opacity: 0;
+      transform: translateY(22px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Staggered child reveal — used inside .reveal-stagger containers. */
+  .reveal-stagger > * {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  .reveal-stagger.is-revealed > * {
+    animation: reveal-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(1) {
+    animation-delay: 0ms;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(2) {
+    animation-delay: 55ms;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(3) {
+    animation-delay: 110ms;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(4) {
+    animation-delay: 165ms;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(5) {
+    animation-delay: 220ms;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(6) {
+    animation-delay: 275ms;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(7) {
+    animation-delay: 330ms;
+  }
+  .reveal-stagger.is-revealed > *:nth-child(8) {
+    animation-delay: 385ms;
+  }
+
+  /* Single section reveal. */
+  .reveal-section {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  .reveal-section.is-revealed {
+    animation: reveal-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Hero light sweep — a slow diagonal light moving across the hero. */
+  @keyframes light-sweep {
+    0% {
+      transform: translateX(-120%) skewX(-12deg);
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateX(220%) skewX(-12deg);
+      opacity: 0;
+    }
+  }
+  .animate-light-sweep {
+    animation: light-sweep 6s ease-in-out infinite;
+  }
+
+  /* Breathing glow for live/active indicators and hero artwork. */
+  @keyframes breathe-glow {
+    0%,
+    100% {
+      opacity: 0.45;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.85;
+      transform: scale(1.04);
+    }
+  }
+  .animate-breathe {
+    animation: breathe-glow 4.5s ease-in-out infinite;
+  }
+
+  /* Slow rotating ring for hero artwork border light. */
+  @keyframes spin-slow {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .animate-spin-slow {
+    animation: spin-slow 24s linear infinite;
+  }
+
+  /* Counter / value count-up entrance (no layout shift; opacity only). */
+  @keyframes value-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.92);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .animate-value-pop {
+    animation: value-pop 0.4s ease-out both;
+  }
+
+  /* iOS safe-area padding helpers */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pl-safe {
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+
+  /* ── Admin dark native selects ──
+     Native <option> lists render with the OS/UA default (white) background
+     on several platforms (notably Windows Chrome). Force a dark scheme and
+     dark option backgrounds inside the admin shell so player/team/season
+     dropdowns stay readable. Public-site selects are untouched. */
+  .admin-shell select {
+    color-scheme: dark;
+    background-color: hsl(217 47% 14.9%);
+    color: hsl(0 0% 97.6%);
+  }
+  .admin-shell select option,
+  .admin-shell select optgroup {
+    background-color: hsl(217 47% 14.9%);
+    color: hsl(0 0% 97.6%);
+  }
+  .admin-shell select option:checked {
+    background-color: hsl(218 48% 41.2%);
+    color: hsl(0 0% 100%);
+  }
+  .admin-shell select option:disabled {
+    color: hsl(216 14% 43%);
+  }
+
+  /* ── Visual 2.0: dimensional surfaces ── */
+
+  /* Interactive card — elevates with localized glow on hover. */
+  .card-interactive {
+    position: relative;
+    border-radius: var(--radius-card);
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(
+      180deg,
+      hsl(var(--card-2) / 0.55),
+      hsl(var(--card))
+    );
+    box-shadow: var(--shadow-card);
+    transition:
+      border-color 0.2s ease,
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .card-interactive:hover {
+    border-color: hsl(var(--primary) / 0.45);
+    transform: translateY(-3px);
+    box-shadow:
+      0 12px 28px -14px hsl(220 39% 2% / 0.8),
+      0 0 18px -6px hsl(var(--primary) / 0.25);
+  }
+  .card-interactive:focus-within {
+    border-color: hsl(var(--primary) / 0.5);
+  }
+
+  /* Featured surface — gradient edge + stronger elevation. */
+  .card-featured {
+    position: relative;
+    border-radius: var(--radius-panel);
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(
+      160deg,
+      hsl(var(--card-2) / 0.6),
+      hsl(var(--card))
+    );
+    box-shadow:
+      var(--shadow-card),
+      inset 0 1px 0 hsl(0 0% 100% / 0.04);
+  }
+
+  /* Rank medallion — gold/silver/bronze for top-3 leaderboard rows. */
+  .medallion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 9999px;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .medallion-gold {
+    background: var(--gradient-gold);
+    color: hsl(220 39% 8%);
+    box-shadow: 0 0 10px -2px hsl(42 79% 60% / 0.5);
+  }
+  .medallion-silver {
+    background: linear-gradient(135deg, hsl(0 0% 82%), hsl(0 0% 64%));
+    color: hsl(220 39% 10%);
+  }
+  .medallion-bronze {
+    background: linear-gradient(135deg, hsl(28 60% 56%), hsl(22 70% 44%));
+    color: hsl(0 0% 100%);
+  }
+  .medallion-default {
+    background-color: hsl(var(--card-2));
+    color: hsl(var(--text-muted));
+  }
+
+  /* Mini performance bar — proportional fill behind a leaderboard value. */
+  .perf-bar-track {
+    position: relative;
+    height: 3px;
+    border-radius: 9999px;
+    background-color: hsl(var(--border) / 0.6);
+    overflow: hidden;
+  }
+  .perf-bar-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 9999px;
+    background-image: var(--gradient-primary);
+    transform-origin: left;
+  }
+
+  /* Pointer-follow radial light — applied to major interactive cards.
+     Disabled on touch / reduced-motion via the .cursor-light-enabled class
+     set by JS only when a fine pointer is available. */
+  .cursor-light {
+    position: relative;
+    overflow: hidden;
+  }
+  .cursor-light::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    background: radial-gradient(
+      220px 220px at var(--mx, 50%) var(--my, 50%),
+      hsl(var(--primary) / 0.12),
+      transparent 60%
+    );
+  }
+  .cursor-light.cursor-light-enabled:hover::after {
+    opacity: 1;
+  }
+
+  /* Bracket connector line (contained, drawn once on reveal). */
+  @keyframes draw-line {
+    from {
+      stroke-dashoffset: var(--len, 200);
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  .connector-line {
+    stroke-dasharray: var(--len, 200);
+    animation: draw-line 0.5s ease-out forwards;
+  }
+
+  /* Sliding active indicator for segmented toggles. */
+  .seg-active-glow {
+    background-image: var(--gradient-primary);
+    box-shadow: 0 2px 10px -3px hsl(var(--primary) / 0.5);
+  }
+
+  /* Gradient top-edge accent for category cards. */
+  .edge-accent-cyan::before,
+  .edge-accent-blue::before,
+  .edge-accent-purple::before,
+  .edge-accent-magenta::before,
+  .edge-accent-gold::before,
+  .edge-accent-green::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .edge-accent-cyan::before {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(180 96% 68%),
+      transparent
+    );
+  }
+  .edge-accent-blue::before {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(217 100% 60%),
+      transparent
+    );
+  }
+  .edge-accent-purple::before {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(258 90% 66%),
+      transparent
+    );
+  }
+  .edge-accent-magenta::before {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(310 83% 65%),
+      transparent
+    );
+  }
+  .edge-accent-gold::before {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(42 79% 60%),
+      transparent
+    );
+  }
+  .edge-accent-green::before {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(152 63% 52%),
+      transparent
+    );
+  }
+
+  /* Team-color side lighting for match cards. */
+  .team-side-light {
+    position: relative;
+    overflow: hidden;
+  }
+  .team-side-light::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    pointer-events: none;
+  }
+  .team-side-light-right::before {
+    inset: 0 0 0 auto;
+    width: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Under reduced motion, reveal content immediately (no fade/translate). */
+  .reveal-section,
+  .reveal-stagger > * {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* ── Responsive team identity (standings / stats) ──
+   The visible name is chosen deterministically by the 24-character rule in
+   JS (displayTeamName). CSS only handles the very-small-width logo-only
+   fallback: below 380px the visible text is hidden so only the logo shows,
+   while the full name remains available to screen readers via sr-only. */
+.rti-name {
+  display: inline-block;
+}
+@media (max-width: 380px) {
+  .rti-name {
+    display: none;
+  }
+}
+
+/* Safety: if JS never runs or IntersectionObserver is unavailable, show all
+   reveal content immediately so critical data is never hidden. */
+.no-js .reveal-section,
+.no-js .reveal-stagger > * {
+  opacity: 1 !important;
+  transform: none !important;
+}

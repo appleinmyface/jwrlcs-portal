@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B111C"/>
+      <stop offset="1" stop-color="#070A10"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5EFBFC"/>
+      <stop offset="1" stop-color="#20E4EA"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Dark digital background -->
+  <rect width="512" height="512" rx="18" fill="url(#bgGrad)"/>
+
+  <!-- Subtle digital grid -->
+  <g opacity="0.06" stroke="#5EFBFC" stroke-width="1">
+    <line x1="0" y1="64" x2="512" y2="64"/>
+    <line x1="0" y1="128" x2="512" y2="128"/>
+    <line x1="0" y1="192" x2="512" y2="192"/>
+    <line x1="0" y1="256" x2="512" y2="256"/>
+    <line x1="0" y1="320" x2="512" y2="320"/>
+    <line x1="0" y1="384" x2="512" y2="384"/>
+    <line x1="0" y1="448" x2="512" y2="448"/>
+    <line x1="64" y1="0" x2="64" y2="512"/>
+    <line x1="128" y1="0" x2="128" y2="512"/>
+    <line x1="192" y1="0" x2="192" y2="512"/>
+    <line x1="256" y1="0" x2="256" y2="512"/>
+    <line x1="320" y1="0" x2="320" y2="512"/>
+    <line x1="384" y1="0" x2="384" y2="512"/>
+    <line x1="448" y1="0" x2="448" y2="512"/>
+  </g>
+
+  <!-- Angular shield outline (competitive blue) -->
+  <path d="M256 70 L402 142 V286 Q402 392 256 452 Q110 392 110 286 V142 Z"
+        fill="none" stroke="#365B9C" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Inner shield accent (deep blue) -->
+  <path d="M256 92 L380 152 V282 Q380 376 256 430 Q132 376 132 282 V152 Z"
+        fill="#253D7B" fill-opacity="0.18" stroke="none"/>
+
+  <!-- JWRLCS geometric lettering (white) -->
+  <g fill="#F9F9F9" font-family="'Oxanium', sans-serif" font-weight="800">
+    <!-- J -->
+    <path d="M168 200 L192 200 L192 268 Q192 284 176 284 Q164 284 160 272 L150 280 Q160 296 178 296 Q206 296 206 268 L206 200 Z"/>
+    <!-- W -->
+    <path d="M214 200 L234 200 L256 262 L278 200 L298 200 L306 296 L290 296 L286 226 L266 284 L246 284 L226 226 L222 296 Z"/>
+    <!-- R -->
+    <path d="M312 200 L348 200 Q366 200 366 220 Q366 238 350 242 L368 296 L350 296 L334 246 L328 246 L328 296 L312 296 Z M328 214 L328 234 L348 234 Q352 234 352 224 Q352 214 348 214 Z"/>
+    <!-- L -->
+    <path d="M374 200 L390 200 L390 282 L424 282 L420 296 L374 296 Z"/>
+    <!-- C -->
+    <path d="M168 318 Q140 318 140 348 Q140 378 168 378 Q190 378 196 362 L182 358 Q178 366 168 366 Q154 366 154 348 Q154 330 168 330 Q178 330 182 338 L196 334 Q190 318 168 318 Z"/>
+    <!-- S -->
+    <path d="M244 318 Q222 318 222 336 Q222 352 244 356 Q258 358 258 364 Q258 370 244 370 Q232 370 228 362 L214 366 Q220 378 244 378 Q270 378 270 362 Q270 346 244 342 Q232 340 232 334 Q232 328 244 328 Q254 328 258 334 L270 330 Q264 318 244 318 Z"/>
+  </g>
+
+  <!-- Electric cyan accent bar -->
+  <rect x="150" y="392" width="212" height="4" rx="2" fill="url(#cyanGrad)"/>
+
+  <!-- Red glitch accents (narrow) -->
+  <rect x="206" y="200" width="2" height="96" fill="#FE5555" opacity="0.85"/>
+  <rect x="312" y="318" width="2" height="60" fill="#FE5555" opacity="0.85"/>
+
+  <!-- Cyan telemetry dots -->
+  <circle cx="402" cy="142" r="4" fill="#5EFBFC"/>
+  <circle cx="110" cy="142" r="4" fill="#5EFBFC"/>
+  <circle cx="256" cy="452" r="4" fill="#5EFBFC"/>
+</svg>

@@ -1,0 +1,13 @@
+season,team_id,team_name,abbreviation,logo_url,primary_color,captain_tag,is_open_slot
+Season 8,T01,Eclipse,ECL,https://vibe.filesafe.space/1788380604078337165/attachments/ca35fbef-ed65-4689-ba65-304ac0a1062a.png,#FFFFFF,zev,false
+Season 8,T02,Eternity,ETR,https://vibe.filesafe.space/1788380604078337165/attachments/bdda20a7-8353-42f7-a26b-e013170e783c.png,#EF4444,Program,false
+Season 8,T03,Swol Turtles,SWT,https://vibe.filesafe.space/1788380604078337165/attachments/628e2b77-bd75-4a2b-a7f9-736d9e723c62.png,#22C55E,ForTrees,false
+Season 8,T04,Banana Mancakes,BMC,https://vibe.filesafe.space/1788380604078337165/attachments/318a1a68-a85d-4ae4-95cf-5b9d99e3a446.png,#EAB308,garter,false
+Season 8,T05,Byproduct,BYP,https://vibe.filesafe.space/1788380604078337165/attachments/81a59244-6207-448f-95ce-bdd04d05901b.png,#84CC16,,false
+Season 8,T06,WaKe,WAK,https://vibe.filesafe.space/1788380604078337165/attachments/b3f0ee20-dc35-485e-8e01-ae88e43c6922.png,#1E90FF,,false
+Season 8,T07,Tormented,TRM,https://vibe.filesafe.space/1788380604078337165/attachments/79657ead-c05d-4b29-b465-20c98ad80fc9.png,#E91E63,,false
+Season 8,T08,Catalyst,CAT,https://vibe.filesafe.space/1788380604078337165/attachments/157ee543-81cb-4cee-a0f5-27ebed896ed5.png,#00E5FF,,false
+Season 8,T09,Elevate,ELV,https://vibe.filesafe.space/1788380604078337165/attachments/4806edee-7405-49a0-a219-4270e4ad41c5.png,#EF4444,,false
+Season 8,T10,Kids,KID,https://vibe.filesafe.space/1788380604078337165/attachments/b3788f9c-0dba-4a90-b0e6-92a87719c6d8.png,#0088FF,,false
+Season 8,T11,Sentinel,SEN,https://vibe.filesafe.space/1788380604078337165/attachments/1b4ec8bf-3a5c-4aa0-a32d-b73d55aa5f4d.png,#8B5CF6,,false
+Season 8,T12,Open Team Slot 1,TBD,,#243254,,true

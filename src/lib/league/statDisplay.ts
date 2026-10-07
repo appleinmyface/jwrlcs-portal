@@ -1,0 +1,242 @@
+/**
+ * Shared per-game / totals statistic display model.
+ *
+ * One consistent mode vocabulary ("perGame" | "totals") used across Player
+ * Profile, Players directory, and Statistics. Per Game is the default
+ * everywhere. The toggle affects only Score/Goals/Assists/Saves/Shots;
+ * Games Played, W–L, MVPs, and Shooting Percentage are context values that
+ * never change with the toggle.
+ *
+ * Pure helpers only — no network requests, no React.
+ */
+import type { PlayerSeasonStats } from "./playerStats";
+import { shootingPercentage, fmtPct, fmtNum } from "./publicStatsHelpers";
+
+export type StatDisplayMode = "perGame" | "totals";
+
+export const DEFAULT_STAT_MODE: StatDisplayMode = "perGame";
+
+/** Normalize a raw mode string (e.g. from a URL param) to a valid mode. */
+export function normalizeStatMode(
+  raw: string | null | undefined,
+): StatDisplayMode {
+  if (raw === "totals") return "totals";
+  return "perGame"; // absent or invalid → Per Game
+}
+
+/** URL-safe form of a mode (single boundary mapping). */
+export function statModeToUrl(mode: StatDisplayMode): string {
+  return mode === "totals" ? "totals" : "per-game";
+}
+
+export function statModeFromUrl(
+  raw: string | null | undefined,
+): StatDisplayMode {
+  if (raw === "totals") return "totals";
+  return "perGame";
+}
+
+export interface PerfStatCard {
+  key: "score" | "goals" | "assists" | "saves" | "shots" | "shootingPercentage";
+  label: string;
+  value: string;
+}
+
+/**
+ * Build the six performance cards for a player given the selected mode.
+ * First row: Score, Goals, Assists. Second row: Saves, Shots, Shooting %.
+ * Shooting % is always total goals / total shots (never averaged per game).
+ */
+export function buildPerfCards(
+  stats: PlayerSeasonStats,
+  mode: StatDisplayMode,
+): PerfStatCard[] {
+  const gp = stats.gamesPlayed;
+  if (mode === "perGame") {
+    return [
+      {
+        key: "score",
+        label: "Score / Game",
+        value: fmtNum(gp > 0 ? stats.totalScore / gp : 0, 1),
+      },
+      {
+        key: "goals",
+        label: "Goals / Game",
+        value: fmtNum(gp > 0 ? stats.goals / gp : 0, 1),
+      },
+      {
+        key: "assists",
+        label: "Assists / Game",
+        value: fmtNum(gp > 0 ? stats.assists / gp : 0, 1),
+      },
+      {
+        key: "saves",
+        label: "Saves / Game",
+        value: fmtNum(gp > 0 ? stats.saves / gp : 0, 1),
+      },
+      {
+        key: "shots",
+        label: "Shots / Game",
+        value: fmtNum(gp > 0 ? stats.shots / gp : 0, 1),
+      },
+      {
+        key: "shootingPercentage",
+        label: "Shooting Percentage",
+        value: fmtPct(stats.shootingPercentage),
+      },
+    ];
+  }
+  return [
+    { key: "score", label: "Total Score", value: fmtNum(stats.totalScore) },
+    { key: "goals", label: "Goals", value: fmtNum(stats.goals) },
+    { key: "assists", label: "Assists", value: fmtNum(stats.assists) },
+    { key: "saves", label: "Saves", value: fmtNum(stats.saves) },
+    { key: "shots", label: "Shots", value: fmtNum(stats.shots) },
+    {
+      key: "shootingPercentage",
+      label: "Shooting Percentage",
+      value: fmtPct(stats.shootingPercentage),
+    },
+  ];
+}
+
+/**
+ * A compact one-line performance summary for a series, following the
+ * selected display mode. Used inside Recent Series rows.
+ *
+ * Per Game: "226.0 Score/G · 0.7 G/G · 0.1 A/G · 0.4 Sv/G · 2.9 Sh/G · 25.0%"
+ * Totals:   "1,582 Score · 5 G · 1 A · 3 Sv · 20 Sh · 25.0%"
+ */
+export function buildSeriesPerfSummary(
+  totals: {
+    score: number;
+    goals: number;
+    assists: number;
+    saves: number;
+    shots: number;
+    gamesPlayed: number;
+  },
+  mode: StatDisplayMode,
+): string {
+  const { score, goals, assists, saves, shots, gamesPlayed: gp } = totals;
+  const pct = fmtPct(shootingPercentage(goals, shots));
+  if (mode === "perGame") {
+    const div = (n: number) => fmtNum(gp > 0 ? n / gp : 0, 1);
+    return [
+      `${div(score)} Score/G`,
+      `${div(goals)} G/G`,
+      `${div(assists)} A/G`,
+      `${div(saves)} Sv/G`,
+      `${div(shots)} Sh/G`,
+      pct,
+    ].join(" · ");
+  }
+  return [
+    `${fmtNum(score)} Score`,
+    `${fmtNum(goals)} G`,
+    `${fmtNum(assists)} A`,
+    `${fmtNum(saves)} Sv`,
+    `${fmtNum(shots)} Sh`,
+    pct,
+  ].join(" · ");
+}
+
+/** Tournament MMR display — whole number, or "—" when missing. */
+export function fmtMmr(rating: number | null | undefined): string {
+  if (rating == null || !Number.isFinite(rating)) return "—";
+  return fmtNum(rating);
+}
+
+/**
+ * Build the six team performance cards for the Per Game / Totals toggle.
+ * First row: Combined Score, Goals For, Goals Against.
+ * Second row: Assists, Saves, Shots, Shooting %.
+ * Goals For/Against use authoritative game scores; combined score, assists,
+ * saves, shots come from summed player statistics. Shooting % is always
+ * player goals / player shots (never averaged per game).
+ */
+export interface TeamPerfInput {
+  playerScore: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  assists: number;
+  saves: number;
+  shots: number;
+  playerGoals: number;
+  gamesPlayed: number;
+}
+
+export function buildTeamPerfCards(
+  t: TeamPerfInput,
+  mode: StatDisplayMode,
+): PerfStatCard[] {
+  const gp = t.gamesPlayed;
+  const pct = fmtPct(shootingPercentage(t.playerGoals, t.shots));
+  if (mode === "perGame") {
+    const div = (n: number) => fmtNum(gp > 0 ? n / gp : 0, 1);
+    return [
+      { key: "score", label: "Score / Game", value: div(t.playerScore) },
+      { key: "goals", label: "Goals For / Game", value: div(t.goalsFor) },
+      {
+        key: "assists",
+        label: "Goals Against / Game",
+        value: div(t.goalsAgainst),
+      },
+      { key: "saves", label: "Assists / Game", value: div(t.assists) },
+      { key: "shots", label: "Saves / Game", value: div(t.saves) },
+      {
+        key: "shootingPercentage",
+        label: "Shots / Game",
+        value: div(t.shots),
+      },
+      // Shooting % is appended as a 7th context value by callers when needed.
+    ];
+  }
+  return [
+    { key: "score", label: "Total Player Score", value: fmtNum(t.playerScore) },
+    { key: "goals", label: "Goals For", value: fmtNum(t.goalsFor) },
+    { key: "assists", label: "Goals Against", value: fmtNum(t.goalsAgainst) },
+    { key: "saves", label: "Assists", value: fmtNum(t.assists) },
+    { key: "shots", label: "Saves", value: fmtNum(t.saves) },
+    { key: "shootingPercentage", label: "Shots", value: fmtNum(t.shots) },
+  ];
+}
+
+/** Shooting-percentage card shared by both modes (always total goals/shots). */
+export function shootingPctCard(goals: number, shots: number): PerfStatCard {
+  return {
+    key: "shootingPercentage",
+    label: "Shooting Percentage",
+    value: fmtPct(shootingPercentage(goals, shots)),
+  };
+}
+
+/**
+ * Build the six player-leader performance cards for a team's leaders section.
+ * Uses a single TeamLeader's totals; per-game divides by gamesPlayed.
+ */
+export function buildLeaderPerfCards(
+  l: {
+    score: number;
+    goals: number;
+    assists: number;
+    saves: number;
+    shots: number;
+    shootingPercentage: number;
+    gamesPlayed: number;
+  },
+  mode: StatDisplayMode,
+): PerfStatCard[] {
+  return buildPerfCards(
+    {
+      gamesPlayed: l.gamesPlayed,
+      totalScore: l.score,
+      goals: l.goals,
+      assists: l.assists,
+      saves: l.saves,
+      shots: l.shots,
+      shootingPercentage: l.shootingPercentage,
+    } as Parameters<typeof buildPerfCards>[0],
+    mode,
+  );
+}

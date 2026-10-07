@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import AdminLayout from "@/components/admin/AdminLayout";
+import {
+  loadDashboardCounts,
+  type DashboardCounts,
+} from "@/lib/supabase/dashboard";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+  Trophy,
+  Users,
+  UserCheck,
+  CalendarClock,
+  CheckCircle2,
+  History,
+  RefreshCw,
+  Plus,
+  ListPlus,
+  ArrowRight,
+  ClipboardList,
+} from "lucide-react";
+
+const EMPTY: DashboardCounts = {
+  activeSeason: null,
+  totalTeams: 0,
+  activeTeams: 0,
+  totalPlayers: 0,
+  activeRosterMemberships: 0,
+  scheduledMatches: 0,
+  completedMatches: 0,
+  recentAudit: [],
+  error: null,
+};
+
+export default function AdminDashboard() {
+  const [counts, setCounts] = useState<DashboardCounts>(EMPTY);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    const c = await loadDashboardCounts();
+    setCounts(c);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const stats = [
+    {
+      icon: Trophy,
+      label: "Active Season",
+      value: counts.activeSeason ?? "No active season configured",
+    },
+    {
+      icon: Users,
+      label: "Total Teams",
+      value: String(counts.totalTeams),
+    },
+    {
+      icon: UserCheck,
+      label: "Active Teams",
+      value: String(counts.activeTeams),
+    },
+    {
+      icon: Users,
+      label: "Registered Players",
+      value: String(counts.totalPlayers),
+    },
+    {
+      icon: ClipboardList,
+      label: "Active Roster Members",
+      value: String(counts.activeRosterMemberships),
+    },
+    {
+      icon: CalendarClock,
+      label: "Scheduled Matches",
+      value: String(counts.scheduledMatches),
+    },
+    {
+      icon: CheckCircle2,
+      label: "Completed Matches",
+      value: String(counts.completedMatches),
+    },
+  ];
+
+  const shortcuts = [
+    {
+      to: "/admin/seasons",
+      label: "Manage Seasons",
+      icon: Trophy,
+      desc: "Create Season 8 and manage league seasons",
+    },
+    {
+      to: "/admin/teams",
+      label: "Manage Teams",
+      icon: Users,
+      desc: "Create, edit, and publish teams",
+    },
+    {
+      to: "/admin/players",
+      label: "Manage Players",
+      icon: UserCheck,
+      desc: "Players, game accounts, and verification",
+    },
+    {
+      to: "/admin/rosters",
+      label: "Manage Rosters",
+      icon: ClipboardList,
+      desc: "Season teams, rosters, and captains",
+    },
+    {
+      to: "/admin/schedule",
+      label: "Manage Schedule",
+      icon: CalendarClock,
+      desc: "Create and edit matches",
+    },
+    {
+      to: "/admin/account",
+      label: "Account & Security",
+      icon: ListPlus,
+      desc: "Password and administrator invitations",
+    },
+  ];
+
+  return (
+    <AdminLayout
+      title="Dashboard"
+      subtitle="League operations overview for the selected environment and season."
+      onRefresh={refresh}
+    >
+      <div className="space-y-6">
+        {counts.error && (
+          <div className="rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-warning">
+            Some database reads failed: {counts.error}. Counts shown are
+            partial.
+          </div>
+        )}
+
+        {/* Stat grid */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {stats.map((s) => {
+            const Icon = s.icon;
+            return (
+              <Card
+                key={s.label}
+                className="border-border bg-card-grad card-edge"
+              >
+                <CardContent className="flex items-center gap-4 p-5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10">
+                    <Icon className="h-5 w-5 text-primary" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      {s.label}
+                    </p>
+                    <p className="truncate text-display text-lg font-bold text-foreground">
+                      {s.value}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+
+        {/* Shortcuts */}
+        <Card className="border-border bg-card-grad card-edge">
+          <CardHeader>
+            <CardTitle className="text-base">Quick Actions</CardTitle>
+            <CardDescription>
+              Jump to the most common management tasks.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {shortcuts.map((sc) => {
+                const Icon = sc.icon;
+                return (
+                  <Link
+                    key={sc.to}
+                    to={sc.to}
+                    className="group flex items-center gap-3 rounded-lg border border-border bg-card-2 p-4 transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icon className="h-5 w-5 text-primary" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-foreground">
+                        {sc.label}
+                      </p>
+                      <p className="truncate text-xs text-muted">{sc.desc}</p>
+                    </div>
+                    <ArrowRight
+                      className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                );
+              })}
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <DashboardShortcut
+                to="/admin/results"
+                icon={Trophy}
+                label="Enter Match Result"
+                desc="Record game scores and finalize series"
+              />
+              <DashboardShortcut
+                to="/admin/statistics"
+                icon={ListPlus}
+                label="Game Statistics"
+                desc="Per-player stats for each game"
+              />
+              <DashboardShortcut
+                to="/admin/audit"
+                icon={History}
+                label="Audit Log"
+                desc="Read-only administrator activity"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Recent audit activity */}
+        <Card className="border-border bg-card-grad card-edge">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <History className="h-4 w-4 text-primary" /> Recent Activity
+            </CardTitle>
+            <CardDescription>
+              Latest administrator actions recorded by database triggers.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {counts.recentAudit.length === 0 ? (
+              <p className="text-sm text-muted">
+                No recent administrator activity.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {counts.recentAudit.map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex items-center justify-between gap-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium capitalize text-foreground">
+                        {a.action}{" "}
+                        <span className="text-muted">
+                          {a.entity_type ? `· ${a.entity_type}` : ""}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted">
+                        {new Date(a.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </AdminLayout>
+  );
+}
+
+function DashboardShortcut({
+  to,
+  icon: Icon,
+  label,
+  desc,
+}: {
+  to: string;
+  icon: typeof Plus;
+  label: string;
+  desc: string;
+}) {
+  return (
+    <Link
+      to={to}
+      className="group flex items-center gap-3 rounded-lg border border-border bg-card-2 p-4 transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Icon className="h-5 w-5 text-primary" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-foreground">{label}</p>
+        <p className="truncate text-xs text-muted">{desc}</p>
+      </div>
+      <ArrowRight
+        className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5"
+        aria-hidden="true"
+      />
+    </Link>
+  );
+}

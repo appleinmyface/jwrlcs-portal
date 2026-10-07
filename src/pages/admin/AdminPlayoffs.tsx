@@ -1,0 +1,449 @@
+/**
+ * AdminPlayoffs — protected admin playoff management page at /admin/playoffs.
+ *
+ * Shows the selected season, current season status, Group A/B standings,
+ * published team counts per group, group-stage match counts, whether an
+ * official bracket exists, a projected/official double-elimination bracket
+ * preview, and a backend readiness checklist. The only write operation is the
+ * single `generate_playoff_bracket` RPC (via useGenerateBracket), behind a
+ * confirmation dialog with a double-submit guard. The RPC is authoritative;
+ * the frontend checklist is informational. No direct table inserts.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import AdminLayout from "@/components/admin/AdminLayout";
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Loader2,
+  Swords,
+  CheckCircle2,
+  XCircle,
+  ExternalLink,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import {
+  fetchSeasonsForSchedule,
+  type AdminSeason,
+} from "@/lib/supabase/schedule";
+import {
+  countIncompleteGroupMatches,
+  friendlyBracketError,
+} from "@/lib/supabase/playoffs";
+import { usePlayoffs, useGenerateBracket } from "@/lib/usePlayoffs";
+import {
+  resolveBracket,
+  sortedGroup,
+  computeBracketReadiness,
+  type BracketReadiness,
+} from "@/lib/league/playoffSelectors";
+import { GroupStandingsTable } from "@/components/public/GroupStandingsTable";
+import { PlayoffBracket } from "@/components/public/playoffs/PlayoffBracket";
+import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
+import type { BracketSlot } from "@/lib/supabase/playoffTypes";
+import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+
+export default function AdminPlayoffs() {
+  const [seasons, setSeasons] = useState<AdminSeason[]>([]);
+  const [seasonId, setSeasonId] = useState("");
+  const [incompleteCount, setIncompleteCount] = useState<number>(0);
+  const [incompleteError, setIncompleteError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
+  const [genFriendly, setGenFriendly] = useState<string | null>(null);
+  const [genSuccess, setGenSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const { seasons, error } = await fetchSeasonsForSchedule();
+      if (error) setGenError(error);
+      setSeasons(seasons);
+      if (seasons.length > 0) {
+        const s8 = seasons.find((s) => s.season_number === 8) ?? seasons[0];
+        setSeasonId(s8.id);
+      }
+    })();
+  }, []);
+
+  const { standings, matches, isLoading, invalidate } = usePlayoffs(
+    seasonId || null,
+  );
+  const { snapshot, indexes } = usePublicSnapshot(seasonId || undefined);
+  const { generate, isPending } = useGenerateBracket();
+
+  const refreshIncomplete = useCallback(async () => {
+    if (!seasonId) return;
+    const { count, error } = await countIncompleteGroupMatches(seasonId);
+    if (error) setIncompleteError(error);
+    else setIncompleteCount(count);
+  }, [seasonId]);
+
+  useEffect(() => {
+    refreshIncomplete();
+  }, [refreshIncomplete]);
+
+  const selectedSeason = seasons.find((s) => s.id === seasonId);
+  const bracket = useMemo(
+    () => (standings ? resolveBracket(matches, standings) : null),
+    [standings, matches],
+  );
+
+  const readiness: BracketReadiness | null = useMemo(() => {
+    if (!standings) return null;
+    return computeBracketReadiness({
+      seasonStatus: selectedSeason?.status ?? null,
+      standings,
+      hasOfficialBracket: matches.length > 0,
+      incompleteGroupMatchCount: incompleteCount,
+    });
+  }, [standings, selectedSeason, matches.length, incompleteCount]);
+
+  const groupA = standings ? sortedGroup(standings, "A") : [];
+  const groupB = standings ? sortedGroup(standings, "B") : [];
+
+  const handleGenerate = async () => {
+    setGenError(null);
+    setGenFriendly(null);
+    setGenSuccess(null);
+    const res = await generate(seasonId);
+    if (res.error) {
+      setGenError(res.error);
+      setGenFriendly(res.friendlyError);
+      setConfirmOpen(false);
+      return;
+    }
+    if (res.result) {
+      setGenSuccess(
+        `Bracket generated: ${res.result.upper_quarterfinals.length} Upper Quarterfinals created. The format guarantees ${res.result.guaranteed_match_count} matches (max ${res.result.maximum_match_count} with a bracket reset).`,
+      );
+      setConfirmOpen(false);
+      invalidate();
+      refreshIncomplete();
+    }
+  };
+
+  return (
+    <AdminLayout title="Playoffs">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-display text-2xl font-bold text-foreground">
+              Playoff Management
+            </h2>
+            <p className="text-sm text-muted">
+              Review group standings and generate the official
+              double-elimination bracket. The bracket is statistics-only and
+              generated automatically by the backend.
+            </p>
+          </div>
+          {seasons.length > 0 && (
+            <Select value={seasonId} onValueChange={setSeasonId}>
+              <SelectTrigger
+                className="w-full sm:w-56"
+                aria-label="Select season"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {seasons.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+
+        {/* Season status summary */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <SummaryStat
+            label="Season Status"
+            value={selectedSeason?.status ?? "—"}
+          />
+          <SummaryStat label="Group A Teams" value={String(groupA.length)} />
+          <SummaryStat label="Group B Teams" value={String(groupB.length)} />
+          <SummaryStat
+            label="Official Bracket"
+            value={matches.length > 0 ? "Exists" : "None"}
+          />
+        </div>
+
+        {genError && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              <p className="font-semibold">
+                {genFriendly ?? "Generation failed."}
+              </p>
+              {genFriendly && genFriendly !== genError && (
+                <p className="mt-1 text-xs opacity-80">{genError}</p>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {genSuccess && (
+          <Alert>
+            <AlertDescription className="text-success">
+              {genSuccess}
+            </AlertDescription>
+          </Alert>
+        )}
+        {incompleteError && (
+          <Alert variant="destructive">
+            <AlertDescription>{incompleteError}</AlertDescription>
+          </Alert>
+        )}
+
+        {/* Readiness checklist */}
+        {readiness && (
+          <Card className="border-border bg-card-grad card-edge">
+            <CardContent className="space-y-3 p-4">
+              <h3 className="text-display text-sm font-bold text-foreground">
+                Backend Readiness Checklist
+              </h3>
+              <ul className="space-y-1.5 text-sm">
+                <CheckItem
+                  ok={readiness.seasonStatusIsPlayoffs}
+                  label="Season status is Playoffs"
+                />
+                <CheckItem
+                  ok={readiness.groupAHasFour}
+                  label="Group A has at least four ranked published teams"
+                />
+                <CheckItem
+                  ok={readiness.groupBHasFour}
+                  label="Group B has at least four ranked published teams"
+                />
+                <CheckItem
+                  ok={readiness.groupMatchesComplete}
+                  label={`Every active group-stage match is completed and published (${incompleteCount} incomplete)`}
+                />
+                <CheckItem
+                  ok={readiness.noExistingBracket}
+                  label="No official bracket already exists"
+                />
+              </ul>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  type="button"
+                  disabled={!readiness.ready || isPending}
+                  onClick={() => {
+                    setGenError(null);
+                    setGenFriendly(null);
+                    setGenSuccess(null);
+                    setConfirmOpen(true);
+                  }}
+                  className="touch-target"
+                >
+                  {isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Swords className="h-4 w-4" />
+                  )}
+                  Generate Official Playoff Bracket
+                </Button>
+                <Link
+                  to="/playoffs"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-primary"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> View Public Bracket
+                </Link>
+              </div>
+              {!readiness.ready && (
+                <p className="text-xs text-muted">
+                  The button is disabled until all checks pass. The backend RPC
+                  remains authoritative and will revalidate everything.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Group standings */}
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12 text-muted">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading standings…
+          </div>
+        ) : standings && indexes ? (
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <GroupStandingsTable
+              groupCode="A"
+              standings={groupA}
+              indexes={indexes}
+              hasOfficialBracket={matches.length > 0}
+            />
+            <GroupStandingsTable
+              groupCode="B"
+              standings={groupB}
+              indexes={indexes}
+              hasOfficialBracket={matches.length > 0}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted">No standings data available.</p>
+        )}
+
+        {/* Bracket preview */}
+        {bracket && indexes && (
+          <div>
+            <h3 className="text-display text-base font-bold text-foreground">
+              {bracket.isOfficial ? "Official Bracket" : "Projected Bracket"}
+            </h3>
+            <div className="mt-3">
+              <PlayoffBracket bracket={bracket} indexes={indexes} />
+            </div>
+          </div>
+        )}
+
+        <p className="text-xs text-muted">
+          This creates four Upper Quarterfinals immediately. Downstream Upper
+          and Lower matches are generated automatically by the backend after
+          their source matches complete. The format guarantees 14 matches; a
+          bracket reset creates a maximum 15th match. There is no reseeding. The
+          frontend never creates downstream matches.
+        </p>
+      </div>
+
+      {/* Generation confirmation dialog */}
+      {confirmOpen && bracket && indexes && (
+        <Dialog open onOpenChange={(o) => !o && setConfirmOpen(false)}>
+          <DialogContent className="max-w-lg border-border bg-card">
+            <DialogHeader>
+              <DialogTitle>Generate Official Playoff Bracket</DialogTitle>
+              <DialogDescription>
+                This creates the four Upper Quarterfinal matches for{" "}
+                {selectedSeason?.name ?? "the selected season"}. The bracket has
+                no reseeding — seeds are fixed once generated.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5 rounded-lg border border-border bg-card-2 p-3 text-sm">
+              <MatchupLine
+                label="UB-QF1"
+                slot={bracket.upper.qf1}
+                indexes={indexes}
+              />
+              <MatchupLine
+                label="UB-QF2"
+                slot={bracket.upper.qf2}
+                indexes={indexes}
+              />
+              <MatchupLine
+                label="UB-QF3"
+                slot={bracket.upper.qf3}
+                indexes={indexes}
+              />
+              <MatchupLine
+                label="UB-QF4"
+                slot={bracket.upper.qf4}
+                indexes={indexes}
+              />
+            </div>
+            <Alert
+              variant="default"
+              className="border-warning/30 bg-warning/10"
+            >
+              <AlertDescription className="text-warning">
+                An official active bracket cannot be generated twice. The format
+                guarantees 14 matches; a bracket reset may create a 15th. Review
+                the matchups carefully before confirming.
+              </AlertDescription>
+            </Alert>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setConfirmOpen(false)}
+                disabled={isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleGenerate}
+                disabled={isPending}
+                className="touch-target"
+              >
+                {isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Swords className="h-4 w-4" />
+                )}
+                Generate Official Bracket
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </AdminLayout>
+  );
+}
+
+function SummaryStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-card-grad card-edge p-3">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+        {label}
+      </p>
+      <p className="mt-1 text-display text-lg font-bold capitalize text-foreground">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function CheckItem({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <li className="flex items-start gap-2">
+      {ok ? (
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+      ) : (
+        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+      )}
+      <span className={ok ? "text-secondary" : "text-foreground"}>{label}</span>
+    </li>
+  );
+}
+
+function MatchupLine({
+  label,
+  slot,
+  indexes,
+}: {
+  label: string;
+  slot: BracketSlot;
+  indexes: SnapshotIndexes;
+}) {
+  const home = participantLabel(slot.home, indexes);
+  const away = participantLabel(slot.away, indexes);
+  return (
+    <p className="text-secondary">
+      <span className="font-bold text-foreground">{label}:</span> {home} vs{" "}
+      {away}
+    </p>
+  );
+}
+
+function participantLabel(
+  p: import("@/lib/supabase/playoffTypes").BracketParticipant,
+  indexes: SnapshotIndexes,
+): string {
+  if (p.kind === "team") {
+    const st = indexes.seasonTeamsById.get(p.seasonTeamId);
+    const team = st ? indexes.teamsById.get(st.team_id) : undefined;
+    return team?.name ?? "TBD";
+  }
+  return p.label;
+}
