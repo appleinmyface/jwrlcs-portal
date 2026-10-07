@@ -30,10 +30,7 @@ import {
   teamSlugForSeasonTeam,
   isCompletedMatch,
 } from "@/lib/league/publicStats";
-import {
-  selectNextMatch,
-  selectUpcomingMatches,
-} from "@/lib/league/nextMatch";
+import { selectNextMatch, selectUpcomingMatches } from "@/lib/league/nextMatch";
 import { DashboardStatLeaders } from "@/components/public/DashboardStatLeaders";
 import { DashboardAnnouncements } from "@/components/public/DashboardAnnouncements";
 import { DashboardEvents } from "@/components/public/DashboardEvents";

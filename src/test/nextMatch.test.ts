@@ -76,11 +76,34 @@ describe("selectNextMatch", () => {
 
   it("excludes completed, cancelled, past, and other-phase-placeholder matches", () => {
     const matches = [
-      mk({ id: "completed", status: "completed", scheduled_at: "2026-10-13T18:00:00Z", completed_at: "2026-10-13T19:00:00Z" }),
-      mk({ id: "cancelled", status: "cancelled", scheduled_at: "2026-10-13T18:00:00Z" }),
-      mk({ id: "past", status: "scheduled", scheduled_at: "2026-10-01T18:00:00Z" }),
-      mk({ id: "placeholder", phase: "playoff", home_season_team_id: null, away_season_team_id: null, scheduled_at: "2026-10-14T18:00:00Z" }),
-      mk({ id: "future", status: "scheduled", scheduled_at: "2026-10-14T18:00:00Z" }),
+      mk({
+        id: "completed",
+        status: "completed",
+        scheduled_at: "2026-10-13T18:00:00Z",
+        completed_at: "2026-10-13T19:00:00Z",
+      }),
+      mk({
+        id: "cancelled",
+        status: "cancelled",
+        scheduled_at: "2026-10-13T18:00:00Z",
+      }),
+      mk({
+        id: "past",
+        status: "scheduled",
+        scheduled_at: "2026-10-01T18:00:00Z",
+      }),
+      mk({
+        id: "placeholder",
+        phase: "playoff",
+        home_season_team_id: null,
+        away_season_team_id: null,
+        scheduled_at: "2026-10-14T18:00:00Z",
+      }),
+      mk({
+        id: "future",
+        status: "scheduled",
+        scheduled_at: "2026-10-14T18:00:00Z",
+      }),
     ];
     expect(selectNextMatch(matches, NOW)?.id).toBe("future");
   });
@@ -88,14 +111,25 @@ describe("selectNextMatch", () => {
   it("returns null when no upcoming scheduled match exists", () => {
     const matches = [
       mk({ id: "tbd", scheduled_at: null }),
-      mk({ id: "done", status: "completed", scheduled_at: "2026-10-13T18:00:00Z", completed_at: "2026-10-13T19:00:00Z" }),
+      mk({
+        id: "done",
+        status: "completed",
+        scheduled_at: "2026-10-13T18:00:00Z",
+        completed_at: "2026-10-13T19:00:00Z",
+      }),
     ];
     expect(selectNextMatch(matches, NOW)).toBeNull();
   });
 
   it("a real playoff fixture with both participants is eligible", () => {
     const matches = [
-      mk({ id: "po", phase: "playoff", home_season_team_id: "st-a", away_season_team_id: "st-b", scheduled_at: "2026-10-14T18:00:00Z" }),
+      mk({
+        id: "po",
+        phase: "playoff",
+        home_season_team_id: "st-a",
+        away_season_team_id: "st-b",
+        scheduled_at: "2026-10-14T18:00:00Z",
+      }),
     ];
     expect(selectNextMatch(matches, NOW)?.id).toBe("po");
   });

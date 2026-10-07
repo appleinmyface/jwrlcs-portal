@@ -34,7 +34,10 @@ function isPlayoffPlaceholder(m: PubMatch): boolean {
 }
 
 /** True when a match is eligible to be the "Next Match" (upcoming + scheduled). */
-export function isNextMatchEligible(m: PubMatch, now: number = Date.now()): boolean {
+export function isNextMatchEligible(
+  m: PubMatch,
+  now: number = Date.now(),
+): boolean {
   const status = (m.status ?? "").toLowerCase();
   if (status === "completed" || status === "cancelled" || status === "canceled")
     return false;
