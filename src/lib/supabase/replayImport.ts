@@ -24,6 +24,7 @@ import type {
   ReplayGame,
   SeriesWarningItem,
 } from "@/lib/replay/types";
+import { normalizePlayerDemolitions } from "@/lib/replay/types";
 import type { ReplayFileEntry } from "@/lib/replay/validation";
 import type { GameReviewState } from "@/components/admin/replay/reviewHelpers";
 
@@ -38,6 +39,16 @@ export interface PlayerStatRow {
   saves: number;
   shots: number;
   is_mvp: boolean;
+  /**
+   * Verified demolitions inflicted (0.3.0). `null` = unavailable/unsupported/
+   * unknown/absent (never defaulted to 0); `0` = a verified real zero. Sent in
+   * the same atomic import as the five-stat fields; the backend stores them on
+   * the existing player_game_statistics row only after migration 004 is
+   * applied. Until then the backend ignores these keys harmlessly.
+   */
+  demolitions_inflicted: number | null;
+  /** Verified demolitions taken (0.3.0). Same null/zero semantics as inflicted. */
+  demolitions_taken: number | null;
 }
 
 export interface ImportGamePayload {
@@ -105,8 +116,17 @@ export interface BuildPayloadInput {
  * The full 64-character SHA-256 is sent (matched by source filename from the
  * client-hashed file queue, falling back to the parser's hash). The 12-character
  * fingerprint is display-only. Goals may exceed shots — that is never "corrected".
- * Advanced statistics are NOT sent as queryable columns — the backend does not
- * yet store them — so demos are preserved only inside parser_result.
+ *
+ * Verified demolitions (0.3.0) are normalized from each participant's
+ * advanced_statistics + per-player demolitions availability and sent in the
+ * SAME atomic player_statistics rows as the five stats, so they save with the
+ * existing import (after backend migration 004). A value is sent only when the
+ * player's demolitions availability is "verified" AND the raw value is a
+ * nonnegative integer; everything else is `null` (never 0). The complete raw
+ * parser_result — advanced_statistics, availability, warnings, timing — is
+ * ALSO retained verbatim regardless, so unavailable/experimental values stay
+ * for review even when not stored as queryable statistics. Excluded/header
+ * entries never create a stat row and so never create demolition statistics.
  */
 export function buildReplayImportPayload(
   input: BuildPayloadInput,
@@ -160,8 +180,10 @@ export function buildReplayImportPayload(
       // Only real participants create a player_game_statistics row. Entries the
       // admin excluded ("Exclude from this game") and unassigned header entries
       // (team_color neither blue nor orange) are skipped here, but remain
-      // preserved in parser_result. No advanced-stat columns are sent — the
-      // backend does not yet store them — so demos stay only in parser_result.
+      // preserved in parser_result. Verified demolitions are normalized from the
+      // parser's advanced_statistics + per-player demolitions availability and
+      // included in the same row, so they save atomically with the five stats
+      // (after backend migration 004); the raw parser_result is also retained.
       const player_statistics: PlayerStatRow[] = g.players
         .filter((p) => {
           const ps = st?.players[p.replay_name];
@@ -184,6 +206,10 @@ export function buildReplayImportPayload(
               : p.team_color === "orange"
                 ? orange
                 : "";
+          // Normalize verified demolitions from the parser result (not from the
+          // edited five-stat fields — demos are not manually editable). `null`
+          // for unavailable/unsupported/unknown/absent; `0` for a verified zero.
+          const demos = normalizePlayerDemolitions(p);
           return {
             player_id: ps?.mappedPlayerId ?? "",
             season_team_id: seasonTeamId,
@@ -193,6 +219,8 @@ export function buildReplayImportPayload(
             saves: edited.saves,
             shots: edited.shots,
             is_mvp: winnerColor ? p.replay_name === mvpName : false,
+            demolitions_inflicted: demos.demolitions_inflicted,
+            demolitions_taken: demos.demolitions_taken,
           };
         });
 

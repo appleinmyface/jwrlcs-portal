@@ -123,6 +123,15 @@ export interface PubStat {
   saves: number;
   shots: number;
   is_mvp: boolean;
+  /**
+   * Verified demolitions inflicted (0.3.0 / migration 004). `null` =
+   * unavailable/unsupported/unknown/absent (never defaulted to 0); `0` = a
+   * verified real zero. Absent (undefined) before migration 004 is applied or
+   * when the column is not yet selected — selectors treat undefined as null.
+   */
+  demolitions_inflicted?: number | null;
+  /** Verified demolitions taken (0.3.0 / migration 004). Same semantics. */
+  demolitions_taken?: number | null;
 }
 
 export interface PubTransaction {

@@ -306,3 +306,77 @@ export function readPlayerAdvancedStat(
   }
   return readAdvancedStat(player.advanced_statistics?.[metric]);
 }
+
+/**
+ * A normalized demolition pair for one player in one game, ready to store as
+ * queryable statistics. Each value is:
+ *   - a nonnegative integer — the parser verified the metric AND the raw
+ *     `advanced_statistics` value is a nonnegative integer (0 = real zero).
+ *   - `null` — the metric is missing / null / unavailable / unsupported /
+ *     experimental / unknown, OR the raw value is not a nonnegative integer.
+ *
+ * `null` is NEVER coerced to 0 — a real zero stays 0, an unavailable value
+ * stays unavailable, an absent field (0.2.0) stays `null`. The raw values and
+ * availability metadata remain in `parser_result` regardless.
+ */
+export interface PlayerDemolitions {
+  demolitions_inflicted: number | null;
+  demolitions_taken: number | null;
+}
+
+/**
+ * Normalize a player's demolitions to queryable statistics, respecting the
+ * 0.3.0 per-player `metric_availability.demolitions.status` contract. Mirrors
+ * the server-side `normalize_player_demolition` SQL helper exactly so the
+ * frontend and backend agree on what is "verified".
+ *
+ * Rules (per metric):
+ *   - Only normalize when the player's demolitions availability is "verified"
+ *     (structured `{ status: "verified" }` or legacy bare `true`).
+ *   - Only normalize a nonnegative integer raw value (0 = real zero).
+ *   - Everything else → `null` (unavailable / unsupported / experimental /
+ *     unknown / absent / NaN / negative / non-integer). The raw value is still
+ *     preserved in `parser_result` for review.
+ *
+ * Per-player availability is authoritative — a game-level "partial" status
+ * does NOT erase a player's own verified demolitions.
+ */
+export function normalizePlayerDemolitions(
+  player: Pick<ReplayPlayer, "advanced_statistics" | "metric_availability">,
+): PlayerDemolitions {
+  const avail = player.metric_availability?.demolitions;
+  const verified = isMetricVerified(avail);
+  const inf = readPlayerAdvancedStat(player, "demolitions_inflicted", {
+    availabilityKey: "demolitions",
+  });
+  const taken = readPlayerAdvancedStat(player, "demolitions_taken", {
+    availabilityKey: "demolitions",
+  });
+  return {
+    demolitions_inflicted: toStorableDemo(verified, inf),
+    demolitions_taken: toStorableDemo(verified, taken),
+  };
+}
+
+/**
+ * Map a read advanced-stat value to a storable demolition integer. Only a
+ * verified availability + a nonnegative integer raw value is stored; anything
+ * else is `null` (never 0). Verified availability with a non-integer or
+ * negative raw value is also `null` (the parser produced something that is
+ * not a count, so it is not queryable as a statistic).
+ */
+function toStorableDemo(
+  verified: boolean,
+  value: number | null | undefined,
+): number | null {
+  if (!verified) return null;
+  if (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    Number.isInteger(value) &&
+    value >= 0
+  ) {
+    return value;
+  }
+  return null;
+}

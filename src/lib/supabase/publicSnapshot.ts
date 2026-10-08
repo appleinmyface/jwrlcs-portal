@@ -171,18 +171,41 @@ export async function loadPublicSnapshot(
     }
 
     // 7. player_game_statistics whose game_id belongs to those games.
+    //    The demolitions columns are added by migration 004 and are nullable;
+    //    they are selected defensively so a not-yet-migrated or column-less
+    //    project (0 rows for the column) does not break the public snapshot.
+    //    A read error for those columns is non-fatal — the core five-stat
+    //    snapshot is already complete; demolitions are an optional aggregate.
     const gameIds = games.map((g) => g.id);
     let stats: PubStat[] = [];
     if (gameIds.length > 0) {
       const { data: statData, error: statErr } = await supabase
         .from("player_game_statistics")
         .select(
-          "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp",
+          "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp, demolitions_inflicted, demolitions_taken",
         )
         .in("game_id", gameIds);
-      if (statErr)
-        return { snapshot: null, error: statErr.message, usingCsv: false };
-      stats = (statData ?? []) as PubStat[];
+      if (statErr) {
+        // If the error is specifically the missing demolitions columns (42703),
+        // retry with the five-stat-only select so a not-yet-migrated project
+        // still loads. Any other error fails the snapshot as before.
+        const msg = statErr.message ?? "";
+        if (/demolitions_inflicted|demolitions_taken|42703/i.test(msg)) {
+          const { data: statData2, error: statErr2 } = await supabase
+            .from("player_game_statistics")
+            .select(
+              "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp",
+            )
+            .in("game_id", gameIds);
+          if (statErr2)
+            return { snapshot: null, error: statErr2.message, usingCsv: false };
+          stats = (statData2 ?? []) as PubStat[];
+        } else {
+          return { snapshot: null, error: statErr.message, usingCsv: false };
+        }
+      } else {
+        stats = (statData ?? []) as PubStat[];
+      }
     }
 
     // Required core snapshot is complete. Build it now so an optional
