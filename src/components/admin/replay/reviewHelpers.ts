@@ -17,9 +17,11 @@ import {
 } from "@/lib/replay/types";
 import {
   statsFromParsed,
+  isParticipant,
   type PlayerMappingState,
 } from "@/components/admin/replay/ReplayPlayerMapping";
 import type { ReplayAccountHint } from "@/lib/supabase/replay";
+import type { ObservedTeamColor } from "@/lib/replay/types";
 
 /** Per-game review state. Unchanged from the original implementation. */
 export interface GameReviewState {
@@ -39,6 +41,11 @@ export interface GameReviewState {
  * never as zeros. An immutable `original` copy is stored alongside so override
  * detection compares each current field against its corresponding parsed field.
  *
+ * Unassigned header entries (no observed participating car, `team_color` not
+ * blue/orange) are included in `players` so their warnings stay reviewable, but
+ * they are NOT auto-excluded — the admin chooses "Exclude from this game".
+ * `isParticipant` distinguishes real participants from header entries.
+ *
  * Starting over or re-parsing calls this again, so Admin Overrides returns to 0.
  */
 export function buildGameStates(
@@ -54,6 +61,8 @@ export function buildGameStates(
         rememberAlias: false,
         edited: { ...parsed },
         original: { ...parsed },
+        excludedFromGame: false,
+        excludeReason: null,
       };
     }
     out[g.game_number] = {
@@ -145,7 +154,14 @@ export function computeReadiness(input: ReviewSummaryInput): {
       st.blueSeasonTeamId === st.orangeSeasonTeamId
     )
       teamUnresolved++;
-    for (const p of g.players) {
+    // Count only real participants: a valid observed team color (blue/orange)
+    // and not admin-excluded. Unassigned header entries are not counted toward
+    // the expected six rows, so a 7-entry fixture with one header is valid.
+    const participants = g.players.filter(
+      (p) =>
+        isParticipant(p) && !st.players[p.replay_name]?.excludedFromGame,
+    );
+    for (const p of participants) {
       const ps = st.players[p.replay_name];
       if (!ps || ps.mappedPlayerId === "") playersUnresolved++;
       if (ps) {
@@ -183,7 +199,8 @@ export function computeReadiness(input: ReviewSummaryInput): {
 export interface IdentityOccurrence {
   gameNumber: number;
   replayName: string;
-  teamColor: TeamColor;
+  /** The observed team color for this occurrence (blue/orange, or a header). */
+  teamColor: ObservedTeamColor;
 }
 
 export interface SeriesIdentity {
@@ -422,7 +439,10 @@ export {
   shootingPct,
 } from "./replayDisplay";
 
-/** Count administrator overrides across the series (edited != original). */
+/**
+ * Count administrator overrides across the series (edited != original), excluding
+ * entries the admin excluded from a game (they never create a stat row).
+ */
 export function countOverrides(
   games: ReplayGame[],
   gameStates: Record<number, GameReviewState>,
@@ -433,7 +453,7 @@ export function countOverrides(
     if (!st) continue;
     for (const p of g.players) {
       const ps = st.players[p.replay_name];
-      if (!ps) continue;
+      if (!ps || ps.excludedFromGame) continue;
       const e = ps.edited;
       const o = ps.original;
       if (
@@ -450,9 +470,12 @@ export function countOverrides(
 }
 
 /**
- * Count mapped unique series-level replay identities (NOT per-game occurrences).
- * An identity is "mapped" when every one of its occurrences has a stable
- * JWRLCS player UUID. For a 6-player × 7-game series this returns 6/6, not 42.
+ * Count mapped unique series-level replay identities (NOT per-game occurrences),
+ * excluding entries the admin excluded from every one of their occurrences. An
+ * identity is "mapped" when every NON-excluded occurrence has a stable JWRLCS
+ * player UUID. Excluded occurrences are not required to be mapped. For a 6-player
+ * × 7-game series this returns 6/6, not 42; a header-only identity that is
+ * excluded everywhere is not counted as an unmapped blocker.
  */
 export function countMappedIdentities(
   games: ReplayGame[],
@@ -461,7 +484,16 @@ export function countMappedIdentities(
   const identities = buildIdentities(games);
   let mapped = 0;
   for (const id of identities) {
-    const allMapped = id.occurrences.every((occ) => {
+    const relevant = id.occurrences.filter((occ) => {
+      const st = gameStates[occ.gameNumber];
+      return !st?.players[occ.replayName]?.excludedFromGame;
+    });
+    // An identity excluded from every game is not a blocker and not counted.
+    if (relevant.length === 0) {
+      mapped++;
+      continue;
+    }
+    const allMapped = relevant.every((occ) => {
       const st = gameStates[occ.gameNumber];
       return !!st?.players[occ.replayName]?.mappedPlayerId;
     });

@@ -4,12 +4,13 @@
  * goals > shots is allowed (a warning, not an error); edited values are
  * highlighted and show the original beside them.
  */
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, UserX, Undo2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 import type { ReplayPlayer } from "@/lib/replay/types";
 import type { PlayerMappingState } from "./ReplayPlayerMapping";
-import { shootingPct } from "./reviewHelpers";
+import { shootingPct, isParticipant } from "./reviewHelpers";
 
 export type StatField = keyof PlayerMappingState["edited"];
 
@@ -96,26 +97,43 @@ export function PlayerRow({
   player,
   state,
   onStat,
+  onExclude,
   disabled,
 }: {
   player: ReplayPlayer;
   state: PlayerMappingState;
   onStat: (field: StatField, v: number) => void;
+  onExclude?: (excluded: boolean) => void;
   disabled?: boolean;
 }) {
   const isBlue = player.team_color === "blue";
+  const isOrange = player.team_color === "orange";
+  const participant = isParticipant(player);
+  const excluded = state.excludedFromGame;
   return (
     <tr
       className={`border-b border-border/40 last:border-0 ${
-        isBlue ? "bg-primary-2/5" : "bg-warning/5"
+        excluded
+          ? "bg-muted/10 opacity-60"
+          : isBlue
+            ? "bg-primary-2/5"
+            : isOrange
+              ? "bg-warning/5"
+              : ""
       }`}
     >
       <td className="px-2 py-2">
         <p className="text-sm font-semibold text-foreground">
           {player.replay_name}
         </p>
-        {state.mappedPlayerId && (
+        {excluded ? (
+          <p className="text-[10px] text-muted">Excluded from this game</p>
+        ) : state.mappedPlayerId ? (
           <p className="text-[10px] text-success">Mapped</p>
+        ) : participant ? (
+          <p className="text-[10px] text-warning">Unmapped</p>
+        ) : (
+          <p className="text-[10px] text-muted">Unassigned header entry</p>
         )}
       </td>
       <td className="px-2 py-2">
@@ -123,10 +141,12 @@ export function PlayerRow({
           className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
             isBlue
               ? "bg-primary-2/20 text-cyan-bright"
-              : "bg-warning/20 text-warning"
+              : isOrange
+                ? "bg-warning/20 text-warning"
+                : "bg-muted/40 text-muted"
           }`}
         >
-          {player.team_color}
+          {participant ? player.team_color : "—"}
         </span>
       </td>
       <StatCell
@@ -163,22 +183,50 @@ export function PlayerRow({
         {shootingPct(state.edited.goals, state.edited.shots)}
       </td>
       <td className="px-2 py-2 text-right">
-        {hasOverride(state) && (
-          <button
-            type="button"
-            onClick={() => {
-              (
-                ["score", "goals", "assists", "saves", "shots"] as const
-              ).forEach((f) => onStat(f, state.original[f]));
-            }}
-            disabled={disabled}
-            className="touch-target inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card-2 text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Reset statistics to replay values"
-            title="Reset to replay values"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-        )}
+        <div className="flex items-center justify-end gap-1">
+          {hasOverride(state) && !excluded && (
+            <button
+              type="button"
+              onClick={() => {
+                (
+                  ["score", "goals", "assists", "saves", "shots"] as const
+                ).forEach((f) => onStat(f, state.original[f]));
+              }}
+              disabled={disabled}
+              className="touch-target inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card-2 text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Reset statistics to replay values"
+              title="Reset to replay values"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onExclude && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onExclude(!excluded)}
+              disabled={disabled}
+              className="touch-target h-8 px-2 text-[11px] text-muted hover:text-foreground"
+              aria-label={excluded ? "Restore this entry" : "Exclude from this game"}
+              title={
+                excluded
+                  ? "Restore this entry to the game"
+                  : "Exclude from this game (no stat row created)"
+              }
+            >
+              {excluded ? (
+                <>
+                  <Undo2 className="h-3.5 w-3.5" /> Restore
+                </>
+              ) : (
+                <>
+                  <UserX className="h-3.5 w-3.5" /> Exclude
+                </>
+              )}
+            </Button>
+          )}
+        </div>
       </td>
     </tr>
   );
@@ -188,34 +236,56 @@ export function PlayerCard({
   player,
   state,
   onStat,
+  onExclude,
   disabled,
 }: {
   player: ReplayPlayer;
   state: PlayerMappingState;
   onStat: (field: StatField, v: number) => void;
+  onExclude?: (excluded: boolean) => void;
   disabled?: boolean;
 }) {
   const isBlue = player.team_color === "blue";
+  const isOrange = player.team_color === "orange";
+  const participant = isParticipant(player);
+  const excluded = state.excludedFromGame;
   return (
     <div
       className={`rounded-md border p-3 ${
-        isBlue
-          ? "border-primary-2/40 bg-primary-2/5"
-          : "border-warning/30 bg-warning/5"
+        excluded
+          ? "border-border bg-muted/10 opacity-60"
+          : isBlue
+            ? "border-primary-2/40 bg-primary-2/5"
+            : isOrange
+              ? "border-warning/30 bg-warning/5"
+              : "border-border"
       }`}
     >
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-foreground">
-          {player.replay_name}
-        </p>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground">
+            {player.replay_name}
+          </p>
+          {excluded ? (
+            <p className="text-[10px] text-muted">Excluded from this game</p>
+          ) : !participant ? (
+            <p className="text-[10px] text-muted">Unassigned header entry</p>
+          ) : state.mappedPlayerId ? (
+            <p className="text-[10px] text-success">Mapped</p>
+          ) : (
+            <p className="text-[10px] text-warning">Unmapped</p>
+          )}
+        </div>
         <span
           className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
             isBlue
               ? "bg-primary-2/20 text-cyan-bright"
-              : "bg-warning/20 text-warning"
+              : isOrange
+                ? "bg-warning/20 text-warning"
+                : "bg-muted/40 text-muted"
           }`}
         >
-          {player.team_color}
+          {participant ? player.team_color : "—"}
         </span>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2">
@@ -248,7 +318,7 @@ export function PlayerCard({
                     Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0,
                   );
                 }}
-                disabled={disabled}
+                disabled={disabled || excluded}
                 className={`h-9 text-sm ${
                   isOverride ? "border-gold/50 text-gold" : ""
                 }`}
@@ -266,15 +336,38 @@ export function PlayerCard({
           </p>
         </div>
       </div>
-      <ResetBar
-        state={state}
-        onReset={() => {
-          (["score", "goals", "assists", "saves", "shots"] as const).forEach(
-            (f) => onStat(f, state.original[f]),
-          );
-        }}
-        disabled={disabled}
-      />
+      <div className="mt-2 flex items-center justify-between">
+        <ResetBar
+          state={state}
+          onReset={() => {
+            (["score", "goals", "assists", "saves", "shots"] as const).forEach(
+              (f) => onStat(f, state.original[f]),
+            );
+          }}
+          disabled={disabled || excluded}
+        />
+        {onExclude && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onExclude(!excluded)}
+            disabled={disabled}
+            className="touch-target h-8 px-2 text-[11px] text-muted hover:text-foreground"
+          >
+            {excluded ? (
+              <>
+                <Undo2 className="h-3.5 w-3.5" /> Restore
+              </>
+            ) : (
+              <>
+                <UserX className="h-3.5 w-3.5" /> Exclude
+              </>
+            )}
+          </toggle>
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

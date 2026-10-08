@@ -13,7 +13,10 @@
  * parsing, fake results, or fake database writes are ever performed.
  */
 import { parseSeriesEndpoint, isReplayParserConfigured } from "./config";
-import { SUPPORTED_CONTRACT_VERSION, type ParseSeriesResponse } from "./types";
+import {
+  SUPPORTED_CONTRACT_VERSIONS,
+  type ParseSeriesResponse,
+} from "./types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 export interface ParseSeriesError {
@@ -56,11 +59,17 @@ function messageForStatus(status: number): string {
  * Validate a normalized parser response shape. Rejects unsupported contract
  * versions and malformed payloads so the frontend never reports a fake
  * success. Returns an error string, or null when the response is valid.
+ *
+ * Contract versions 0.2.0 and 0.3.0 are both accepted; any other version is
+ * rejected. The new 0.3.0 advanced-statistics and availability fields are
+ * optional within the type, so 0.2.0 responses (which omit them) still pass.
  */
 export function validateParseResponse(res: ParseSeriesResponse): string | null {
   if (!res || typeof res !== "object") return "Malformed parser response.";
-  if (res.contract_version !== SUPPORTED_CONTRACT_VERSION) {
-    return `Unsupported parser contract version "${res.contract_version}". This importer supports version ${SUPPORTED_CONTRACT_VERSION}.`;
+  if (!SUPPORTED_CONTRACT_VERSIONS.includes(res.contract_version as never)) {
+    return `Unsupported parser contract version "${res.contract_version}". This importer supports versions ${SUPPORTED_CONTRACT_VERSIONS.join(
+      ", ",
+    )}.`;
   }
   if (!Array.isArray(res.games)) return "Parser response is missing games.";
   if (!Number.isInteger(res.game_count))

@@ -89,14 +89,24 @@ export interface BuildPayloadInput {
 
 /**
  * Build the exact payload expected by import_replay_series from the reviewed
- * frontend state. Each game maps three players to each team (six rows), resolves
- * each player's season_team_id from that game's blue/orange mapping and the
- * player's replay color, sends the current (reviewed) statistics, and preserves
- * the complete original parser game inside parser_result.
+ * frontend state. Each game maps three participants to each team (six rows),
+ * resolves each participant's season_team_id from that game's blue/orange
+ * mapping and the player's replay color, sends the current (reviewed)
+ * statistics, and preserves the complete original parser game inside
+ * parser_result — including advanced statistics, availability, timing,
+ * replay-format metadata, and warnings.
+ *
+ * Entries the admin excluded from a game ("Exclude from this game") and
+ * unassigned header entries (no observed participating car) do NOT create a
+ * player_game_statistics row, but remain in the original parser_result. This is
+ * how an unassigned header (Lebyrinnn) with null demos is preserved for review
+ * without being auto-assigned to a side or counted as a participant.
  *
  * The full 64-character SHA-256 is sent (matched by source filename from the
  * client-hashed file queue, falling back to the parser's hash). The 12-character
  * fingerprint is display-only. Goals may exceed shots — that is never "corrected".
+ * Advanced statistics are NOT sent as queryable columns — the backend does not
+ * yet store them — so demos are preserved only inside parser_result.
  */
 export function buildReplayImportPayload(
   input: BuildPayloadInput,
@@ -129,47 +139,62 @@ export function buildReplayImportPayload(
           : g.replay_hash_sha256) ||
         "";
 
-      // MVP = highest reviewed score on the winning team (3v3). Deterministic
-      // from the reviewed data — never fabricated. No MVP when the winner is null.
+      // MVP = highest reviewed score on the winning team (3v3), among real
+      // participants only (valid team color, not admin-excluded). Deterministic
+      // from the reviewed data — never fabricated. No MVP when the winner is
+      // null. Excluded/header entries never become MVP.
       const winnerColor = g.winner_color;
       let mvpScore = -1;
       let mvpName: string | null = null;
       for (const p of g.players) {
+        const ps = st?.players[p.replay_name];
+        if (ps?.excludedFromGame) continue;
         if (p.team_color !== winnerColor) continue;
-        const s =
-          st?.players[p.replay_name]?.edited.score ?? p.statistics.score;
+        const s = ps?.edited.score ?? p.statistics.score;
         if (s > mvpScore) {
           mvpScore = s;
           mvpName = p.replay_name;
         }
       }
 
-      const player_statistics: PlayerStatRow[] = g.players.map((p) => {
-        const ps = st?.players[p.replay_name];
-        const edited = ps?.edited ?? {
-          score: p.statistics.score,
-          goals: p.statistics.goals,
-          assists: p.statistics.assists,
-          saves: p.statistics.saves,
-          shots: p.statistics.shots,
-        };
-        const seasonTeamId =
-          p.team_color === "blue"
-            ? blue
-            : p.team_color === "orange"
-              ? orange
-              : "";
-        return {
-          player_id: ps?.mappedPlayerId ?? "",
-          season_team_id: seasonTeamId,
-          score: edited.score,
-          goals: edited.goals,
-          assists: edited.assists,
-          saves: edited.saves,
-          shots: edited.shots,
-          is_mvp: winnerColor ? p.replay_name === mvpName : false,
-        };
-      });
+      // Only real participants create a player_game_statistics row. Entries the
+      // admin excluded ("Exclude from this game") and unassigned header entries
+      // (team_color neither blue nor orange) are skipped here, but remain
+      // preserved in parser_result. No advanced-stat columns are sent — the
+      // backend does not yet store them — so demos stay only in parser_result.
+      const player_statistics: PlayerStatRow[] = g.players
+        .filter((p) => {
+          const ps = st?.players[p.replay_name];
+          if (ps?.excludedFromGame) return false;
+          // Only blue/orange entries are participants; others are header entries.
+          return p.team_color === "blue" || p.team_color === "orange";
+        })
+        .map((p): PlayerStatRow => {
+          const ps = st?.players[p.replay_name];
+          const edited = ps?.edited ?? {
+            score: p.statistics.score,
+            goals: p.statistics.goals,
+            assists: p.statistics.assists,
+            saves: p.statistics.saves,
+            shots: p.statistics.shots,
+          };
+          const seasonTeamId =
+            p.team_color === "blue"
+              ? blue
+              : p.team_color === "orange"
+                ? orange
+                : "";
+          return {
+            player_id: ps?.mappedPlayerId ?? "",
+            season_team_id: seasonTeamId,
+            score: edited.score,
+            goals: edited.goals,
+            assists: edited.assists,
+            saves: edited.saves,
+            shots: edited.shots,
+            is_mvp: winnerColor ? p.replay_name === mvpName : false,
+          };
+        });
 
       // Optional duration/overtime live on the raw parser object (not in the TS
       // type); read them defensively so the authoritative copy stays in

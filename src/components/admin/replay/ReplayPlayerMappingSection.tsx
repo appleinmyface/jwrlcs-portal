@@ -99,12 +99,16 @@ export function ReplayPlayerMappingSection({
               rememberAlias: false,
               edited: statsFromParsed(parsedPlayer.statistics),
               original: statsFromParsed(parsedPlayer.statistics),
+              excludedFromGame: false,
+              excludeReason: null,
             }
           : {
               mappedPlayerId: "",
               rememberAlias: false,
               edited: { score: 0, goals: 0, assists: 0, saves: 0, shots: 0 },
               original: { score: 0, goals: 0, assists: 0, saves: 0, shots: 0 },
+              excludedFromGame: false,
+              excludeReason: null,
             });
       const next: PlayerMappingState = {
         ...existing,

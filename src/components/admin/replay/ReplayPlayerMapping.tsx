@@ -45,9 +45,23 @@ export interface PlayerMappingState {
    * state. A Reset control restores these values.
    */
   original: EditedStats;
+  /**
+   * Admin-driven "Exclude from this game" flag. An unassigned header entry
+   * (no observed participating car) may be excluded with a recorded reason
+   * instead of being auto-assigned to a side. Excluded entries remain in the
+   * original parser result but do NOT create a player_game_statistics row.
+   * A real participant is never excluded silently — the admin chooses this.
+   */
+  excludedFromGame: boolean;
+  /** Optional reason recorded when the entry is excluded from this game. */
+  excludeReason: string | null;
 }
 
-/** Build an EditedStats copy from a parsed player's nested statistics. */
+/**
+ * Build an EditedStats copy from a parsed player's nested statistics. Only the
+ * five editable box-score stats are read here; advanced statistics are
+ * preserved verbatim inside `parser_result` and never defaulted to zero.
+ */
 export function statsFromParsed(statistics: {
   score?: number | null;
   goals?: number | null;
@@ -62,6 +76,18 @@ export function statsFromParsed(statistics: {
     saves: statistics.saves ?? 0,
     shots: statistics.shots ?? 0,
   };
+}
+
+/**
+ * A participant is a parsed entry with a valid observed team color (blue or
+ * orange). A header entry whose `team_color` is neither "blue" nor "orange"
+ * (or null) is NOT a participant and must never be auto-assigned to a side or
+ * counted toward the six expected rows. The admin may explicitly exclude it.
+ */
+export function isParticipant(p: {
+  team_color: string | null | undefined;
+}): boolean {
+  return p.team_color === "blue" || p.team_color === "orange";
 }
 
 function statEqual(a: EditedStats, b: EditedStats): boolean {
