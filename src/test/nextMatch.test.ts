@@ -135,15 +135,20 @@ describe("selectNextMatch", () => {
   });
 
   it("compares timestamps not formatted strings (lexicographic would misorder)", () => {
-    // Lexicographic sort of ISO strings would put "2026-11-09" before
-    // "2026-10-13"? No — but "2026-9-01" vs "2026-10-13" would misorder.
+    // "2026-9-01" (Sept 1) chronologically precedes "2026-10-13" (Oct 13), but a
+    // lexicographic string sort would place Oct 13 first ('1' < '9' at index 5).
+    // NOW is Oct 7, 2026: Sept 1 is past (ineligible), Oct 13 is upcoming.
     const matches = [
       mk({ id: "sep", match_code: "M1", scheduled_at: "2026-9-01T18:00:00Z" }),
       mk({ id: "oct", match_code: "M2", scheduled_at: "2026-10-13T18:00:00Z" }),
     ];
-    // Both are past NOW, so neither qualifies; verify timestamp parse via eligibility.
+    // A non-zero-padded month parses to a real timestamp; a past date is excluded
+    // and an upcoming date is included — never compared as a formatted string.
     expect(isNextMatchEligible(matches[0], NOW)).toBe(false);
-    expect(isNextMatchEligible(matches[1], NOW)).toBe(false);
+    expect(isNextMatchEligible(matches[1], NOW)).toBe(true);
+    // Selection uses timestamps: the upcoming Oct 13 match is chosen, never the
+    // past Sept 1 match even though it is listed first by array order.
+    expect(selectNextMatch(matches, NOW)?.id).toBe("oct");
   });
 });
 
