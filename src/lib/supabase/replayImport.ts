@@ -273,7 +273,27 @@ export function buildReplayImportPayload(
     }
   }
 
-  // Team + player mappings (stable UUIDs, not display names).
+  // Team + player mappings (stable UUIDs, not display names). Excluded entries
+  // are recorded here with their reason so the audit payload retains *why* an
+  // unassigned header entry was kept out of a game — the raw entry alone stays
+  // in `parser_result` but would otherwise lose its exclusion rationale.
+  const exclusions: Array<Record<string, unknown>> = [];
+  for (const g of response.games) {
+    const st = gameStates[g.game_number];
+    if (!st) continue;
+    for (const p of g.players) {
+      const ps = st.players[p.replay_name];
+      if (!ps || !ps.excludedFromGame) continue;
+      exclusions.push({
+        game_number: g.game_number,
+        replay_name: p.replay_name,
+        team_color: p.team_color,
+        is_participant: p.team_color === "blue" || p.team_color === "orange",
+        player_id: ps.mappedPlayerId ?? "",
+        reason: ps.excludeReason,
+      });
+    }
+  }
   const mappings: Record<string, unknown> = {
     teams: response.games.map((g) => ({
       game_number: g.game_number,
@@ -288,8 +308,12 @@ export function buildReplayImportPayload(
         player_id:
           gameStates[g.game_number]?.players[p.replay_name]?.mappedPlayerId ??
           "",
+        excluded_from_game:
+          gameStates[g.game_number]?.players[p.replay_name]?.excludedFromGame ??
+          false,
       })),
     ),
+    exclusions,
   };
 
   return {

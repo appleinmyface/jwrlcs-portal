@@ -67,14 +67,41 @@ export interface ReplayWarning {
 export type WarningLike = string | ReplayWarning;
 
 /**
- * A metric-availability flag. `true` means the parser confirmed the metric is
- * available for this scope; `false` means the parser confirmed it is not; an
- * absent field means availability was not reported (treated as unknown). The
- * importer never defaults an unavailable advanced metric to zero.
+ * Metric-availability status from the 0.3.0 parser. The parser reports each
+ * metric's availability as a structured object with a `status` field, e.g.
+ * `players[].metric_availability.demolitions.status`. Only `status === "verified"`
+ * means the parser confirmed the metric is official/usable for that scope. Any
+ * other status ("unavailable", "unsupported", "experimental", or an unrecognized
+ * value) means the value is retained in `parser_result` for review but is NOT
+ * exposed as a verified statistic — it is reported as `null` (unavailable).
+ *
+ * Legacy 0.2.0 / older responses may carry a bare boolean (`true`/`false`) or
+ * omit availability entirely; those are read defensively so they never break.
  */
-export type MetricAvailability = boolean | null | undefined;
+export type MetricAvailabilityStatus =
+  "verified" | "unavailable" | "unsupported" | "experimental" | (string & {});
 
-/** Per-metric availability map, keyed by metric name (e.g. "demolitions"). */
+/**
+ * The availability entry for a single metric. 0.3.0 shape: an object with a
+ * `status` field (and optional `reason`/detail). Back-compat shapes that the
+ * reader still tolerates: a bare boolean (`true` = verified, `false` =
+ * unavailable), or `null`/absent (unknown).
+ */
+export interface MetricAvailabilityEntry {
+  status?: MetricAvailabilityStatus;
+  reason?: string | null;
+  [key: string]: unknown;
+}
+
+/** A single metric's availability, normalized to one of the tolerated shapes. */
+export type MetricAvailability =
+  MetricAvailabilityEntry | boolean | null | undefined;
+
+/**
+ * Per-metric availability map, keyed by metric name (e.g. "demolitions"). Each
+ * value is the 0.3.0 structured entry (`{ status }`) or, for legacy responses, a
+ * bare boolean. The reader normalizes both without losing fidelity.
+ */
 export type MetricAvailabilityMap = Record<string, MetricAvailability> | null;
 
 /** Advanced (0.3.0) per-player scouting statistics. */
@@ -85,6 +112,21 @@ export interface ReplayAdvancedStatistics {
   demolitions_taken?: number | null;
   /** Allows additional metrics without breaking the importer. */
   [key: string]: number | null | undefined;
+}
+
+/**
+ * True only when the normalized availability entry permits exposing the metric
+ * as a verified statistic. The 0.3.0 contract uses a structured object whose
+ * `status === "verified"` means official; every other status (unavailable,
+ * unsupported, experimental, or an unrecognized value) and bare `false` return
+ * `false`. A bare `true` (legacy) returns `true`. `null`/undefined (unknown)
+ * returns `false` — unknown availability never silently becomes verified.
+ */
+export function isMetricVerified(entry: MetricAvailability): boolean {
+  if (entry === true) return true;
+  if (entry === false || entry === null || entry === undefined) return false;
+  if (typeof entry === "object") return entry?.status === "verified";
+  return false;
 }
 
 export interface ReplayPlayerStats {
@@ -216,24 +258,51 @@ export function readAdvancedStat(
 /**
  * Read a specific player advanced metric, respecting per-player availability.
  *
- * `games[i].players[j].metric_availability[metric] === false` means the parser
- * confirmed the metric is unavailable for this player → returns `null`
- * (unavailable), even if `advanced_statistics` carries a stale number. A
- * partial game (game-level `metric_availability`) does NOT erase a player's own
- * valid metric — only that player's per-player availability is authoritative
- * for that player.
+ * 0.3.0 availability is a structured object keyed by **metric category**, e.g.
+ * `players[].metric_availability.demolitions.status`. A category like
+ * "demolitions" covers both `demolitions_inflicted` and `demolitions_taken` in
+ * `advanced_statistics`, so the caller passes the category key
+ * (`availabilityKey`, e.g. "demolitions") separately from the concrete field
+ * (`metric`, e.g. "demolitions_inflicted"). Only `status === "verified"`
+ * exposes the value as a verified statistic. Any other status — unavailable,
+ * unsupported, experimental, or an unrecognized value — reports the metric as
+ * `null` (unavailable), even if `advanced_statistics` carries a stale or
+ * experimental number; that raw number is still preserved in `parser_result`
+ * for review. A bare boolean `false` (legacy) is also unavailable; bare `true`
+ * is treated as verified. When `availabilityKey` is omitted, it defaults to the
+ * `metric` field name (useful for self-named metrics).
+ *
+ * Per-player availability is authoritative for that player. A game-level
+ * "partial" status (`games[].advanced_metrics.metric_availability`) does NOT
+ * erase a player's own verified metric — the caller passes the game-level map
+ * only as an optional fallback when per-player availability is absent. When
+ * per-player availability IS reported for a category, it alone decides the
+ * outcome, so a partial game never blanket-disables valid player demos.
  */
 export function readPlayerAdvancedStat(
   player: Pick<ReplayPlayer, "advanced_statistics" | "metric_availability">,
   metric: keyof ReplayAdvancedStatistics,
+  options?: {
+    /** Availability category key (e.g. "demolitions"); defaults to `metric`. */
+    availabilityKey?: string;
+    /** Game-level availability map, used only as a fallback. */
+    gameAvailability?: MetricAvailabilityMap;
+  },
 ): number | null | undefined {
-  const perPlayer = player.metric_availability?.[metric];
-  if (perPlayer === false) return null; // explicitly unavailable for this player
-  if (perPlayer === undefined) {
-    // Per-player availability not reported for this metric. If the game-level
-    // availability explicitly marks it unavailable, treat as unavailable.
-    // (Game-level availability is consulted by the caller when needed; a partial
-    // game does not by itself erase the value here.)
+  const availabilityKey = options?.availabilityKey ?? (metric as string);
+  const perPlayer = player.metric_availability?.[availabilityKey];
+  // Per-player availability, when present, is authoritative for this player.
+  if (perPlayer !== undefined) {
+    if (!isMetricVerified(perPlayer)) return null; // unavailable/unsupported/etc.
+    return readAdvancedStat(player.advanced_statistics?.[metric]);
+  }
+  // No per-player availability for this category. Fall back to the game-level
+  // map ONLY — a game "partial" status does not by itself erase a value unless
+  // the game explicitly marks THIS category unavailable/unsupported.
+  const gameAvailability = options?.gameAvailability;
+  if (gameAvailability !== undefined) {
+    const gameMetric = gameAvailability?.[availabilityKey];
+    if (gameMetric !== undefined && !isMetricVerified(gameMetric)) return null;
   }
   return readAdvancedStat(player.advanced_statistics?.[metric]);
 }
