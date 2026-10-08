@@ -233,9 +233,7 @@ export function computeAllPlayerDemolitionAggregates(
   const out: PlayerDemolitionAggregates[] = [];
   for (const p of snap.players) {
     const stats = indexes.statisticsByPlayerId.get(p.id) ?? [];
-    out.push(
-      computePlayerDemolitionAggregates(p.id, stats, indexes.gamesById),
-    );
+    out.push(computePlayerDemolitionAggregates(p.id, stats, indexes.gamesById));
   }
   return out;
 }
