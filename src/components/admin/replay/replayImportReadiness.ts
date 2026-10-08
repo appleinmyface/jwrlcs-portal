@@ -69,8 +69,7 @@ export function computeImportReadiness(
       teamUnresolved++;
     let mappedInGame = 0;
     const participants = g.players.filter(
-      (p) =>
-        isParticipant(p) && !st.players[p.replay_name]?.excludedFromGame,
+      (p) => isParticipant(p) && !st.players[p.replay_name]?.excludedFromGame,
     );
     for (const p of participants) {
       const ps = st.players[p.replay_name];

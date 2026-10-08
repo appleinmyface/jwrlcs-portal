@@ -20,6 +20,9 @@ import {
   isParticipant,
   type PlayerMappingState,
 } from "@/components/admin/replay/ReplayPlayerMapping";
+// Re-export so stat/import-readiness modules can import `isParticipant` and the
+// `PlayerMappingState` type through the single review-helpers barrel.
+export { isParticipant, type PlayerMappingState };
 import type { ReplayAccountHint } from "@/lib/supabase/replay";
 import type { ObservedTeamColor } from "@/lib/replay/types";
 
@@ -158,8 +161,7 @@ export function computeReadiness(input: ReviewSummaryInput): {
     // and not admin-excluded. Unassigned header entries are not counted toward
     // the expected six rows, so a 7-entry fixture with one header is valid.
     const participants = g.players.filter(
-      (p) =>
-        isParticipant(p) && !st.players[p.replay_name]?.excludedFromGame,
+      (p) => isParticipant(p) && !st.players[p.replay_name]?.excludedFromGame,
     );
     for (const p of participants) {
       const ps = st.players[p.replay_name];

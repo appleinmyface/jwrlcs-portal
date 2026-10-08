@@ -208,7 +208,9 @@ export function PlayerRow({
               onClick={() => onExclude(!excluded)}
               disabled={disabled}
               className="touch-target h-8 px-2 text-[11px] text-muted hover:text-foreground"
-              aria-label={excluded ? "Restore this entry" : "Exclude from this game"}
+              aria-label={
+                excluded ? "Restore this entry" : "Exclude from this game"
+              }
               title={
                 excluded
                   ? "Restore this entry to the game"
@@ -364,7 +366,6 @@ export function PlayerCard({
                 <UserX className="h-3.5 w-3.5" /> Exclude
               </>
             )}
-          </toggle>
           </Button>
         )}
       </div>

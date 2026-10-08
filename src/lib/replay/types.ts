@@ -48,11 +48,7 @@ export type TeamColor = "blue" | "orange";
 export type ObservedTeamColor = TeamColor | (string & {});
 
 export type IdentityStatus =
-  | "matched"
-  | "suggested"
-  | "unmatched"
-  | "ambiguous"
-  | "new";
+  "matched" | "suggested" | "unmatched" | "ambiguous" | "new";
 
 /**
  * A structured warning returned by the parser. The parser emits objects with

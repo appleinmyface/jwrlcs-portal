@@ -13,10 +13,7 @@
  * parsing, fake results, or fake database writes are ever performed.
  */
 import { parseSeriesEndpoint, isReplayParserConfigured } from "./config";
-import {
-  SUPPORTED_CONTRACT_VERSIONS,
-  type ParseSeriesResponse,
-} from "./types";
+import { SUPPORTED_CONTRACT_VERSIONS, type ParseSeriesResponse } from "./types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 export interface ParseSeriesError {
