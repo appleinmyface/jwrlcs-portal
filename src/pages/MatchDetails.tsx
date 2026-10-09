@@ -309,6 +309,8 @@ function ScoreboardTable({
     saves: rows.reduce((s, r) => s + r.saves, 0),
     shots: rows.reduce((s, r) => s + r.shots, 0),
     isMvp: false,
+    demolitionsInflicted: null,
+    demolitionsTaken: null,
   };
 
   return (
@@ -334,7 +336,7 @@ function ScoreboardTable({
         </p>
       ) : (
         <div className="scroll-x">
-          <table className="w-full min-w-[420px] text-sm">
+          <table className="w-full min-w-[520px] text-sm">
             <thead className="bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-3 py-2 font-semibold">Player</th>
@@ -343,6 +345,8 @@ function ScoreboardTable({
                 <th className="px-3 py-2 text-right font-semibold">A</th>
                 <th className="px-3 py-2 text-right font-semibold">Sv</th>
                 <th className="px-3 py-2 text-right font-semibold">Sh</th>
+                <th className="px-3 py-2 text-right font-semibold">Dmg</th>
+                <th className="px-3 py-2 text-right font-semibold">DmTk</th>
                 <th className="px-3 py-2 text-right font-semibold">Shot %</th>
               </tr>
             </thead>
@@ -384,6 +388,12 @@ function ScoreboardTable({
                       {r.shots}
                     </td>
                     <td className="px-3 py-2 text-right tnum text-secondary">
+                      {fmtDemo(r.demolitionsInflicted)}
+                    </td>
+                    <td className="px-3 py-2 text-right tnum text-secondary">
+                      {fmtDemo(r.demolitionsTaken)}
+                    </td>
+                    <td className="px-3 py-2 text-right tnum text-secondary">
                       {fmtPct(shootingPercentage(r.goals, r.shots))}
                     </td>
                   </tr>
@@ -409,6 +419,12 @@ function ScoreboardTable({
                   {totals.shots}
                 </td>
                 <td className="px-3 py-2.5 text-right tnum text-foreground">
+                  {fmtDemo(totals.demolitionsInflicted)}
+                </td>
+                <td className="px-3 py-2.5 text-right tnum text-foreground">
+                  {fmtDemo(totals.demolitionsTaken)}
+                </td>
+                <td className="px-3 py-2.5 text-right tnum text-foreground">
                   {fmtPct(shootingPercentage(totals.goals, totals.shots))}
                 </td>
               </tr>
@@ -418,6 +434,12 @@ function ScoreboardTable({
       )}
     </div>
   );
+}
+
+/** Format a nullable demolition count: null → "—"; 0 → "0"; n → string. */
+function fmtDemo(v: number | null): string {
+  if (v == null) return "—";
+  return String(v);
 }
 
 /* ── GameTabContent ── */

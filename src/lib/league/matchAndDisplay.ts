@@ -28,6 +28,15 @@ export interface MatchGameStatRow {
   saves: number;
   shots: number;
   isMvp: boolean;
+  /**
+   * Verified demolitions inflicted in this game (0.3.0 / migration 004).
+   * `null` = unavailable/unsupported/unknown/absent (never 0); `0` = a verified
+   * real zero. A game-level "partial" status does not erase a player's own
+   * verified value — each stat row carries its own verified/non-null value.
+   */
+  demolitionsInflicted: number | null;
+  /** Verified demolitions taken in this game. Same null/zero semantics. */
+  demolitionsTaken: number | null;
 }
 
 export interface ResolvedMatchGame {
@@ -77,6 +86,10 @@ export function resolveMatch(
           saves: s.saves,
           shots: s.shots,
           isMvp: s.is_mvp,
+          // Verified demolitions from the nullable columns. undefined (absent
+          // pre-migration) is normalized to null so the UI shows "—".
+          demolitionsInflicted: s.demolitions_inflicted ?? null,
+          demolitionsTaken: s.demolitions_taken ?? null,
         };
         if (s.season_team_id === g.blue_season_team_id) blueStats.push(row);
         else if (s.season_team_id === g.orange_season_team_id)

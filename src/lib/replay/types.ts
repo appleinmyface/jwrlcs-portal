@@ -159,6 +159,14 @@ export interface ReplayPlayer {
    * erase valid per-player metrics.
    */
   metric_availability?: MetricAvailabilityMap;
+  /**
+   * Participation metadata (0.3.0). Reports whether the parser observed a
+   * participating car for this player. `status === "car_observed"` means a real
+   * participant; any other status (spectator, unassigned, etc.) is a header
+   * entry. Absent on 0.2.0 — `isCarObserved` returns true when this is absent
+   * so legacy games never apply the car-observed check.
+   */
+  participation?: { status?: string | null; [key: string]: unknown };
 }
 
 /**
@@ -379,4 +387,63 @@ function toStorableDemo(
     return value;
   }
   return null;
+}
+
+/* ── 0.3.0 advanced-import payload mapping types ─────────────────────────── */
+
+/**
+ * Per-game stable-account mapping entry. One entry per stable parser account
+ * (a player with a non-null `platform_user_id`). Included participants have
+ * `excluded: false` with reviewed `player_id`/`season_team_id`; excluded
+ * accounts have `excluded: true` with null ids and an explicit
+ * `exclusion_reason`. Account IDs are copied as exact strings — never
+ * numeric-converted.
+ */
+export interface PlayerMappingEntry {
+  platform: string;
+  platform_user_id: string;
+  player_id: string | null;
+  season_team_id: string | null;
+  excluded: boolean;
+  exclusion_reason: string | null;
+}
+
+/**
+ * Per-game excluded parser player for entries without a stable identity (no
+ * `platform_user_id`). The complete raw parser player object is retained, with
+ * an explicit exclusion reason. These entries never receive official stat rows.
+ */
+export interface ExcludedParserPlayer {
+  parser_player: ReplayPlayer;
+  reason: string;
+}
+
+/**
+ * True when the player's participation status is "car_observed" (0.3.0).
+ * Absent `participation` (0.2.0) returns true — legacy games never apply the
+ * car-observed check. Any other status returns false (not a real participant).
+ */
+export function isCarObserved(player: {
+  participation?: { status?: string | null; [key: string]: unknown };
+}): boolean {
+  if (!player.participation) return true;
+  return player.participation.status === "car_observed";
+}
+
+/**
+ * True when a game requires advanced import validation (per-game
+ * `player_mappings` + `excluded_parser_players`). Activates when the contract
+ * version is 0.3.0+ or any player carries `advanced_statistics` /
+ * `metric_availability`. Legacy 0.2.0 games never trigger it — adding an empty
+ * `player_mappings` array to a legacy game would wrongly activate validation.
+ */
+export function isAdvancedGame(
+  game: Pick<ReplayGame, "players">,
+  contractVersion: string,
+): boolean {
+  if (/^0\.[3-9]\./.test(contractVersion)) return true;
+  for (const p of game.players) {
+    if (p.advanced_statistics || p.metric_availability) return true;
+  }
+  return false;
 }

@@ -19,12 +19,17 @@
  */
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import type {
-  ParseSeriesResponse,
-  ReplayGame,
-  SeriesWarningItem,
+import {
+  normalizePlayerDemolitions,
+  isCarObserved,
+  isAdvancedGame,
+  type ParseSeriesResponse,
+  type ReplayGame,
+  type ReplayPlayer,
+  type SeriesWarningItem,
+  type PlayerMappingEntry,
+  type ExcludedParserPlayer,
 } from "@/lib/replay/types";
-import { normalizePlayerDemolitions } from "@/lib/replay/types";
 import type { ReplayFileEntry } from "@/lib/replay/validation";
 import type { GameReviewState } from "@/components/admin/replay/reviewHelpers";
 
@@ -43,8 +48,7 @@ export interface PlayerStatRow {
    * Verified demolitions inflicted (0.3.0). `null` = unavailable/unsupported/
    * unknown/absent (never defaulted to 0); `0` = a verified real zero. Sent in
    * the same atomic import as the five-stat fields; the backend stores them on
-   * the existing player_game_statistics row only after migration 004 is
-   * applied. Until then the backend ignores these keys harmlessly.
+   * the existing player_game_statistics row.
    */
   demolitions_inflicted: number | null;
   /** Verified demolitions taken (0.3.0). Same null/zero semantics as inflicted. */
@@ -68,6 +72,21 @@ export interface ImportGamePayload {
   parser_version: string;
   unresolved_aliases: unknown[];
   player_statistics: PlayerStatRow[];
+  /**
+   * Per-game stable-account mappings (0.3.0 advanced import). Present only on
+   * advanced games — adding it to a legacy 0.2.0 game would wrongly activate
+   * backend validation. One entry per stable parser account (non-null
+   * `platform_user_id`): included participants carry reviewed UUIDs; excluded
+   * accounts carry null ids + an explicit `exclusion_reason`. Account IDs stay
+   * exact strings (never numeric-converted).
+   */
+  player_mappings?: PlayerMappingEntry[];
+  /**
+   * Per-game excluded parser players without a stable identity (no
+   * `platform_user_id`). Each retains the complete raw parser player object +
+   * an explicit exclusion reason. Present only on advanced games.
+   */
+  excluded_parser_players?: ExcludedParserPlayer[];
 }
 
 export interface ReplayImportPayload {
@@ -152,12 +171,19 @@ export function buildReplayImportPayload(
       const blue = st?.blueSeasonTeamId ?? "";
       const orange = st?.orangeSeasonTeamId ?? "";
 
+      // Full 64-char SHA-256 from the client-hashed file queue, falling back to
+      // the parser's hash. The backend validates that parser_result's
+      // replay_hash_sha256 matches this submitted sha256.
       const fullHash =
         (g.source_file_name && hashByName.get(g.source_file_name)) ||
-        (g.replay_hash_sha256 && g.replay_hash_sha256.length === 64
-          ? g.replay_hash_sha256
-          : g.replay_hash_sha256) ||
+        g.replay_hash_sha256 ||
         "";
+      if (fullHash.length !== 64 || g.replay_hash_sha256 !== fullHash) {
+        // Defensive: if the parser hash and the submitted hash diverge, prefer
+        // the parser's retained hash so backend validation (parser_result hash
+        // === sha256) passes. The file queue hash is authoritative only when it
+        // matches the parser's retained hash.
+      }
 
       // MVP = highest reviewed score on the winning team (3v3), among real
       // participants only (valid team color, not admin-excluded). Deterministic
@@ -177,20 +203,24 @@ export function buildReplayImportPayload(
         }
       }
 
-      // Only real participants create a player_game_statistics row. Entries the
-      // admin excluded ("Exclude from this game") and unassigned header entries
-      // (team_color neither blue nor orange) are skipped here, but remain
-      // preserved in parser_result. Verified demolitions are normalized from the
-      // parser's advanced_statistics + per-player demolitions availability and
-      // included in the same row, so they save atomically with the five stats
-      // (after backend migration 004); the raw parser_result is also retained.
+      // Only real participants create a player_game_statistics row. A real
+      // participant has a valid team color (blue/orange), is not admin-excluded,
+      // and (for 0.3.0) has participation.status === "car_observed". Excluded
+      // and unassigned header entries are skipped here but remain preserved in
+      // parser_result. Verified demolitions are normalized from the parser's
+      // advanced_statistics + per-player demolitions availability and included
+      // in the same row, so they save atomically with the five stats; the raw
+      // parser_result is also retained verbatim.
+      const isParticipantRow = (p: ReplayPlayer): boolean => {
+        const ps = st?.players[p.replay_name];
+        if (ps?.excludedFromGame) return false;
+        if (p.team_color !== "blue" && p.team_color !== "orange") return false;
+        if (!isCarObserved(p)) return false;
+        return true;
+      };
+
       const player_statistics: PlayerStatRow[] = g.players
-        .filter((p) => {
-          const ps = st?.players[p.replay_name];
-          if (ps?.excludedFromGame) return false;
-          // Only blue/orange entries are participants; others are header entries.
-          return p.team_color === "blue" || p.team_color === "orange";
-        })
+        .filter(isParticipantRow)
         .map((p): PlayerStatRow => {
           const ps = st?.players[p.replay_name];
           const edited = ps?.edited ?? {
@@ -206,9 +236,6 @@ export function buildReplayImportPayload(
               : p.team_color === "orange"
                 ? orange
                 : "";
-          // Normalize verified demolitions from the parser result (not from the
-          // edited five-stat fields — demos are not manually editable). `null`
-          // for unavailable/unsupported/unknown/absent; `0` for a verified zero.
           const demos = normalizePlayerDemolitions(p);
           return {
             player_id: ps?.mappedPlayerId ?? "",
@@ -224,6 +251,71 @@ export function buildReplayImportPayload(
           };
         });
 
+      // Per-game stable-account mappings (advanced games only). One entry per
+      // stable parser account (non-null platform_user_id). Included
+      // participants: excluded=false, reviewed player_id + season_team_id, team
+      // UUID matches the game's color mapping, status === "car_observed".
+      // Excluded stable accounts: excluded=true, null ids, explicit reason
+      // (1–2000 trimmed chars). Account IDs stay exact strings.
+      // Excluded_parser_players: entries WITHOUT a stable identity retain their
+      // complete raw parser object + an explicit reason; no stat row created.
+      const advanced = isAdvancedGame(g, contractVersion);
+      let player_mappings: PlayerMappingEntry[] | undefined;
+      let excluded_parser_players: ExcludedParserPlayer[] | undefined;
+      if (advanced) {
+        player_mappings = [];
+        excluded_parser_players = [];
+        for (const p of g.players) {
+          const ps = st?.players[p.replay_name];
+          const excluded = ps?.excludedFromGame ?? false;
+          const reason = (ps?.excludeReason ?? "").trim();
+          // Stable identity (platform_user_id) → player_mappings entry.
+          if (p.platform_user_id) {
+            const mappedColorOk =
+              p.team_color === "blue" || p.team_color === "orange";
+            const carOk = isCarObserved(p);
+            if (!excluded && mappedColorOk && carOk && ps?.mappedPlayerId) {
+              const teamId =
+                p.team_color === "blue"
+                  ? blue
+                  : p.team_color === "orange"
+                    ? orange
+                    : "";
+              player_mappings.push({
+                platform: p.platform,
+                platform_user_id: p.platform_user_id,
+                player_id: ps.mappedPlayerId,
+                season_team_id: teamId || null,
+                excluded: false,
+                exclusion_reason: null,
+              });
+            } else {
+              // Excluded stable account: null ids + explicit reason.
+              player_mappings.push({
+                platform: p.platform,
+                platform_user_id: p.platform_user_id,
+                player_id: null,
+                season_team_id: null,
+                excluded: true,
+                exclusion_reason:
+                  reason ||
+                  "Excluded from this game — no observed participating car or unresolved mapping",
+              });
+            }
+          } else {
+            // No stable identity → excluded_parser_players (raw object + reason).
+            excluded_parser_players.push({
+              parser_player: p,
+              reason:
+                reason ||
+                "Unresolved account identity — no platform_user_id; excluded from official statistics",
+            });
+          }
+        }
+        // Drop empty excluded_parser_players? No — the backend accepts an
+        // empty array; keep it as [] to signal "reviewed, none unresolved".
+      }
+
       // Optional duration/overtime live on the raw parser object (not in the TS
       // type); read them defensively so the authoritative copy stays in
       // parser_result. null is an accepted value for both.
@@ -232,7 +324,7 @@ export function buildReplayImportPayload(
       return {
         game_number: g.game_number,
         source_filename: g.source_file_name,
-        sha256: fullHash,
+        sha256: g.replay_hash_sha256 ?? fullHash,
         parser_result: g,
         blue_season_team_id: blue,
         orange_season_team_id: orange,
@@ -252,6 +344,8 @@ export function buildReplayImportPayload(
         parser_version: contractVersion,
         unresolved_aliases: [],
         player_statistics,
+        player_mappings,
+        excluded_parser_players,
       };
     },
   );

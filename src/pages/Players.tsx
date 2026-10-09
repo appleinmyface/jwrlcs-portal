@@ -26,6 +26,7 @@ import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
 import { PlayerCard } from "@/components/public/PlayerCard";
+import { DemolitionStatsSection } from "@/components/public/DemolitionStats";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -314,6 +315,10 @@ export default function Players() {
           })}
         </div>
       )}
+
+      <div className="mt-8">
+        <DemolitionStatsSection snapshot={snapshot} indexes={indexes} />
+      </div>
     </div>
   );
 }
