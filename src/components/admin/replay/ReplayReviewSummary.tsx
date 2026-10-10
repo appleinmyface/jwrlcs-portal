@@ -26,7 +26,6 @@ import type { SeasonTeamOption } from "@/lib/supabase/schedule";
 import {
   computeReadiness,
   computeSeriesScore,
-  countMappedIdentities,
   countOverrides,
   countReviewCategories,
   countWarningGroups,
@@ -86,9 +85,6 @@ export function ReplayReviewSummary({
       st.blueSeasonTeamId !== st.orangeSeasonTeamId
     );
   }).length;
-  const identities = countMappedIdentities(games, gameStates);
-  const playerMapped = identities.mapped;
-  const totalPlayers = identities.total;
   const overrides = countOverrides(games, gameStates);
   const warningGroups = countWarningGroups(
     input.response,
@@ -98,6 +94,19 @@ export function ReplayReviewSummary({
   const seriesAcked = warningGroups.acknowledged;
   const totalWarnings = warningGroups.total;
   const unackedWarnings = warningGroups.unacknowledged;
+
+  // Separate participants, spectators, other-excluded, and unassigned entries
+  // so the summary distinguishes them. "Participants mapped" counts only real
+  // participants (observed blue/orange car, not excluded/spectator) mapped to a
+  // stable JWRLCS player UUID; the denominator is six per game, not the raw
+  // entry count. Spectators and other excluded entries never count toward the
+  // mapped-total denominator. An unreviewed unassigned entry remains a visible
+  // blocker even when its account is mapped.
+  const reviewCategories = countReviewCategories(games, gameStates);
+  const expectedParticipants = games.length * 6;
+  const spectators = reviewCategories.spectators;
+  const otherExcluded = reviewCategories.otherExcluded;
+  const unassigned = reviewCategories.unassigned;
 
   const content = (
     <div className="space-y-3">
@@ -123,10 +132,24 @@ export function ReplayReviewSummary({
           tone={teamMapped >= games.length ? "success" : "warning"}
         />
         <SummaryStat
-          label="Players mapped"
-          value={playerMapped}
-          total={totalPlayers}
-          tone={playerMapped >= totalPlayers ? "success" : "warning"}
+          label="Participants mapped"
+          value={reviewCategories.participantsMapped}
+          total={expectedParticipants}
+          tone={
+            reviewCategories.participantsMapped >= expectedParticipants
+              ? "success"
+              : "warning"
+          }
+        />
+        <SummaryStat
+          label="Spectators"
+          value={spectators}
+          tone={spectators > 0 ? "purple" : "muted"}
+        />
+        <SummaryStat
+          label="Other excluded"
+          value={otherExcluded}
+          tone={otherExcluded > 0 ? "warning" : "muted"}
         />
         <SummaryStat
           label="Warnings acked"
@@ -140,6 +163,18 @@ export function ReplayReviewSummary({
           tone={unackedWarnings > 0 ? "warning" : "success"}
         />
       </dl>
+
+      {unassigned > 0 && (
+        <div className="rounded-md border border-warning/30 bg-warning/10 p-3">
+          <p className="text-xs font-semibold text-warning">
+            Unassigned entries: {unassigned} — review required.
+          </p>
+          <p className="mt-0.5 text-[11px] text-secondary">
+            Mark each unassigned entry as a spectator or map it to a player
+            before importing. Acknowledging warnings alone does not resolve it.
+          </p>
+        </div>
+      )}
 
       <div className="rounded-md border border-border bg-card-2 p-3">
         <p className="text-[10px] uppercase tracking-wide text-muted">
@@ -253,7 +288,7 @@ function SummaryStat({
   label: string;
   value: number;
   total?: number;
-  tone?: "success" | "warning" | "gold";
+  tone?: "success" | "warning" | "gold" | "purple" | "muted";
 }) {
   const color =
     tone === "success"
@@ -262,7 +297,11 @@ function SummaryStat({
         ? "text-warning"
         : tone === "gold"
           ? "text-gold"
-          : "text-foreground";
+          : tone === "purple"
+            ? "text-purple"
+            : tone === "muted"
+              ? "text-muted"
+              : "text-foreground";
   return (
     <div className="rounded-md border border-border bg-card-2 px-2 py-1.5">
       <dt className="text-[10px] uppercase tracking-wide text-muted">

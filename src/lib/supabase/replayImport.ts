@@ -351,7 +351,13 @@ export async function buildReplayImportPayload(
             const mappedColorOk =
               p.team_color === "blue" || p.team_color === "orange";
             const carOk = isCarObserved(p);
-            if (!excluded && !isSpectator && mappedColorOk && carOk && ps?.mappedPlayerId) {
+            if (
+              !excluded &&
+              !isSpectator &&
+              mappedColorOk &&
+              carOk &&
+              ps?.mappedPlayerId
+            ) {
               const teamId =
                 p.team_color === "blue"
                   ? blue

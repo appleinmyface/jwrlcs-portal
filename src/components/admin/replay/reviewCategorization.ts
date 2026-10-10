@@ -26,10 +26,7 @@ export const SPECTATOR_REASON = "Marked as spectator by administrator.";
 
 /** A coarse category for one parsed entry within a game's review state. */
 export type ReviewEntryCategory =
-  | "participant"
-  | "spectator"
-  | "excluded"
-  | "unassigned";
+  "participant" | "spectator" | "excluded" | "unassigned";
 
 /**
  * Classify a single parsed entry within a game. Classification order:

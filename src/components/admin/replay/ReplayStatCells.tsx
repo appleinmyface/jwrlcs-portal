@@ -268,7 +268,9 @@ export function PlayerRow({
           {player.replay_name}
         </p>
         {spectator ? (
-          <p className="text-[10px] text-purple">Spectator — excluded from statistics</p>
+          <p className="text-[10px] text-purple">
+            Spectator — excluded from statistics
+          </p>
         ) : excluded ? (
           <p className="text-[10px] text-muted">Excluded from this game</p>
         ) : state.mappedPlayerId ? (
@@ -329,10 +331,7 @@ export function PlayerRow({
         value={demos.demolitions_inflicted}
         title="Demolitions inflicted"
       />
-      <DemoCell
-        value={demos.demolitions_taken}
-        title="Demolitions taken"
-      />
+      <DemoCell value={demos.demolitions_taken} title="Demolitions taken" />
       <td className="px-2 py-2 text-right">
         <div className="flex items-center justify-end gap-1">
           {hasOverride(state) && !locked && (
@@ -410,11 +409,15 @@ export function PlayerCard({
             {player.replay_name}
           </p>
           {spectator ? (
-            <p className="text-[10px] text-purple">Spectator — excluded from statistics</p>
+            <p className="text-[10px] text-purple">
+              Spectator — excluded from statistics
+            </p>
           ) : excluded ? (
             <p className="text-[10px] text-muted">Excluded from this game</p>
           ) : !participant ? (
-            <p className="text-[10px] text-muted">Unassigned — no car observed</p>
+            <p className="text-[10px] text-muted">
+              Unassigned — no car observed
+            </p>
           ) : state.mappedPlayerId ? (
             <p className="text-[10px] text-success">Mapped</p>
           ) : (
@@ -484,7 +487,9 @@ export function PlayerCard({
       {/* Read-only demolitions (0.3.0). */}
       <div className="mt-2 grid grid-cols-2 gap-2">
         <div className="space-y-1">
-          <Label className="text-[10px] text-muted">Demolitions inflicted</Label>
+          <Label className="text-[10px] text-muted">
+            Demolitions inflicted
+          </Label>
           <p
             className="flex h-9 items-center text-sm font-semibold text-foreground"
             aria-label={`Demolitions inflicted: ${demos.demolitions_inflicted === null ? "unavailable" : demos.demolitions_inflicted}`}

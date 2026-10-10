@@ -280,7 +280,9 @@ export function computeReadiness(input: ReviewSummaryInput): {
         `Game ${g.game_number}: ${gameDuplicate} duplicate account/player mapping(s).`,
       );
     if (gameTeamMismatch > 0)
-      blockers.push(`Game ${g.game_number}: ${gameTeamMismatch} team mismatch(es).`);
+      blockers.push(
+        `Game ${g.game_number}: ${gameTeamMismatch} team mismatch(es).`,
+      );
     if (gameStatInvalid > 0)
       blockers.push(
         `Game ${g.game_number}: ${gameStatInvalid} invalid statistic(s).`,

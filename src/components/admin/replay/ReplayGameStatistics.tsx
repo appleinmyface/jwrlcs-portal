@@ -152,7 +152,8 @@ export function ReplayGameStatistics({
           // exclusion modes mutually exclusive.
           spectator: excluded ? false : existing.spectator,
           excludeReason: excluded
-            ? (existing.excludeReason ?? "Excluded from this game by administrator")
+            ? (existing.excludeReason ??
+              "Excluded from this game by administrator")
             : existing.excludeReason,
         },
       },
@@ -303,7 +304,11 @@ export function ReplayGameStatistics({
                                 restoreParticipant(g.game_number, p.replay_name)
                               }
                               onExclude={(excluded) =>
-                                toggleExclude(g.game_number, p.replay_name, excluded)
+                                toggleExclude(
+                                  g.game_number,
+                                  p.replay_name,
+                                  excluded,
+                                )
                               }
                               disabled={disabled}
                             />
@@ -331,7 +336,11 @@ export function ReplayGameStatistics({
                             restoreParticipant(g.game_number, p.replay_name)
                           }
                           onExclude={(excluded) =>
-                            toggleExclude(g.game_number, p.replay_name, excluded)
+                            toggleExclude(
+                              g.game_number,
+                              p.replay_name,
+                              excluded,
+                            )
                           }
                           disabled={disabled}
                         />
