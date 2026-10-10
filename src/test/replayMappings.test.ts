@@ -364,7 +364,7 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
   // jsdom's File lacks arrayBuffer(); give the recompute path a File whose
   // arrayBuffer() resolves to the supplied bytes so sha256Hex can run.
   function fileWithArrayBuffer(name: string, bytes: Uint8Array): File {
-    const f = new File([bytes], name);
+    const f = new File([bytes as BlobPart], name);
     Object.defineProperty(f, "arrayBuffer", {
       value: async () => bytes.buffer.slice(0),
       configurable: true,

@@ -222,7 +222,10 @@ export async function buildReplayImportPayload(
   // source filename -> queue entry (hash + original File) for hash resolution.
   // The File is retained so the uploaded-file hash can be recomputed from it
   // when the queue hash is missing; the parser hash is never substituted.
-  const hashByName = new Map<string, { hash: string | null; file: File | null }>();
+  const hashByName = new Map<
+    string,
+    { hash: string | null; file: File | null }
+  >();
   for (const f of files) {
     hashByName.set(f.name, { hash: f.hash ?? null, file: f.file ?? null });
   }
