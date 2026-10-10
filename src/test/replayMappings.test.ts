@@ -216,4 +216,97 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
     expect(legacyPayload.games[0].player_mappings).toBeUndefined();
     expect(legacyPayload.games[0].excluded_parser_players).toBeUndefined();
   });
+
+  it("rejects a SHA-256 mismatch between the uploaded-file hash and parser_result.replay_hash_sha256 (does not overwrite the file hash with the parser hash)", () => {
+    const bluePlayers = [1, 2, 3].map((n) =>
+      mkPlayer({
+        replay_name: `B${n}`,
+        team_color: "blue",
+        mapped_player_id: `p-b${n}`,
+        platform_user_id: `acct-b${n}`,
+        participation: { status: "car_observed" },
+      }),
+    );
+    const orangePlayers = [1, 2, 3].map((n) =>
+      mkPlayer({
+        replay_name: `O${n}`,
+        team_color: "orange",
+        mapped_player_id: `p-o${n}`,
+        platform_user_id: `acct-o${n}`,
+        participation: { status: "car_observed" },
+      }),
+    );
+    const game = mkGame({
+      game_number: 1,
+      // parser-retained hash differs from the uploaded-file hash
+      replay_hash_sha256: "b".repeat(64),
+      players: [...bluePlayers, ...orangePlayers],
+    });
+    const response: ParseSeriesResponse = {
+      contract_version: "0.3.0",
+      review_status: "auto",
+      game_count: 1,
+      provisional_color_score: null,
+      series_warnings: [],
+      required_review: false,
+      games: [game],
+    };
+    const gameStates = mkGameState({});
+    for (const p of [...bluePlayers, ...orangePlayers]) {
+      (gameStates[1].players as Record<string, unknown>)[p.replay_name] = {
+        mappedPlayerId: p.mapped_player_id ?? "",
+        rememberAlias: false,
+        edited: { ...p.statistics },
+        original: { ...p.statistics },
+        excludedFromGame: false,
+        excludeReason: null,
+      };
+    }
+    // The uploaded file carries a DIFFERENT hash than the parser retained.
+    const fileWithDifferentHash = (name: string): ReplayFileEntry =>
+      ({
+        id: "f1",
+        name,
+        file: new File(["x"], name),
+        size: 1,
+        hash: "a".repeat(64), // uploaded-file hash ≠ parser hash ("b"*64)
+        status: "ready",
+        error: null,
+      }) as never;
+    expect(() =>
+      buildReplayImportPayload({
+        matchId: "m1",
+        response,
+        gameStates,
+        files: [fileWithDifferentHash("g1.replay")],
+        seriesWarnings: [],
+        contractVersion: "0.3.0",
+      }),
+    ).toThrow();
+
+    // Matching hashes (case-insensitive, format normalization) still pass and
+    // submit the uploaded-file hash — never the parser hash to force a pass.
+    const matching = buildReplayImportPayload({
+      matchId: "m1",
+      response,
+      gameStates,
+      files: [
+        {
+          id: "f1",
+          name: "g1.replay",
+          file: new File(["x"], "g1.replay"),
+          size: 1,
+          hash: "B".repeat(64), // uppercase normalization of parser hash
+          status: "ready",
+          error: null,
+        } as never,
+      ],
+      seriesWarnings: [],
+      contractVersion: "0.3.0",
+    });
+    expect(matching.games[0].sha256).toBe("B".repeat(64));
+    expect(matching.games[0].sha256.toLowerCase()).toBe(
+      matching.games[0].parser_result.replay_hash_sha256.toLowerCase(),
+    );
+  });
 });

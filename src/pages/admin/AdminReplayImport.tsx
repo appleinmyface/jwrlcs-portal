@@ -298,14 +298,26 @@ export default function AdminReplayImport() {
     if (!response || !selectedMatch || isImporting) return;
     setIsImporting(true);
     setImportError(null);
-    const payload = buildReplayImportPayload({
-      matchId: selectedMatch.id,
-      response,
-      gameStates,
-      files,
-      seriesWarnings,
-      contractVersion: response.contract_version,
-    });
+    let payload;
+    try {
+      payload = buildReplayImportPayload({
+        matchId: selectedMatch.id,
+        response,
+        gameStates,
+        files,
+        seriesWarnings,
+        contractVersion: response.contract_version,
+      });
+    } catch (err) {
+      setIsImporting(false);
+      setImportError(
+        err instanceof Error
+          ? err.message
+          : "The import payload could not be built.",
+      );
+      setConfirmOpen(false);
+      return;
+    }
     const { data, error } = await importReplaySeries(payload);
     setIsImporting(false);
     if (error) {

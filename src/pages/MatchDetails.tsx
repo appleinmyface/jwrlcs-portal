@@ -345,8 +345,18 @@ function ScoreboardTable({
                 <th className="px-3 py-2 text-right font-semibold">A</th>
                 <th className="px-3 py-2 text-right font-semibold">Sv</th>
                 <th className="px-3 py-2 text-right font-semibold">Sh</th>
-                <th className="px-3 py-2 text-right font-semibold">Dmg</th>
-                <th className="px-3 py-2 text-right font-semibold">DmTk</th>
+                <th
+                  className="px-3 py-2 text-right font-semibold"
+                  title="Demolitions inflicted"
+                >
+                  DEM
+                </th>
+                <th
+                  className="px-3 py-2 text-right font-semibold"
+                  title="Demolitions taken"
+                >
+                  TAKEN
+                </th>
                 <th className="px-3 py-2 text-right font-semibold">Shot %</th>
               </tr>
             </thead>

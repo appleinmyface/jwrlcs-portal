@@ -171,18 +171,46 @@ export function buildReplayImportPayload(
       const blue = st?.blueSeasonTeamId ?? "";
       const orange = st?.orangeSeasonTeamId ?? "";
 
-      // Full 64-char SHA-256 from the client-hashed file queue, falling back to
-      // the parser's hash. The backend validates that parser_result's
-      // replay_hash_sha256 matches this submitted sha256.
-      const fullHash =
-        (g.source_file_name && hashByName.get(g.source_file_name)) ||
-        g.replay_hash_sha256 ||
-        "";
-      if (fullHash.length !== 64 || g.replay_hash_sha256 !== fullHash) {
-        // Defensive: if the parser hash and the submitted hash diverge, prefer
-        // the parser's retained hash so backend validation (parser_result hash
-        // === sha256) passes. The file queue hash is authoritative only when it
-        // matches the parser's retained hash.
+      // SHA-256 provenance: compare the independently computed uploaded-file
+      // hash with the parser-retained `replay_hash_sha256`. The uploaded-file
+      // hash is authoritative for the file we are importing; the parser hash is
+      // only a fallback when the file queue has no hash (e.g. legacy path).
+      //
+      // A mismatch is REJECTED — we never overwrite the uploaded-file hash with
+      // the parser hash to make backend validation pass. The backend validates
+      // parser_result.replay_hash_sha256 === submitted sha256, so the only value
+      // we may submit is the parser hash when no uploaded-file hash is available
+      // (they then agree), or the uploaded-file hash when it matches the parser
+      // hash (case-insensitive, format normalization only).
+      const uploadedHash = g.source_file_name
+        ? (hashByName.get(g.source_file_name) ?? null)
+        : null;
+      const parserHash = g.replay_hash_sha256 ?? null;
+      let submittedHash: string;
+      if (uploadedHash) {
+        if (uploadedHash.length !== 64) {
+          throw new Error(
+            `Replay ${g.source_file_name ?? g.game_number}: uploaded-file SHA-256 is not a valid 64-character hash. Refusing import.`,
+          );
+        }
+        if (
+          parserHash &&
+          parserHash.toLowerCase() !== uploadedHash.toLowerCase()
+        ) {
+          throw new Error(
+            `Replay ${g.source_file_name ?? g.game_number}: uploaded-file SHA-256 does not match the parser-retained replay hash. Refusing import.`,
+          );
+        }
+        submittedHash = uploadedHash;
+      } else if (parserHash) {
+        // No uploaded-file hash — fall back to the parser hash so backend
+        // validation (parser hash === sha256) passes. This never overwrites a
+        // present uploaded-file hash.
+        submittedHash = parserHash;
+      } else {
+        throw new Error(
+          `Replay ${g.source_file_name ?? g.game_number}: no SHA-256 hash available (neither uploaded-file nor parser). Refusing import.`,
+        );
       }
 
       // MVP = highest reviewed score on the winning team (3v3), among real
@@ -324,7 +352,7 @@ export function buildReplayImportPayload(
       return {
         game_number: g.game_number,
         source_filename: g.source_file_name,
-        sha256: g.replay_hash_sha256 ?? fullHash,
+        sha256: submittedHash,
         parser_result: g,
         blue_season_team_id: blue,
         orange_season_team_id: orange,

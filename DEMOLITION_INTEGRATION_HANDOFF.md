@@ -29,7 +29,7 @@ For entries **without a stable identity** (null `platform_user_id`): `{ parser_p
 `player_mappings`/`excluded_parser_players` are present **only** when `isAdvancedGame` is true (contract `0.3.0+`, or any player carries `advanced_statistics`/`metric_availability`). A 0.2.0 game never gets these — adding an empty array would wrongly activate backend validation. A 0.3.0 game with all-null demolition values still emits mappings (advanced validation is not evaded).
 
 ### Hash validation
-`sha256` is set to `parser_result.replay_hash_sha256` so backend validation (`parser_result.replay_hash_sha256 === sha256`) passes. The full 64-char hash is sent.
+The independently computed **uploaded-file SHA-256** is compared to `parser_result.replay_hash_sha256`, allowing only format normalization (hex case-insensitivity). On a match the uploaded-file hash is submitted; on a mismatch the import is **rejected** (`buildReplayImportPayload` throws, surfaced via the `runImport` try/catch in `AdminReplayImport.tsx`). The uploaded-file hash is **never overwritten with the parser hash** to force validation to pass. The parser hash is used only as a fallback when the file queue has no hash (they then agree). The full 64-char hash is sent.
 
 ### Verified demolitions on stat rows
 Each included `player_statistics` row carries `demolitions_inflicted`/`demolitions_taken`, normalized via `normalizePlayerDemolitions`: only `metric_availability.demolitions.status === "verified"` + a nonnegative integer ≤ 2147483647 is sent; everything else is `null` (never 0). Verified zero stays 0. The complete raw `parser_result` (advanced_statistics, availability, warnings, timing) is retained verbatim.
@@ -65,13 +65,13 @@ Sample (player): `{ playerId: "p-1", demolitionsInflicted: 10, demolitionsTaken:
 
 - `src/components/public/DemolitionStats.tsx` — `DemolitionStatsSection` renders player + team demolition tables (inflicted, taken, per-game averages, differential, coverage "N of M games"). Only players/teams with verified samples shown; null → "—", 0 → "0". Tables scroll inside their container; page retains ≥12px mobile gutters. No raw parser JSON / account IDs / exclusion audit exposed.
 - Wired into `src/pages/Players.tsx` below the player grid.
-- `src/pages/MatchDetails.tsx` — per-game scoreboard now shows **Dmg** / **DmTk** columns (null → "—", 0 → "0") for each player and the team total.
+- `src/pages/MatchDetails.tsx` — per-game scoreboard shows **DEM** / **TAKEN** columns (null → "—", 0 → "0") for each player and the team total. Headers carry `title` accessible descriptions ("Demolitions inflicted" / "Demolitions taken").
 
 ## Tests actually executed
 
-`bunx vitest run src/test/demolitionStats.test.ts src/test/replayMappings.test.ts src/test/replayAdvancedStats.test.ts` — **37 passed (3 files)**:
+`bunx vitest run src/test/replayMappings.test.ts src/test/demolitionStats.test.ts src/test/replayAdvancedStats.test.ts` — **38 passed (3 files)**:
 - `demolitionStats.test.ts`: 18 (normalizePlayerDemolitions 6 shapes; player aggregates null/zero/coverage/per-metric denominators/non-completed exclusion; team complete-coverage/partial-skip/no-samples→null; batch).
-- `replayMappings.test.ts`: 1 (per-game player_mappings: six included 3-per-team, account IDs as strings, excluded_parser_players retains raw object + reason, sha256 === parser_result hash, 0.2.0 legacy omits the arrays).
+- `replayMappings.test.ts`: 2 (per-game player_mappings: six included 3-per-team, account IDs as strings, excluded_parser_players retains raw object + reason, sha256 === parser_result hash, 0.2.0 legacy omits the arrays; **SHA-256 mismatch rejected without overwriting the file hash + case-insensitive match still submits the file hash**).
 - `replayAdvancedStats.test.ts`: 18.
 
 These are pure unit tests over the selectors/payload builder — **no database, no live import**.
