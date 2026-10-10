@@ -270,7 +270,7 @@ describe("validateParseResponse", () => {
 /* ── Exclusion reason retained in the import payload ───────────────────── */
 
 describe("buildReplayImportPayload exclusion reason", () => {
-  it("records the excluded entry's reason without creating a stat row", () => {
+  it("records the excluded entry's reason without creating a stat row", async () => {
     const leby = mkPlayer({
       replay_name: "Lebyrinnn",
       team_color: "spectator" as never, // unassigned header — not a participant
@@ -400,7 +400,7 @@ describe("buildReplayImportPayload exclusion reason", () => {
       { message: "Team size four observed", acknowledged: true },
     ];
 
-    const payload = buildReplayImportPayload({
+    const payload = await buildReplayImportPayload({
       matchId: "m1",
       response,
       gameStates,

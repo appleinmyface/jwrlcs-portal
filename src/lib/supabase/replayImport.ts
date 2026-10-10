@@ -31,7 +31,11 @@ import {
   type ExcludedParserPlayer,
 } from "@/lib/replay/types";
 import type { ReplayFileEntry } from "@/lib/replay/validation";
+import { sha256Hex } from "@/lib/replay/hash";
 import type { GameReviewState } from "@/components/admin/replay/reviewHelpers";
+
+/** Valid 64-character lowercase-hex SHA-256. */
+const HEX64 = /^[0-9a-f]{64}$/;
 
 const PARSER_NAME = "jwrlcs-replay-parser";
 
@@ -147,9 +151,65 @@ export interface BuildPayloadInput {
  * for review even when not stored as queryable statistics. Excluded/header
  * entries never create a stat row and so never create demolition statistics.
  */
-export function buildReplayImportPayload(
+/**
+ * Resolve the independently computed uploaded-file SHA-256 for one game.
+ *
+ * The uploaded-file hash is authoritative — it is the hash of the file we are
+ * importing, never `parser_result.replay_hash_sha256` substituted to force a
+ * pass. Resolution order:
+ *
+ *   1. A valid 64-char lowercase-hex hash already present on the queue entry
+ *      (computed client-side when the file was selected).
+ *   2. Otherwise, recompute `await sha256Hex(file)` from the original uploaded
+ *      `File` on the matching queue entry.
+ *   3. Otherwise (no matching file at all), throw — the replay must be
+ *      re-uploaded so its file hash can be verified.
+ *
+ * `parserResultHash`, when present, is compared case-insensitively (format
+ * normalization only) and a mismatch throws. A malformed hash (wrong length or
+ * non-hex) also throws. The parser hash is NEVER returned as the uploaded-file
+ * hash.
+ */
+async function resolveUploadedHash(
+  sourceFileName: string | null,
+  gameNumber: number,
+  hashByName: Map<string, { hash: string | null; file: File | null }>,
+  parserResultHash: string | null | undefined,
+): Promise<string> {
+  const entry = sourceFileName ? hashByName.get(sourceFileName) : undefined;
+  const queuedHash = entry?.hash ?? null;
+  const file = entry?.file ?? null;
+  let uploadedHash: string | null = null;
+  if (queuedHash != null && queuedHash.length === 64) {
+    uploadedHash = queuedHash.toLowerCase();
+  } else if (file) {
+    // No usable queue hash — recompute independently from the original File.
+    uploadedHash = (await sha256Hex(file)).toLowerCase();
+  } else {
+    throw new Error(
+      `Replay ${sourceFileName ?? gameNumber}: no uploaded-file SHA-256 is available. Re-upload this replay to verify its file hash.`,
+    );
+  }
+  if (!HEX64.test(uploadedHash)) {
+    throw new Error(
+      `Replay ${sourceFileName ?? gameNumber}: uploaded-file SHA-256 "${uploadedHash}" is not a valid 64-character hexadecimal hash. Re-upload this replay to verify its file hash.`,
+    );
+  }
+  if (
+    parserResultHash != null &&
+    parserResultHash.length === 64 &&
+    parserResultHash.toLowerCase() !== uploadedHash
+  ) {
+    throw new Error(
+      `Replay ${sourceFileName ?? gameNumber}: uploaded-file SHA-256 does not match the parser-retained replay hash. Refusing import.`,
+    );
+  }
+  return uploadedHash;
+}
+
+export async function buildReplayImportPayload(
   input: BuildPayloadInput,
-): ReplayImportPayload {
+): Promise<ReplayImportPayload> {
   const {
     matchId,
     response,
@@ -159,59 +219,37 @@ export function buildReplayImportPayload(
     contractVersion,
   } = input;
 
-  // source filename -> full 64-char SHA-256 from the client-hashed file queue.
-  const hashByName = new Map<string, string>();
+  // source filename -> queue entry (hash + original File) for hash resolution.
+  // The File is retained so the uploaded-file hash can be recomputed from it
+  // when the queue hash is missing; the parser hash is never substituted.
+  const hashByName = new Map<string, { hash: string | null; file: File | null }>();
   for (const f of files) {
-    if (f.hash && f.hash.length === 64) hashByName.set(f.name, f.hash);
+    hashByName.set(f.name, { hash: f.hash ?? null, file: f.file ?? null });
   }
 
+  // Resolve each game's independently computed uploaded-file SHA-256. The map
+  // is awaited before the sync payload assembly so the per-game hash is the
+  // verified uploaded-file hash (recomputed from the File when the queue hash is
+  // missing), never parser_result.replay_hash_sha256. A missing/malformed hash
+  // or a parser-hash mismatch throws and is surfaced by the caller's try/catch,
+  // preserving the review.
+  const gameHashes = await Promise.all(
+    response.games.map((g) =>
+      resolveUploadedHash(
+        g.source_file_name,
+        g.game_number,
+        hashByName,
+        g.replay_hash_sha256,
+      ),
+    ),
+  );
+
   const games: ImportGamePayload[] = response.games.map(
-    (g): ImportGamePayload => {
+    (g, gi): ImportGamePayload => {
       const st = gameStates[g.game_number];
       const blue = st?.blueSeasonTeamId ?? "";
       const orange = st?.orangeSeasonTeamId ?? "";
-
-      // SHA-256 provenance: compare the independently computed uploaded-file
-      // hash with the parser-retained `replay_hash_sha256`. The uploaded-file
-      // hash is authoritative for the file we are importing; the parser hash is
-      // only a fallback when the file queue has no hash (e.g. legacy path).
-      //
-      // A mismatch is REJECTED — we never overwrite the uploaded-file hash with
-      // the parser hash to make backend validation pass. The backend validates
-      // parser_result.replay_hash_sha256 === submitted sha256, so the only value
-      // we may submit is the parser hash when no uploaded-file hash is available
-      // (they then agree), or the uploaded-file hash when it matches the parser
-      // hash (case-insensitive, format normalization only).
-      const uploadedHash = g.source_file_name
-        ? (hashByName.get(g.source_file_name) ?? null)
-        : null;
-      const parserHash = g.replay_hash_sha256 ?? null;
-      let submittedHash: string;
-      if (uploadedHash) {
-        if (uploadedHash.length !== 64) {
-          throw new Error(
-            `Replay ${g.source_file_name ?? g.game_number}: uploaded-file SHA-256 is not a valid 64-character hash. Refusing import.`,
-          );
-        }
-        if (
-          parserHash &&
-          parserHash.toLowerCase() !== uploadedHash.toLowerCase()
-        ) {
-          throw new Error(
-            `Replay ${g.source_file_name ?? g.game_number}: uploaded-file SHA-256 does not match the parser-retained replay hash. Refusing import.`,
-          );
-        }
-        submittedHash = uploadedHash;
-      } else if (parserHash) {
-        // No uploaded-file hash — fall back to the parser hash so backend
-        // validation (parser hash === sha256) passes. This never overwrites a
-        // present uploaded-file hash.
-        submittedHash = parserHash;
-      } else {
-        throw new Error(
-          `Replay ${g.source_file_name ?? g.game_number}: no SHA-256 hash available (neither uploaded-file nor parser). Refusing import.`,
-        );
-      }
+      const submittedHash = gameHashes[gi];
 
       // MVP = highest reviewed score on the winning team (3v3), among real
       // participants only (valid team color, not admin-excluded). Deterministic

@@ -552,7 +552,7 @@ describe("buildReplayImportPayload — demolitions saved atomically with five-st
     } as ReplayGame;
   }
 
-  it("verified demolitions are included in the same player_statistics row as the five stats", () => {
+  it("verified demolitions are included in the same player_statistics row as the five stats", async () => {
     const bluePlayers = [1, 2, 3].map((n) =>
       mkPlayer({
         replay_name: `B${n}`,
@@ -622,7 +622,7 @@ describe("buildReplayImportPayload — demolitions saved atomically with five-st
       };
     }
 
-    const payload = buildReplayImportPayload({
+    const payload = await buildReplayImportPayload({
       matchId: "m1",
       response,
       gameStates,
@@ -663,7 +663,7 @@ describe("buildReplayImportPayload — demolitions saved atomically with five-st
     expect(exclusions[0].replay_name).toBe("Lebyrinnn");
   });
 
-  it("unverified demolitions are null in the row but retained in parser_result", () => {
+  it("unverified demolitions are null in the row but retained in parser_result", async () => {
     const p = mkPlayer({
       replay_name: "B1",
       team_color: "blue",
@@ -700,7 +700,7 @@ describe("buildReplayImportPayload — demolitions saved atomically with five-st
         excludeReason: null,
       };
     }
-    const payload = buildReplayImportPayload({
+    const payload = await buildReplayImportPayload({
       matchId: "m1",
       response,
       gameStates,
@@ -729,7 +729,7 @@ describe("buildReplayImportPayload — demolitions saved atomically with five-st
     ).toBe(7);
   });
 
-  it("0.2.0 response without advanced fields sends null demolitions and does not break", () => {
+  it("0.2.0 response without advanced fields sends null demolitions and does not break", async () => {
     const p = mkPlayer({
       replay_name: "B1",
       team_color: "blue",
@@ -756,7 +756,7 @@ describe("buildReplayImportPayload — demolitions saved atomically with five-st
       excludedFromGame: false,
       excludeReason: null,
     };
-    const payload = buildReplayImportPayload({
+    const payload = await buildReplayImportPayload({
       matchId: "m1",
       response,
       gameStates,

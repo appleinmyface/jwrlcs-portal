@@ -300,7 +300,7 @@ export default function AdminReplayImport() {
     setImportError(null);
     let payload;
     try {
-      payload = buildReplayImportPayload({
+      payload = await buildReplayImportPayload({
         matchId: selectedMatch.id,
         response,
         gameStates,

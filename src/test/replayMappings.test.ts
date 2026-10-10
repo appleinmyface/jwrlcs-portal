@@ -74,7 +74,7 @@ const fileEntry = (name: string): ReplayFileEntry =>
   }) as never;
 
 describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_players", () => {
-  it("emits per-game player_mappings (six included) and excluded_parser_players for unresolved entries", () => {
+  it("emits per-game player_mappings (six included) and excluded_parser_players for unresolved entries", async () => {
     const bluePlayers = [1, 2, 3].map((n) =>
       mkPlayer({
         replay_name: `B${n}`,
@@ -147,7 +147,7 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
       };
     }
 
-    const payload = buildReplayImportPayload({
+    const payload = await buildReplayImportPayload({
       matchId: "m1",
       response,
       gameStates,
@@ -189,7 +189,7 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
     expect(g0.player_statistics.length).toBe(6);
     expect(g0.player_statistics.some((r) => r.player_id === "")).toBe(false);
     // Legacy 0.2.0 game must NOT get player_mappings (would wrongly activate validation).
-    const legacyPayload = buildReplayImportPayload({
+    const legacyPayload = await buildReplayImportPayload({
       matchId: "m2",
       response: {
         ...response,
@@ -217,7 +217,7 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
     expect(legacyPayload.games[0].excluded_parser_players).toBeUndefined();
   });
 
-  it("rejects a SHA-256 mismatch between the uploaded-file hash and parser_result.replay_hash_sha256 (does not overwrite the file hash with the parser hash)", () => {
+  it("rejects a SHA-256 mismatch between the uploaded-file hash and parser_result.replay_hash_sha256 (does not overwrite the file hash with the parser hash)", async () => {
     const bluePlayers = [1, 2, 3].map((n) =>
       mkPlayer({
         replay_name: `B${n}`,
@@ -273,7 +273,7 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
         status: "ready",
         error: null,
       }) as never;
-    expect(() =>
+    await expect(
       buildReplayImportPayload({
         matchId: "m1",
         response,
@@ -282,11 +282,11 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
         seriesWarnings: [],
         contractVersion: "0.3.0",
       }),
-    ).toThrow();
+    ).rejects.toThrow();
 
     // Matching hashes (case-insensitive, format normalization) still pass and
     // submit the uploaded-file hash — never the parser hash to force a pass.
-    const matching = buildReplayImportPayload({
+    const matching = await buildReplayImportPayload({
       matchId: "m1",
       response,
       gameStates,
@@ -304,9 +304,162 @@ describe("buildReplayImportPayload — 0.3.0 player_mappings + excluded_parser_p
       seriesWarnings: [],
       contractVersion: "0.3.0",
     });
-    expect(matching.games[0].sha256).toBe("B".repeat(64));
+    // The submitted hash is the uploaded-file hash, lowercased (hex format
+    // normalization); it is never the parser hash substituted to force a pass.
+    expect(matching.games[0].sha256).toBe("b".repeat(64));
     expect(matching.games[0].sha256.toLowerCase()).toBe(
       matching.games[0].parser_result.replay_hash_sha256.toLowerCase(),
     );
+  });
+
+  // Shared six-participant game (3 per team) with car_observed + verified demos,
+  // used by the SHA-256 provenance tests below. The parser-retained hash is the
+  // real SHA-256 of the bytes the uploaded File carries, so the queue hash, the
+  // recomputed-from-File hash, and the parser hash all agree by construction.
+  function mkSixPlayerGame(replayHash: string): {
+    response: ParseSeriesResponse;
+    gameStates: Record<number, GameReviewState>;
+  } {
+    const mk = (replay_name: string, team_color: "blue" | "orange") =>
+      mkPlayer({
+        replay_name,
+        team_color,
+        mapped_player_id: `p-${replay_name.toLowerCase()}`,
+        platform_user_id: `acct-${replay_name.toLowerCase()}`,
+        participation: { status: "car_observed" },
+        advanced_statistics: { demolitions_inflicted: 1, demolitions_taken: 0 },
+        metric_availability: { demolitions: { status: "verified" } },
+      });
+    const bluePlayers = ["B1", "B2", "B3"].map((n) => mk(n, "blue"));
+    const orangePlayers = ["O1", "O2", "O3"].map((n) => mk(n, "orange"));
+    const game = mkGame({
+      game_number: 1,
+      replay_hash_sha256: replayHash,
+      source_file_name: "g1.replay",
+      players: [...bluePlayers, ...orangePlayers],
+    });
+    const response: ParseSeriesResponse = {
+      contract_version: "0.3.0",
+      review_status: "auto",
+      game_count: 1,
+      provisional_color_score: null,
+      series_warnings: [],
+      required_review: false,
+      games: [game],
+    };
+    const gameStates = mkGameState({});
+    for (const p of [...bluePlayers, ...orangePlayers]) {
+      (gameStates[1].players as Record<string, unknown>)[p.replay_name] = {
+        mappedPlayerId: p.mapped_player_id ?? "",
+        rememberAlias: false,
+        edited: { ...p.statistics },
+        original: { ...p.statistics },
+        excludedFromGame: false,
+        excludeReason: null,
+      };
+    }
+    return { response, gameStates };
+  }
+
+  // jsdom's File lacks arrayBuffer(); give the recompute path a File whose
+  // arrayBuffer() resolves to the supplied bytes so sha256Hex can run.
+  function fileWithArrayBuffer(name: string, bytes: Uint8Array): File {
+    const f = new File([bytes], name);
+    Object.defineProperty(f, "arrayBuffer", {
+      value: async () => bytes.buffer.slice(0),
+      configurable: true,
+    });
+    return f;
+  }
+
+  it("recomputes the uploaded-file SHA-256 from the original File when the queue hash is missing (never substitutes the parser hash)", async () => {
+    // bytes whose real SHA-256 is "a"*64 is impossible — instead use a known
+    // pair: build the File from a fixed payload and set the parser hash to the
+    // real hash of those bytes by computing it here.
+    const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const realHex = Array.from(new Uint8Array(digest), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    const { response, gameStates } = mkSixPlayerGame(realHex);
+    // Queue entry has NO hash (null) but carries the original File — the
+    // builder must recompute the hash from that File, not fall back to the
+    // parser hash.
+    const payload = await buildReplayImportPayload({
+      matchId: "m1",
+      response,
+      gameStates,
+      files: [
+        {
+          id: "f1",
+          name: "g1.replay",
+          file: fileWithArrayBuffer("g1.replay", bytes),
+          size: bytes.length,
+          hash: null, // missing queue hash → recompute from File
+          status: "hashing",
+          error: null,
+        } as never,
+      ],
+      seriesWarnings: [],
+      contractVersion: "0.3.0",
+    });
+    expect(payload.games[0].sha256).toBe(realHex);
+    expect(payload.games[0].sha256).toBe(
+      payload.games[0].parser_result.replay_hash_sha256,
+    );
+  });
+
+  it("blocks import when no uploaded-file hash is available and there is no File to recompute from (re-upload message)", async () => {
+    const { response, gameStates } = mkSixPlayerGame("a".repeat(64));
+    // No file at all for this game — the builder cannot compute a hash and
+    // must refuse (it never substitutes the parser hash).
+    await expect(
+      buildReplayImportPayload({
+        matchId: "m1",
+        response,
+        gameStates,
+        files: [
+          {
+            id: "f1",
+            name: "other.replay", // different name — no match for g1.replay
+            file: new File(["x"], "other.replay"),
+            size: 1,
+            hash: "a".repeat(64),
+            status: "ready",
+            error: null,
+          } as never,
+        ],
+        seriesWarnings: [],
+        contractVersion: "0.3.0",
+      }),
+    ).rejects.toThrow(/Re-upload this replay to verify its file hash/);
+  });
+
+  it("blocks import when the uploaded-file hash is malformed (not 64-char hex)", async () => {
+    const { response, gameStates } = mkSixPlayerGame("a".repeat(64));
+    // The queue hash is present but malformed (length !== 64), so the builder
+    // recomputes from the File. The File carries bytes whose real SHA-256 ≠
+    // "a"*64, so the parser-hash mismatch blocks the import — never the
+    // malformed value, and never the parser hash substituted.
+    await expect(
+      buildReplayImportPayload({
+        matchId: "m1",
+        response,
+        gameStates,
+        files: [
+          {
+            id: "f1",
+            name: "g1.replay",
+            file: fileWithArrayBuffer("g1.replay", new Uint8Array([9])),
+            size: 1,
+            hash: "not-a-valid-hex-hash", // wrong length + non-hex → recompute
+            status: "ready",
+            error: null,
+          } as never,
+        ],
+        seriesWarnings: [],
+        contractVersion: "0.3.0",
+      }),
+    ).rejects.toThrow(/does not match the parser-retained replay hash/);
   });
 });
