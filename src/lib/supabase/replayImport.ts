@@ -33,6 +33,7 @@ import {
 import type { ReplayFileEntry } from "@/lib/replay/validation";
 import { sha256Hex } from "@/lib/replay/hash";
 import type { GameReviewState } from "@/components/admin/replay/reviewHelpers";
+import { SPECTATOR_REASON } from "@/components/admin/replay/reviewCategorization";
 
 /** Valid 64-character lowercase-hex SHA-256. */
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -255,15 +256,16 @@ export async function buildReplayImportPayload(
       const submittedHash = gameHashes[gi];
 
       // MVP = highest reviewed score on the winning team (3v3), among real
-      // participants only (valid team color, not admin-excluded). Deterministic
-      // from the reviewed data — never fabricated. No MVP when the winner is
-      // null. Excluded/header entries never become MVP.
+      // participants only (valid team color, not admin-excluded, not a
+      // spectator). Deterministic from the reviewed data — never fabricated.
+      // No MVP when the winner is null. Excluded/spectator/header entries never
+      // become MVP.
       const winnerColor = g.winner_color;
       let mvpScore = -1;
       let mvpName: string | null = null;
       for (const p of g.players) {
         const ps = st?.players[p.replay_name];
-        if (ps?.excludedFromGame) continue;
+        if (ps?.excludedFromGame || ps?.spectator) continue;
         if (p.team_color !== winnerColor) continue;
         const s = ps?.edited.score ?? p.statistics.score;
         if (s > mvpScore) {
@@ -274,15 +276,16 @@ export async function buildReplayImportPayload(
 
       // Only real participants create a player_game_statistics row. A real
       // participant has a valid team color (blue/orange), is not admin-excluded,
-      // and (for 0.3.0) has participation.status === "car_observed". Excluded
-      // and unassigned header entries are skipped here but remain preserved in
-      // parser_result. Verified demolitions are normalized from the parser's
-      // advanced_statistics + per-player demolitions availability and included
-      // in the same row, so they save atomically with the five stats; the raw
-      // parser_result is also retained verbatim.
+      // not a spectator, and (for 0.3.0) has participation.status ===
+      // "car_observed". Excluded, spectator, and unassigned header entries are
+      // skipped here but remain preserved in parser_result. Verified
+      // demolitions are normalized from the parser's advanced_statistics +
+      // per-player demolitions availability and included in the same row, so
+      // they save atomically with the five stats; the raw parser_result is also
+      // retained verbatim.
       const isParticipantRow = (p: ReplayPlayer): boolean => {
         const ps = st?.players[p.replay_name];
-        if (ps?.excludedFromGame) return false;
+        if (ps?.excludedFromGame || ps?.spectator) return false;
         if (p.team_color !== "blue" && p.team_color !== "orange") return false;
         if (!isCarObserved(p)) return false;
         return true;
@@ -324,10 +327,14 @@ export async function buildReplayImportPayload(
       // stable parser account (non-null platform_user_id). Included
       // participants: excluded=false, reviewed player_id + season_team_id, team
       // UUID matches the game's color mapping, status === "car_observed".
-      // Excluded stable accounts: excluded=true, null ids, explicit reason
-      // (1–2000 trimmed chars). Account IDs stay exact strings.
-      // Excluded_parser_players: entries WITHOUT a stable identity retain their
-      // complete raw parser object + an explicit reason; no stat row created.
+      // Excluded stable accounts (spectator or other exclusion): excluded=true,
+      // null ids, explicit reason (1–2000 trimmed chars). A spectator uses the
+      // fixed audit reason. Account IDs stay exact strings.
+      // Excluded_parser_players: entries WITHOUT a stable identity (no
+      // platform_user_id) — including spectators without a stable account —
+      // retain their complete raw parser object + an explicit reason; no stat
+      // row created. parser_result is never mutated to pretend the parser
+      // identified a spectator.
       const advanced = isAdvancedGame(g, contractVersion);
       let player_mappings: PlayerMappingEntry[] | undefined;
       let excluded_parser_players: ExcludedParserPlayer[] | undefined;
@@ -336,6 +343,7 @@ export async function buildReplayImportPayload(
         excluded_parser_players = [];
         for (const p of g.players) {
           const ps = st?.players[p.replay_name];
+          const isSpectator = ps?.spectator ?? false;
           const excluded = ps?.excludedFromGame ?? false;
           const reason = (ps?.excludeReason ?? "").trim();
           // Stable identity (platform_user_id) → player_mappings entry.
@@ -343,7 +351,7 @@ export async function buildReplayImportPayload(
             const mappedColorOk =
               p.team_color === "blue" || p.team_color === "orange";
             const carOk = isCarObserved(p);
-            if (!excluded && mappedColorOk && carOk && ps?.mappedPlayerId) {
+            if (!excluded && !isSpectator && mappedColorOk && carOk && ps?.mappedPlayerId) {
               const teamId =
                 p.team_color === "blue"
                   ? blue
@@ -359,30 +367,35 @@ export async function buildReplayImportPayload(
                 exclusion_reason: null,
               });
             } else {
-              // Excluded stable account: null ids + explicit reason.
+              // Excluded stable account (spectator or other exclusion): null
+              // ids + explicit reason. A spectator uses the fixed audit reason.
               player_mappings.push({
                 platform: p.platform,
                 platform_user_id: p.platform_user_id,
                 player_id: null,
                 season_team_id: null,
                 excluded: true,
-                exclusion_reason:
-                  reason ||
-                  "Excluded from this game — no observed participating car or unresolved mapping",
+                exclusion_reason: isSpectator
+                  ? SPECTATOR_REASON
+                  : reason ||
+                    "Excluded from this game — no observed participating car or unresolved mapping",
               });
             }
           } else {
             // No stable identity → excluded_parser_players (raw object + reason).
+            // A spectator without a stable account uses the fixed spectator
+            // reason; otherwise the explicit/ fallback reason.
             excluded_parser_players.push({
               parser_player: p,
-              reason:
-                reason ||
-                "Unresolved account identity — no platform_user_id; excluded from official statistics",
+              reason: isSpectator
+                ? SPECTATOR_REASON
+                : reason ||
+                  "Unresolved account identity — no platform_user_id; excluded from official statistics",
             });
           }
         }
-        // Drop empty excluded_parser_players? No — the backend accepts an
-        // empty array; keep it as [] to signal "reviewed, none unresolved".
+        // Keep excluded_parser_players as [] to signal "reviewed, none
+        // unresolved" when applicable — the backend accepts an empty array.
       }
 
       // Optional duration/overtime live on the raw parser object (not in the TS
@@ -465,23 +478,27 @@ export async function buildReplayImportPayload(
   }
 
   // Team + player mappings (stable UUIDs, not display names). Excluded entries
-  // are recorded here with their reason so the audit payload retains *why* an
-  // unassigned header entry was kept out of a game — the raw entry alone stays
-  // in `parser_result` but would otherwise lose its exclusion rationale.
+  // (spectators and other exclusions) are recorded here with their reason so
+  // the audit payload retains *why* an entry was kept out of a game — the raw
+  // entry alone stays in `parser_result` but would otherwise lose its
+  // exclusion rationale. A spectator uses the fixed audit reason.
   const exclusions: Array<Record<string, unknown>> = [];
   for (const g of response.games) {
     const st = gameStates[g.game_number];
     if (!st) continue;
     for (const p of g.players) {
       const ps = st.players[p.replay_name];
-      if (!ps || !ps.excludedFromGame) continue;
+      if (!ps) continue;
+      const isSpectator = !!ps.spectator;
+      if (!ps.excludedFromGame && !isSpectator) continue;
       exclusions.push({
         game_number: g.game_number,
         replay_name: p.replay_name,
         team_color: p.team_color,
         is_participant: p.team_color === "blue" || p.team_color === "orange",
+        spectator: isSpectator,
         player_id: ps.mappedPlayerId ?? "",
-        reason: ps.excludeReason,
+        reason: isSpectator ? SPECTATOR_REASON : ps.excludeReason,
       });
     }
   }
@@ -502,6 +519,8 @@ export async function buildReplayImportPayload(
         excluded_from_game:
           gameStates[g.game_number]?.players[p.replay_name]?.excludedFromGame ??
           false,
+        spectator:
+          gameStates[g.game_number]?.players[p.replay_name]?.spectator ?? false,
       })),
     ),
     exclusions,

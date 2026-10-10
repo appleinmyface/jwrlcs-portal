@@ -28,6 +28,7 @@ import {
   computeSeriesScore,
   countMappedIdentities,
   countOverrides,
+  countReviewCategories,
   countWarningGroups,
   type GameReviewState,
   type ReviewSummaryInput,

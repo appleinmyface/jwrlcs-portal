@@ -3,16 +3,40 @@
  * Statistics section. Parsed values remain editable; shooting % is read-only;
  * goals > shots is allowed (a warning, not an error); edited values are
  * highlighted and show the original beside them.
+ *
+ * 0.3.0 additions:
+ *   - Read-only DEM (demolitions inflicted) and TAKEN (demolitions taken)
+ *     columns, computed from the verified per-player demolition helpers.
+ *     Null renders as "—"; a verified zero renders as 0. They are never
+ *     editable here.
+ *   - "Mark as Spectator" / "Restore as Participant" actions. A spectator is
+ *     excluded from official statistics with the fixed audit reason, never
+ *     requires a mapping, disables editable stat inputs, and never creates a
+ *     stat row. An entry with an observed participating car requires a short
+ *     confirmation before being excluded.
  */
-import { RotateCcw, UserX, Undo2 } from "lucide-react";
+import { RotateCcw, UserX, Undo2, Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import type { ReplayPlayer } from "@/lib/replay/types";
+import {
+  normalizePlayerDemolitions,
+  type ReplayPlayer,
+} from "@/lib/replay/types";
 import type { PlayerMappingState } from "./ReplayPlayerMapping";
-import { shootingPct, isParticipant } from "./reviewHelpers";
+import {
+  shootingPct,
+  isParticipant,
+  SPECTATOR_REASON,
+  hasObservedCar,
+} from "./reviewHelpers";
 
 export type StatField = keyof PlayerMappingState["edited"];
+
+/** Render a verified demolition value; null/absent renders as "—". */
+function renderDemo(v: number | null): string {
+  return v === null ? "—" : String(v);
+}
 
 /** True when any edited field differs from its original parsed value. */
 function hasOverride(state: PlayerMappingState): boolean {
@@ -75,9 +99,8 @@ export function StatCell({
             onChange(Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
           }}
           disabled={disabled}
-          className={`h-8 w-16 text-right text-sm ${
-            isOverride ? "border-gold/50 text-gold" : ""
-          }`}
+          className="h-8 w-16 text-right text-sm tabular-nums"
+          style={{ minWidth: "3.5rem" }}
           aria-label={`Stat value (original ${original})`}
         />
         {isOverride && (
@@ -93,47 +116,167 @@ export function StatCell({
   );
 }
 
+/** Read-only demolition cell. Null renders "—"; zero renders 0. */
+export function DemoCell({
+  value,
+  title,
+}: {
+  value: number | null;
+  title: string;
+}) {
+  return (
+    <td className="px-2 py-2 text-right">
+      <span
+        className="text-sm tabular-nums text-foreground"
+        title={title}
+        aria-label={`${title}: ${value === null ? "unavailable" : value}`}
+      >
+        {renderDemo(value)}
+      </span>
+    </td>
+  );
+}
+
+export interface EntryActionsProps {
+  state: PlayerMappingState;
+  disabled?: boolean;
+  /** The entry has an observed participating car — require confirmation. */
+  observedCar: boolean;
+  onSpectator: () => void;
+  onRestoreParticipant: () => void;
+  onExclude?: (excluded: boolean) => void;
+}
+
+/** The Mark as Spectator / Restore / Exclude actions shared by row + card. */
+export function EntryActions({
+  state,
+  disabled,
+  observedCar,
+  onSpectator,
+  onRestoreParticipant,
+  onExclude,
+}: EntryActionsProps) {
+  const spectator = !!state.spectator;
+  const excluded = state.excludedFromGame;
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {spectator ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onRestoreParticipant}
+          disabled={disabled}
+          className="touch-target h-8 px-2 text-[11px] text-secondary hover:text-foreground"
+          title="Restore this entry as a participant and rerun validation"
+        >
+          <Undo2 className="h-3.5 w-3.5" /> Restore as Participant
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onSpectator}
+          disabled={disabled}
+          className="touch-target h-8 px-2 text-[11px] text-secondary hover:text-foreground"
+          title="Mark this entry as a spectator — excluded from official statistics"
+        >
+          <EyeOff className="h-3.5 w-3.5" /> Mark as Spectator
+        </Button>
+      )}
+      {onExclude && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => onExclude(!excluded)}
+          disabled={disabled}
+          className="touch-target h-8 px-2 text-[11px] text-muted hover:text-foreground"
+          aria-label={
+            excluded ? "Restore this entry" : "Exclude from this game"
+          }
+          title={
+            excluded
+              ? "Restore this entry to the game"
+              : "Exclude from this game (no stat row created)"
+          }
+        >
+          {excluded ? (
+            <>
+              <Undo2 className="h-3.5 w-3.5" /> Restore
+            </>
+          ) : (
+            <>
+              <UserX className="h-3.5 w-3.5" /> Exclude
+            </>
+          )}
+        </Button>
+      )}
+      {/* observedCar is consulted by the parent for confirmation gating; the
+          icon is shown as a visual hint that this is a participating car. */}
+      {observedCar && !spectator && !excluded && (
+        <span title="Observed participating car — confirm before excluding">
+          <Eye className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function PlayerRow({
   player,
   state,
   onStat,
+  onSpectator,
+  onRestoreParticipant,
   onExclude,
   disabled,
 }: {
   player: ReplayPlayer;
   state: PlayerMappingState;
   onStat: (field: StatField, v: number) => void;
+  onSpectator: () => void;
+  onRestoreParticipant: () => void;
   onExclude?: (excluded: boolean) => void;
   disabled?: boolean;
 }) {
   const isBlue = player.team_color === "blue";
   const isOrange = player.team_color === "orange";
   const participant = isParticipant(player);
+  const spectator = !!state.spectator;
   const excluded = state.excludedFromGame;
+  const observedCar = hasObservedCar(player);
+  const locked = spectator || excluded;
+  const demos = normalizePlayerDemolitions(player);
   return (
     <tr
       className={`border-b border-border/40 last:border-0 ${
-        excluded
-          ? "bg-muted/10 opacity-60"
-          : isBlue
-            ? "bg-primary-2/5"
-            : isOrange
-              ? "bg-warning/5"
-              : ""
+        spectator
+          ? "bg-purple/[0.06] opacity-70"
+          : excluded
+            ? "bg-muted/10 opacity-60"
+            : isBlue
+              ? "bg-primary-2/5"
+              : isOrange
+                ? "bg-warning/5"
+                : ""
       }`}
     >
       <td className="px-2 py-2">
         <p className="text-sm font-semibold text-foreground">
           {player.replay_name}
         </p>
-        {excluded ? (
+        {spectator ? (
+          <p className="text-[10px] text-purple">Spectator — excluded from statistics</p>
+        ) : excluded ? (
           <p className="text-[10px] text-muted">Excluded from this game</p>
         ) : state.mappedPlayerId ? (
           <p className="text-[10px] text-success">Mapped</p>
         ) : participant ? (
           <p className="text-[10px] text-warning">Unmapped</p>
         ) : (
-          <p className="text-[10px] text-muted">Unassigned header entry</p>
+          <p className="text-[10px] text-muted">Unassigned — no car observed</p>
         )}
       </td>
       <td className="px-2 py-2">
@@ -153,38 +296,46 @@ export function PlayerRow({
         value={state.edited.score}
         original={state.original.score}
         onChange={(v) => onStat("score", v)}
-        disabled={disabled}
+        disabled={disabled || locked}
       />
       <StatCell
         value={state.edited.goals}
         original={state.original.goals}
         onChange={(v) => onStat("goals", v)}
-        disabled={disabled}
+        disabled={disabled || locked}
       />
       <StatCell
         value={state.edited.assists}
         original={state.original.assists}
         onChange={(v) => onStat("assists", v)}
-        disabled={disabled}
+        disabled={disabled || locked}
       />
       <StatCell
         value={state.edited.saves}
         original={state.original.saves}
         onChange={(v) => onStat("saves", v)}
-        disabled={disabled}
+        disabled={disabled || locked}
       />
       <StatCell
         value={state.edited.shots}
         original={state.original.shots}
         onChange={(v) => onStat("shots", v)}
-        disabled={disabled}
+        disabled={disabled || locked}
       />
       <td className="px-2 py-2 text-right text-sm font-semibold text-foreground">
         {shootingPct(state.edited.goals, state.edited.shots)}
       </td>
+      <DemoCell
+        value={demos.demolitions_inflicted}
+        title="Demolitions inflicted"
+      />
+      <DemoCell
+        value={demos.demolitions_taken}
+        title="Demolitions taken"
+      />
       <td className="px-2 py-2 text-right">
         <div className="flex items-center justify-end gap-1">
-          {hasOverride(state) && !excluded && (
+          {hasOverride(state) && !locked && (
             <button
               type="button"
               onClick={() => {
@@ -200,34 +351,14 @@ export function PlayerRow({
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           )}
-          {onExclude && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onExclude(!excluded)}
-              disabled={disabled}
-              className="touch-target h-8 px-2 text-[11px] text-muted hover:text-foreground"
-              aria-label={
-                excluded ? "Restore this entry" : "Exclude from this game"
-              }
-              title={
-                excluded
-                  ? "Restore this entry to the game"
-                  : "Exclude from this game (no stat row created)"
-              }
-            >
-              {excluded ? (
-                <>
-                  <Undo2 className="h-3.5 w-3.5" /> Restore
-                </>
-              ) : (
-                <>
-                  <UserX className="h-3.5 w-3.5" /> Exclude
-                </>
-              )}
-            </Button>
-          )}
+          <EntryActions
+            state={state}
+            disabled={disabled}
+            observedCar={observedCar}
+            onSpectator={onSpectator}
+            onRestoreParticipant={onRestoreParticipant}
+            onExclude={onExclude}
+          />
         </div>
       </td>
     </tr>
@@ -238,29 +369,39 @@ export function PlayerCard({
   player,
   state,
   onStat,
+  onSpectator,
+  onRestoreParticipant,
   onExclude,
   disabled,
 }: {
   player: ReplayPlayer;
   state: PlayerMappingState;
   onStat: (field: StatField, v: number) => void;
+  onSpectator: () => void;
+  onRestoreParticipant: () => void;
   onExclude?: (excluded: boolean) => void;
   disabled?: boolean;
 }) {
   const isBlue = player.team_color === "blue";
   const isOrange = player.team_color === "orange";
   const participant = isParticipant(player);
+  const spectator = !!state.spectator;
   const excluded = state.excludedFromGame;
+  const observedCar = hasObservedCar(player);
+  const locked = spectator || excluded;
+  const demos = normalizePlayerDemolitions(player);
   return (
     <div
       className={`rounded-md border p-3 ${
-        excluded
-          ? "border-border bg-muted/10 opacity-60"
-          : isBlue
-            ? "border-primary-2/40 bg-primary-2/5"
-            : isOrange
-              ? "border-warning/30 bg-warning/5"
-              : "border-border"
+        spectator
+          ? "border-purple/40 bg-purple/[0.06] opacity-70"
+          : excluded
+            ? "border-border bg-muted/10 opacity-60"
+            : isBlue
+              ? "border-primary-2/40 bg-primary-2/5"
+              : isOrange
+                ? "border-warning/30 bg-warning/5"
+                : "border-border"
       }`}
     >
       <div className="flex items-center justify-between">
@@ -268,10 +409,12 @@ export function PlayerCard({
           <p className="text-sm font-semibold text-foreground">
             {player.replay_name}
           </p>
-          {excluded ? (
+          {spectator ? (
+            <p className="text-[10px] text-purple">Spectator — excluded from statistics</p>
+          ) : excluded ? (
             <p className="text-[10px] text-muted">Excluded from this game</p>
           ) : !participant ? (
-            <p className="text-[10px] text-muted">Unassigned header entry</p>
+            <p className="text-[10px] text-muted">Unassigned — no car observed</p>
           ) : state.mappedPlayerId ? (
             <p className="text-[10px] text-success">Mapped</p>
           ) : (
@@ -320,8 +463,8 @@ export function PlayerCard({
                     Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0,
                   );
                 }}
-                disabled={disabled || excluded}
-                className={`h-9 text-sm ${
+                disabled={disabled || locked}
+                className={`h-9 text-sm tabular-nums ${
                   isOverride ? "border-gold/50 text-gold" : ""
                 }`}
               />
@@ -338,6 +481,27 @@ export function PlayerCard({
           </p>
         </div>
       </div>
+      {/* Read-only demolitions (0.3.0). */}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <Label className="text-[10px] text-muted">Demolitions inflicted</Label>
+          <p
+            className="flex h-9 items-center text-sm font-semibold text-foreground"
+            aria-label={`Demolitions inflicted: ${demos.demolitions_inflicted === null ? "unavailable" : demos.demolitions_inflicted}`}
+          >
+            {renderDemo(demos.demolitions_inflicted)}
+          </p>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-[10px] text-muted">Demolitions taken</Label>
+          <p
+            className="flex h-9 items-center text-sm font-semibold text-foreground"
+            aria-label={`Demolitions taken: ${demos.demolitions_taken === null ? "unavailable" : demos.demolitions_taken}`}
+          >
+            {renderDemo(demos.demolitions_taken)}
+          </p>
+        </div>
+      </div>
       <div className="mt-2 flex items-center justify-between">
         <ResetBar
           state={state}
@@ -346,29 +510,19 @@ export function PlayerCard({
               (f) => onStat(f, state.original[f]),
             );
           }}
-          disabled={disabled || excluded}
+          disabled={disabled || locked}
         />
-        {onExclude && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onExclude(!excluded)}
-            disabled={disabled}
-            className="touch-target h-8 px-2 text-[11px] text-muted hover:text-foreground"
-          >
-            {excluded ? (
-              <>
-                <Undo2 className="h-3.5 w-3.5" /> Restore
-              </>
-            ) : (
-              <>
-                <UserX className="h-3.5 w-3.5" /> Exclude
-              </>
-            )}
-          </Button>
-        )}
+        <EntryActions
+          state={state}
+          disabled={disabled}
+          observedCar={observedCar}
+          onSpectator={onSpectator}
+          onRestoreParticipant={onRestoreParticipant}
+          onExclude={onExclude}
+        />
       </div>
     </div>
   );
 }
+
+export { SPECTATOR_REASON };

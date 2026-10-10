@@ -9,6 +9,7 @@
  */
 import {
   warningKey,
+  isCarObserved,
   type ParseSeriesResponse,
   type ReplayGame,
   type ReplayPlayer,
@@ -23,6 +24,23 @@ import {
 // Re-export so stat/import-readiness modules can import `isParticipant` and the
 // `PlayerMappingState` type through the single review-helpers barrel.
 export { isParticipant, type PlayerMappingState };
+import {
+  categorizeEntry,
+  hasObservedCar,
+  trimmedReason,
+  type ReviewCategoryCounts,
+} from "@/components/admin/replay/reviewCategorization";
+// Re-export the spectator categorization helpers through this barrel so the
+// review UI and import-readiness modules import from one place.
+export {
+  categorizeEntry,
+  hasObservedCar,
+  trimmedReason,
+  countReviewCategories,
+  SPECTATOR_REASON,
+  type ReviewEntryCategory,
+  type ReviewCategoryCounts,
+} from "@/components/admin/replay/reviewCategorization";
 import type { ReplayAccountHint } from "@/lib/supabase/replay";
 import type { ObservedTeamColor } from "@/lib/replay/types";
 
@@ -66,6 +84,7 @@ export function buildGameStates(
         original: { ...parsed },
         excludedFromGame: false,
         excludeReason: null,
+        spectator: false,
       };
     }
     out[g.game_number] = {
@@ -140,10 +159,18 @@ export function computeReadiness(input: ReviewSummaryInput): {
     blockers.push(`The series exceeds the best-of-${bestOf}.`);
 
   let teamUnresolved = 0;
-  let playersUnresolved = 0;
-  let statInvalid = 0;
   let warningsUnresolved = 0;
   let tiedScore = 0;
+  // Row-level explanations accumulate per game; a summary count is surfaced
+  // alongside the actionable per-game detail.
+  let unassignedUnresolved = 0;
+  let excludedNoReason = 0;
+  let missingMappingRows = 0;
+  let missingParticipationRows = 0;
+  let duplicateRows = 0;
+  let teamMismatchRows = 0;
+  let statInvalidRows = 0;
+
   for (const g of games) {
     const st = gameStates[g.game_number];
     if (!st) {
@@ -157,15 +184,62 @@ export function computeReadiness(input: ReviewSummaryInput): {
       st.blueSeasonTeamId === st.orangeSeasonTeamId
     )
       teamUnresolved++;
-    // Count only real participants: a valid observed team color (blue/orange)
-    // and not admin-excluded. Unassigned header entries are not counted toward
-    // the expected six rows, so a 7-entry fixture with one header is valid.
-    const participants = g.players.filter(
-      (p) => isParticipant(p) && !st.players[p.replay_name]?.excludedFromGame,
-    );
-    for (const p of participants) {
+
+    const blueCount = { n: 0 };
+    const orangeCount = { n: 0 };
+    const seenAccounts = new Map<string, string>();
+    const seenPlayers = new Map<string, string>();
+    let gameUnassigned = 0;
+    let gameExcludedNoReason = 0;
+    let gameMissingMapping = 0;
+    let gameMissingParticipation = 0;
+    let gameDuplicate = 0;
+    let gameTeamMismatch = 0;
+    let gameStatInvalid = 0;
+
+    for (const p of g.players) {
       const ps = st.players[p.replay_name];
-      if (!ps || ps.mappedPlayerId === "") playersUnresolved++;
+      const cat = categorizeEntry(p, ps);
+
+      // Excluded-for-other-reason entries require a 1–2000 char reason.
+      if (cat === "excluded") {
+        const reason = trimmedReason(ps);
+        if (reason.length < 1 || reason.length > 2000) gameExcludedNoReason++;
+        continue;
+      }
+      // Spectators require no mapping, no stat row, and never block the lineup.
+      if (cat === "spectator") continue;
+      // Unassigned entries block until the admin resolves them (exclude or
+      // mark as spectator). Acknowledging warnings alone never resolves them.
+      if (cat === "unassigned") {
+        gameUnassigned++;
+        continue;
+      }
+
+      // Participants (cat === "participant").
+      if (p.team_color === "blue") blueCount.n++;
+      else if (p.team_color === "orange") orangeCount.n++;
+
+      if (!ps?.mappedPlayerId) gameMissingMapping++;
+      if (!hasObservedCar(p)) gameMissingParticipation++;
+
+      // Duplicate stable account across the game.
+      if (p.platform_user_id) {
+        const prev = seenAccounts.get(p.platform_user_id);
+        if (prev && prev !== p.replay_name) gameDuplicate++;
+        else seenAccounts.set(p.platform_user_id, p.replay_name);
+      }
+      // Same player UUID mapped to two rows (team mismatch / duplicate).
+      if (ps?.mappedPlayerId) {
+        const prev = seenPlayers.get(ps.mappedPlayerId);
+        if (prev && prev !== p.replay_name) {
+          gameDuplicate++;
+          gameTeamMismatch++;
+        } else {
+          seenPlayers.set(ps.mappedPlayerId, p.replay_name);
+        }
+      }
+
       if (ps) {
         const { score, goals, assists, saves, shots } = ps.edited;
         if (
@@ -173,9 +247,53 @@ export function computeReadiness(input: ReviewSummaryInput): {
             (n) => !Number.isInteger(n) || n < 0,
           )
         )
-          statInvalid++;
+          gameStatInvalid++;
       }
     }
+
+    // Exactly six participants (3v3), three per team. Spectators and
+    // unassigned/excluded entries never count toward the lineup.
+    if (blueCount.n !== 3 || orangeCount.n !== 3) {
+      blockers.push(
+        `Game ${g.game_number}: lineup is ${blueCount.n} blue / ${orangeCount.n} orange participants — 3 per team required (spectators excluded).`,
+      );
+    }
+
+    if (gameUnassigned > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameUnassigned} unassigned entr${gameUnassigned === 1 ? "y" : "ies"} — review required (mark as spectator or exclude).`,
+      );
+    if (gameExcludedNoReason > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameExcludedNoReason} excluded entr${gameExcludedNoReason === 1 ? "y" : "ies"} lack a reason.`,
+      );
+    if (gameMissingMapping > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameMissingMapping} participant(s) lack a player mapping.`,
+      );
+    if (gameMissingParticipation > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameMissingParticipation} participant(s) lack observed-car evidence.`,
+      );
+    if (gameDuplicate > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameDuplicate} duplicate account/player mapping(s).`,
+      );
+    if (gameTeamMismatch > 0)
+      blockers.push(`Game ${g.game_number}: ${gameTeamMismatch} team mismatch(es).`);
+    if (gameStatInvalid > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameStatInvalid} invalid statistic(s).`,
+      );
+
+    unassignedUnresolved += gameUnassigned;
+    excludedNoReason += gameExcludedNoReason;
+    missingMappingRows += gameMissingMapping;
+    missingParticipationRows += gameMissingParticipation;
+    duplicateRows += gameDuplicate;
+    teamMismatchRows += gameTeamMismatch;
+    statInvalidRows += gameStatInvalid;
+
     if (g.final_score.blue === g.final_score.orange) tiedScore++;
     g.warnings.forEach((w, i) => {
       if (!st.warningsAcknowledged[warningKey(w, i)]) warningsUnresolved++;
@@ -183,11 +301,27 @@ export function computeReadiness(input: ReviewSummaryInput): {
   }
   if (teamUnresolved > 0)
     blockers.push(`${teamUnresolved} game(s) lack team mapping.`);
-  if (playersUnresolved > 0)
-    blockers.push(`${playersUnresolved} player(s) lack mapping.`);
   if (tiedScore > 0) blockers.push(`${tiedScore} game(s) have a tied score.`);
-  if (statInvalid > 0)
-    blockers.push(`${statInvalid} statistic(s) are invalid.`);
+  if (unassignedUnresolved > 0)
+    blockers.push(
+      `${unassignedUnresolved} unassigned entr${unassignedUnresolved === 1 ? "y" : "ies"} require review.`,
+    );
+  if (excludedNoReason > 0)
+    blockers.push(
+      `${excludedNoReason} excluded entr${excludedNoReason === 1 ? "y" : "ies"} lack a reason.`,
+    );
+  if (missingMappingRows > 0)
+    blockers.push(`${missingMappingRows} participant(s) lack mapping.`);
+  if (missingParticipationRows > 0)
+    blockers.push(
+      `${missingParticipationRows} participant(s) lack participation evidence.`,
+    );
+  if (duplicateRows > 0)
+    blockers.push(`${duplicateRows} duplicate account/player mapping(s).`);
+  if (teamMismatchRows > 0)
+    blockers.push(`${teamMismatchRows} team mismatch(es).`);
+  if (statInvalidRows > 0)
+    blockers.push(`${statInvalidRows} invalid statistic(s).`);
   if (warningsUnresolved > 0)
     blockers.push(`${warningsUnresolved} warning(s) require confirmation.`);
   if (seriesWarnings.some((w) => !w.acknowledged))
@@ -442,8 +576,9 @@ export {
 } from "./replayDisplay";
 
 /**
- * Count administrator overrides across the series (edited != original), excluding
- * entries the admin excluded from a game (they never create a stat row).
+ * Count administrator overrides across the series (edited != original),
+ * excluding entries the admin excluded or marked as a spectator (they never
+ * create a stat row).
  */
 export function countOverrides(
   games: ReplayGame[],
@@ -455,7 +590,7 @@ export function countOverrides(
     if (!st) continue;
     for (const p of g.players) {
       const ps = st.players[p.replay_name];
-      if (!ps || ps.excludedFromGame) continue;
+      if (!ps || ps.excludedFromGame || ps.spectator) continue;
       const e = ps.edited;
       const o = ps.original;
       if (
@@ -473,11 +608,12 @@ export function countOverrides(
 
 /**
  * Count mapped unique series-level replay identities (NOT per-game occurrences),
- * excluding entries the admin excluded from every one of their occurrences. An
- * identity is "mapped" when every NON-excluded occurrence has a stable JWRLCS
- * player UUID. Excluded occurrences are not required to be mapped. For a 6-player
- * × 7-game series this returns 6/6, not 42; a header-only identity that is
- * excluded everywhere is not counted as an unmapped blocker.
+ * excluding entries the admin excluded or marked as a spectator from every one
+ * of their occurrences. An identity is "mapped" when every NON-excluded/
+ * non-spectator occurrence has a stable JWRLCS player UUID. Excluded/spectator
+ * occurrences are not required to be mapped. For a 6-player × 7-game series
+ * this returns 6/6, not 42; a header-only identity that is excluded or a
+ * spectator everywhere is not counted as an unmapped blocker.
  */
 export function countMappedIdentities(
   games: ReplayGame[],
@@ -488,9 +624,11 @@ export function countMappedIdentities(
   for (const id of identities) {
     const relevant = id.occurrences.filter((occ) => {
       const st = gameStates[occ.gameNumber];
-      return !st?.players[occ.replayName]?.excludedFromGame;
+      const ps = st?.players[occ.replayName];
+      return !ps?.excludedFromGame && !ps?.spectator;
     });
-    // An identity excluded from every game is not a blocker and not counted.
+    // An identity excluded/spectator in every game is not a blocker and not
+    // counted toward the mapping total.
     if (relevant.length === 0) {
       mapped++;
       continue;

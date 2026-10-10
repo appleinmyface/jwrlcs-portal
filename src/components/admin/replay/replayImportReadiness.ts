@@ -4,8 +4,13 @@
  * Pure helpers that decide whether the "Import Series" button may be enabled,
  * based on the reviewed frontend state. The button is enabled only when:
  *   - all games have valid team mappings (no same-team-both-sides),
- *   - all six participant identities per game are mapped to a stable UUID
- *     (unassigned header entries and admin-excluded entries are not counted),
+ *   - every game has exactly six distinct participants (3 per team) with valid
+ *     stable mappings and observed cars — spectators and other exclusions are
+ *     NOT counted toward the lineup,
+ *   - no unassigned/unexcluded entry remains (an unassigned entry is a visible
+ *     blocker even if its account is mapped; acknowledging warnings alone never
+ *     resolves it),
+ *   - every admin-excluded (non-spectator) entry has a 1–2000 char reason,
  *   - all warnings requiring acknowledgment are acknowledged,
  *   - no participant statistic is invalid,
  *   - no game is tied,
@@ -15,10 +20,17 @@
  * Goals may exceed shots — that is never treated as a blocker here. An
  * unassigned header entry (no observed participating car) does not force a
  * false roster assignment: it may be excluded by the admin with a recorded
- * reason, and excluded/ header entries never count toward the six rows.
+ * reason or marked as a spectator, and excluded/spectator/header entries never
+ * count toward the six rows. Spectators never affect the game score or series
+ * result. This mirrors `computeReadiness` so the Import button, the review
+ * summary, and the payload construction all use the same rules.
  */
-import type { ParseSeriesResponse } from "@/lib/replay/types";
-import { isParticipant } from "./ReplayPlayerMapping";
+import type { ParseSeriesResponse, ReplayGame } from "@/lib/replay/types";
+import {
+  categorizeEntry,
+  hasObservedCar,
+  trimmedReason,
+} from "./reviewCategorization";
 import type { GameReviewState } from "./reviewHelpers";
 
 export interface ImportReadinessInput {
@@ -51,10 +63,9 @@ export function computeImportReadiness(
   }
   const blockers: string[] = [];
   let teamUnresolved = 0;
-  let playersUnresolved = 0;
-  let statRowsBad = 0;
   let tiedScore = 0;
-  for (const g of response.games) {
+
+  for (const g of response.games as ReplayGame[]) {
     const st = gameStates[g.game_number];
     if (!st) {
       teamUnresolved++;
@@ -67,14 +78,56 @@ export function computeImportReadiness(
       st.blueSeasonTeamId === st.orangeSeasonTeamId
     )
       teamUnresolved++;
-    let mappedInGame = 0;
-    const participants = g.players.filter(
-      (p) => isParticipant(p) && !st.players[p.replay_name]?.excludedFromGame,
-    );
-    for (const p of participants) {
+
+    const blueCount = { n: 0 };
+    const orangeCount = { n: 0 };
+    const seenAccounts = new Map<string, string>();
+    const seenPlayers = new Map<string, string>();
+    let gameUnassigned = 0;
+    let gameExcludedNoReason = 0;
+    let gameMissingMapping = 0;
+    let gameMissingParticipation = 0;
+    let gameDuplicate = 0;
+    let gameTeamMismatch = 0;
+    let gameStatInvalid = 0;
+
+    for (const p of g.players) {
       const ps = st.players[p.replay_name];
-      if (ps?.mappedPlayerId) mappedInGame++;
-      else playersUnresolved++;
+      const cat = categorizeEntry(p, ps);
+
+      if (cat === "excluded") {
+        const reason = trimmedReason(ps);
+        if (reason.length < 1 || reason.length > 2000) gameExcludedNoReason++;
+        continue;
+      }
+      if (cat === "spectator") continue;
+      if (cat === "unassigned") {
+        gameUnassigned++;
+        continue;
+      }
+
+      // Participants.
+      if (p.team_color === "blue") blueCount.n++;
+      else if (p.team_color === "orange") orangeCount.n++;
+
+      if (!ps?.mappedPlayerId) gameMissingMapping++;
+      if (!hasObservedCar(p)) gameMissingParticipation++;
+
+      if (p.platform_user_id) {
+        const prev = seenAccounts.get(p.platform_user_id);
+        if (prev && prev !== p.replay_name) gameDuplicate++;
+        else seenAccounts.set(p.platform_user_id, p.replay_name);
+      }
+      if (ps?.mappedPlayerId) {
+        const prev = seenPlayers.get(ps.mappedPlayerId);
+        if (prev && prev !== p.replay_name) {
+          gameDuplicate++;
+          gameTeamMismatch++;
+        } else {
+          seenPlayers.set(ps.mappedPlayerId, p.replay_name);
+        }
+      }
+
       if (ps) {
         const { score, goals, assists, saves, shots } = ps.edited;
         if (
@@ -82,24 +135,45 @@ export function computeImportReadiness(
             (n) => !Number.isInteger(n) || n < 0,
           )
         )
-          statRowsBad++;
+          gameStatInvalid++;
       }
     }
-    // Exactly six participant rows per game (3v3). Unassigned header entries
-    // (no observed team color) and admin-excluded entries are not counted, so a
-    // 7-entry fixture with one unassigned header is valid. Excluded entries
-    // remain in parser_result but never create a player_game_statistics row.
-    if (participants.length !== 6) statRowsBad++;
-    if (mappedInGame !== 6) playersUnresolved++;
+
+    if (blueCount.n !== 3 || orangeCount.n !== 3)
+      blockers.push(
+        `Game ${g.game_number}: lineup is ${blueCount.n} blue / ${orangeCount.n} orange participants — 3 per team required (spectators excluded).`,
+      );
+    if (gameUnassigned > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameUnassigned} unassigned entr${gameUnassigned === 1 ? "y" : "ies"} — review required (mark as spectator or exclude).`,
+      );
+    if (gameExcludedNoReason > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameExcludedNoReason} excluded entr${gameExcludedNoReason === 1 ? "y" : "ies"} lack a reason.`,
+      );
+    if (gameMissingMapping > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameMissingMapping} participant(s) lack a player mapping.`,
+      );
+    if (gameMissingParticipation > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameMissingParticipation} participant(s) lack observed-car evidence.`,
+      );
+    if (gameDuplicate > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameDuplicate} duplicate account/player mapping(s).`,
+      );
+    if (gameTeamMismatch > 0)
+      blockers.push(`Game ${g.game_number}: ${gameTeamMismatch} team mismatch(es).`);
+    if (gameStatInvalid > 0)
+      blockers.push(
+        `Game ${g.game_number}: ${gameStatInvalid} invalid statistic(s).`,
+      );
     if (g.final_score.blue === g.final_score.orange) tiedScore++;
   }
   if (teamUnresolved > 0)
     blockers.push(`${teamUnresolved} game(s) lack team mapping.`);
-  if (playersUnresolved > 0)
-    blockers.push(`${playersUnresolved} player(s) lack mapping.`);
   if (tiedScore > 0) blockers.push(`${tiedScore} game(s) have a tied score.`);
-  if (statRowsBad > 0)
-    blockers.push(`${statRowsBad} game(s) have invalid statistics.`);
   if (seriesWarnings.some((w) => !w.acknowledged))
     blockers.push("Series warnings require confirmation.");
   if (response.games.length > selectedMatch.best_of)

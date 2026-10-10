@@ -55,6 +55,14 @@ export interface PlayerMappingState {
   excludedFromGame: boolean;
   /** Optional reason recorded when the entry is excluded from this game. */
   excludeReason: string | null;
+  /**
+   * Admin-driven "Mark as Spectator" flag (streamers/casters). When true the
+   * entry is excluded from this game's official statistics with the fixed audit
+   * reason "Marked as spectator by administrator.", is not required to be
+   * mapped, and never creates a player_statistics row. Its original parser
+   * record is preserved. Optional for back-compat with existing state literals.
+   */
+  spectator?: boolean;
 }
 
 /**
