@@ -61,6 +61,11 @@ function player(
     avgShots: shots / games,
     shootingPercentage: shots > 0 ? (goals / shots) * 100 : 0,
     mvps: 1,
+    demolitionsInflicted: null,
+    demolitionsTaken: null,
+    avgDemosInflicted: null,
+    avgDemosTaken: null,
+    demosGamesWithVerified: 0,
   };
 }
 

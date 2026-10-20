@@ -146,6 +146,17 @@ export interface PlayerLeaderRow {
   avgShots: number;
   shootingPercentage: number;
   mvps: number;
+  /**
+   * Verified demolitions (parser 0.3.0 / migration 004) for leaderboard cards &
+   * the All Player Stats table. `null` = no verified sample (unavailable);
+   * `0` = a verified real zero. Averages divide by verified-sample games for
+   * that metric. Eligibility for demolition leaderboards uses covered games.
+   */
+  demolitionsInflicted: number | null;
+  demolitionsTaken: number | null;
+  avgDemosInflicted: number | null;
+  avgDemosTaken: number | null;
+  demosGamesWithVerified: number;
 }
 
 export function computePlayerLeaderboard(
@@ -190,6 +201,11 @@ export function computePlayerLeaderboard(
       avgShots: stats.avgShots,
       shootingPercentage: stats.shootingPercentage,
       mvps: stats.mvps,
+      demolitionsInflicted: stats.demolitionsInflicted,
+      demolitionsTaken: stats.demolitionsTaken,
+      avgDemosInflicted: stats.avgDemosInflicted,
+      avgDemosTaken: stats.avgDemosTaken,
+      demosGamesWithVerified: stats.demosGamesWithVerified,
     });
   }
   return rows;

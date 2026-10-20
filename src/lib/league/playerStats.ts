@@ -17,6 +17,15 @@ import {
   isCompletedGame,
   isCompletedMatch,
 } from "./publicStatsHelpers";
+import { computePlayerDemolitionAggregates } from "./demolitionStats";
+
+/** A non-null nonnegative integer is a verified demolition count; else null. */
+function verifiedDemo(v: number | null | undefined): number | null {
+  if (typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && v >= 0) {
+    return v;
+  }
+  return null;
+}
 
 export interface PlayerSeasonStats {
   playerId: string;
@@ -38,6 +47,17 @@ export interface PlayerSeasonStats {
   avgShots: number;
   shootingPercentage: number;
   mvps: number;
+  /**
+   * Verified demolitions (parser 0.3.0 / migration 004). `null` means no
+   * verified sample for that metric (never 0); `0` is a real verified zero.
+   * Averages divide by games with a verified sample for THAT metric.
+   */
+  demolitionsInflicted: number | null;
+  demolitionsTaken: number | null;
+  avgDemosInflicted: number | null;
+  avgDemosTaken: number | null;
+  /** Games with at least one verified demolition sample (leaderboard eligibility). */
+  demosGamesWithVerified: number;
   currentSeasonTeamId: string | null;
   role: string | null;
   isCaptain: boolean;
@@ -57,6 +77,9 @@ export interface PlayerRecentSeries {
   saves: number;
   shots: number;
   shootingPercentage: number;
+  /** Verified series demolition totals; null when no verified sample. */
+  demolitionsInflicted: number | null;
+  demolitionsTaken: number | null;
 }
 
 export interface PlayerRecentGame {
@@ -77,6 +100,9 @@ export interface PlayerRecentGame {
   shootingPercentage: number;
   isMvp: boolean;
   playedAt: string | null;
+  /** Verified per-game demolition counts; null when unavailable, 0 = real zero. */
+  demolitionsInflicted: number | null;
+  demolitionsTaken: number | null;
 }
 
 export interface PlayerSeasonView extends PlayerSeasonStats {
@@ -176,6 +202,15 @@ export function computePlayerSeasonStats(
     indexes,
   );
 
+  // Verified demolition aggregates (parser 0.3.0 / migration 004). Reuses the
+  // pure demolitionStats selector so null/zero/coverage/per-metric
+  // denominators match the dedicated demolition tables exactly.
+  const demoAggs = computePlayerDemolitionAggregates(
+    playerId,
+    playerStats,
+    gameById,
+  );
+
   return {
     playerId,
     gamesPlayed,
@@ -196,6 +231,11 @@ export function computePlayerSeasonStats(
     avgShots: safeDiv(shots, gamesPlayed),
     shootingPercentage: shootingPercentage(goals, shots),
     mvps,
+    demolitionsInflicted: demoAggs.demolitionsInflicted,
+    demolitionsTaken: demoAggs.demolitionsTaken,
+    avgDemosInflicted: demoAggs.avgInflicted,
+    avgDemosTaken: demoAggs.avgTaken,
+    demosGamesWithVerified: demoAggs.gamesWithVerifiedData,
     currentSeasonTeamId: seasonTeamId,
     role,
     isCaptain,
@@ -254,6 +294,14 @@ export function computePlayerSeasonView(
     const saves = matchStats.reduce((a, s) => a + s.saves, 0);
     const shots = matchStats.reduce((a, s) => a + s.shots, 0);
     const score = matchStats.reduce((a, s) => a + s.score, 0);
+    // Verified series demolition totals: sum non-null per-game values; null
+    // when no game in the series has a verified sample for that metric.
+    const infVals = matchStats
+      .map((s) => verifiedDemo(s.demolitions_inflicted))
+      .filter((v): v is number => v !== null);
+    const takenVals = matchStats
+      .map((s) => verifiedDemo(s.demolitions_taken))
+      .filter((v): v is number => v !== null);
     recentSeries.push({
       matchId,
       opponentSeasonTeamId: oppId,
@@ -268,6 +316,8 @@ export function computePlayerSeasonView(
       saves,
       shots,
       shootingPercentage: shootingPercentage(goals, shots),
+      demolitionsInflicted: infVals.length ? infVals.reduce((a, b) => a + b, 0) : null,
+      demolitionsTaken: takenVals.length ? takenVals.reduce((a, b) => a + b, 0) : null,
     });
   }
   recentSeries.sort((a, b) =>
@@ -324,6 +374,8 @@ export function computePlayerSeasonView(
       shootingPercentage: shootingPercentage(s.goals, s.shots),
       isMvp: s.is_mvp,
       playedAt: g.played_at,
+      demolitionsInflicted: verifiedDemo(s.demolitions_inflicted),
+      demolitionsTaken: verifiedDemo(s.demolitions_taken),
     });
   }
   recentGames.sort((a, b) =>

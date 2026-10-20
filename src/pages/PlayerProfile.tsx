@@ -27,7 +27,9 @@ import {
 } from "@/lib/league/publicStats";
 import {
   buildPerfCards,
+  buildDemoPerfCards,
   fmtMmr,
+  fmtDemo,
   type StatDisplayMode,
 } from "@/lib/league/statDisplay";
 import PageHeader from "@/components/common/PageHeader";
@@ -105,6 +107,7 @@ export default function PlayerProfile() {
   const hasTeam = !!teamId && teamName !== "TBD";
 
   const perfCards = buildPerfCards(view, mode);
+  const demoPerfCards = buildDemoPerfCards(view, mode);
   const showTeamLogo = Boolean(teamLogoUrl) && !logoFailed;
 
   // Group recent games by matchId for expanded accordion rows
@@ -288,6 +291,9 @@ export default function PlayerProfile() {
         ) : (
           <PlayerPerformanceGrid cards={perfCards} />
         )}
+
+        {/* Verified demolition metrics (parser 0.3.0) — null → "—", 0 → "0". */}
+        <PlayerPerformanceGrid cards={demoPerfCards} />
       </section>
 
       {/* 3. RECENT SERIES */}

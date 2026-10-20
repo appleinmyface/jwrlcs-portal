@@ -215,7 +215,7 @@ function RecentSeriesExpanded({
       className="border-t border-border/50 bg-card-2/40 px-4 py-3"
     >
       <div className="scroll-x overflow-x-auto">
-        <table className="w-full min-w-[560px] text-xs">
+          <table className="w-full min-w-[620px] text-xs">
           <thead className="text-left text-[10px] uppercase tracking-wide text-muted">
             <tr>
               <th className="px-2 py-1.5 font-semibold">Game</th>
@@ -225,6 +225,18 @@ function RecentSeriesExpanded({
               <th className="px-2 py-1.5 text-right font-semibold">A</th>
               <th className="px-2 py-1.5 text-right font-semibold">Sv</th>
               <th className="px-2 py-1.5 text-right font-semibold">Sh</th>
+              <th
+                className="px-2 py-1.5 text-right font-semibold"
+                title="Demolitions inflicted"
+              >
+                DEM
+              </th>
+              <th
+                className="px-2 py-1.5 text-right font-semibold"
+                title="Demolitions taken"
+              >
+                TAKEN
+              </th>
               <th className="px-2 py-1.5 text-right font-semibold">Shot%</th>
               <th className="px-2 py-1.5 text-center font-semibold">MVP</th>
             </tr>

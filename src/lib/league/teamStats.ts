@@ -19,6 +19,7 @@ import {
   isCompletedGame,
   isCompletedMatch,
 } from "./publicStatsHelpers";
+import { computeTeamDemolitionAggregates, computePlayerDemolitionAggregates } from "./demolitionStats";
 
 export interface TeamSeasonStats {
   seasonTeamId: string;
@@ -68,6 +69,19 @@ export interface TeamPerformanceStats {
   shootingPercentage: number;
   /** Games played by this team (completed). */
   gamesPlayed: number;
+  /**
+   * Verified demolitions (parser 0.3.0 / migration 004). Team totals require
+   * complete participant coverage for the metric in each game; a partial game
+   * is skipped (never shown as a complete total). `null` = no complete-coverage
+   * game; `0` = a verified zero. Averages divide by complete-coverage games.
+   */
+  demolitionsInflicted: number | null;
+  demolitionsTaken: number | null;
+  avgDemosInflicted: number | null;
+  avgDemosTaken: number | null;
+  /** Games with complete coverage for BOTH metrics (differential denominator). */
+  demosGamesWithVerified: number;
+  demosTotalEligible: number;
 }
 
 function teamGoalsFor(game: PubGame, seasonTeamId: string): number {
@@ -217,6 +231,11 @@ export function computeTeamPerformance(
     shots += s.shots;
     playerGoals += s.goals;
   }
+  // Verified demolition aggregates — team totals require complete participant
+  // coverage for the metric in each game; partial games are skipped. Reuses
+  // the pure demolitionStats selector so the team's demolitions/Game divide by
+  // complete-coverage TEAM GAMES (not player appearances).
+  const demoAggs = computeTeamDemolitionAggregates(seasonTeamId, snap, indexes);
   return {
     playerScore,
     goalsFor,
@@ -227,6 +246,12 @@ export function computeTeamPerformance(
     playerGoals,
     shootingPercentage: shootingPercentage(playerGoals, shots),
     gamesPlayed: teamGames.length,
+    demolitionsInflicted: demoAggs.demolitionsInflicted,
+    demolitionsTaken: demoAggs.demolitionsTaken,
+    avgDemosInflicted: demoAggs.avgInflicted,
+    avgDemosTaken: demoAggs.avgTaken,
+    demosGamesWithVerified: demoAggs.gamesWithVerifiedData,
+    demosTotalEligible: demoAggs.totalEligibleGames,
   };
 }
 
@@ -240,6 +265,14 @@ export interface TeamLeader {
   shootingPercentage: number;
   mvps: number;
   gamesPlayed: number;
+  /** Verified per-player demolition totals (parser 0.3.0); null when no sample. */
+  demolitionsInflicted: number | null;
+  demolitionsTaken: number | null;
+  /** Per-game demolition averages over verified samples; null when no sample. */
+  avgDemosInflicted: number | null;
+  avgDemosTaken: number | null;
+  /** Verified-sample count for the demolition leader denominator. */
+  demosGamesWithVerified: number;
 }
 
 export function computeTeamLeaders(
@@ -265,6 +298,11 @@ export function computeTeamLeaders(
         shootingPercentage: 0,
         mvps: 0,
         gamesPlayed: 0,
+        demolitionsInflicted: null,
+        demolitionsTaken: null,
+        avgDemosInflicted: null,
+        avgDemosTaken: null,
+        demosGamesWithVerified: 0,
       };
       byPlayer.set(s.player_id, acc);
     }
@@ -277,8 +315,20 @@ export function computeTeamLeaders(
     acc.gamesPlayed++;
   }
   const leaders = Array.from(byPlayer.values());
-  for (const l of leaders)
+  for (const l of leaders) {
     l.shootingPercentage = shootingPercentage(l.goals, l.shots);
+    // Reuse the pure per-player demolition selector for each rostered player.
+    const pAggs = computePlayerDemolitionAggregates(
+      l.playerId,
+      indexes.statisticsByPlayerId.get(l.playerId) ?? [],
+      gameById,
+    );
+    l.demolitionsInflicted = pAggs.demolitionsInflicted;
+    l.demolitionsTaken = pAggs.demolitionsTaken;
+    l.avgDemosInflicted = pAggs.avgInflicted;
+    l.avgDemosTaken = pAggs.avgTaken;
+    l.demosGamesWithVerified = pAggs.gamesWithVerifiedData;
+  }
   return leaders;
 }
 

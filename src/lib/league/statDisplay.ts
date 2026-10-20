@@ -141,6 +141,58 @@ export function buildSeriesPerfSummary(
   ].join(" · ");
 }
 
+/**
+ * Format a verified demolition value: null → "—" (unavailable); 0 → "0";
+ * n → string. Never manufactures a value.
+ */
+export function fmtDemo(v: number | null | undefined): string {
+  if (v == null) return "—";
+  return fmtNum(v);
+}
+
+/**
+ * Build the two demolition performance cards for a player/team profile, in the
+ * selected display mode. Per Game: "Demos / Game" and "Demos Taken / Game";
+ * Totals: "Total Demos" and "Total Demos Taken". Null (no verified sample)
+ * renders as "—".
+ */
+export function buildDemoPerfCards(
+  demos: {
+    demolitionsInflicted: number | null;
+    demolitionsTaken: number | null;
+    avgDemosInflicted: number | null;
+    avgDemosTaken: number | null;
+  },
+  mode: StatDisplayMode,
+): PerfStatCard[] {
+  if (mode === "perGame") {
+    return [
+      {
+        key: "demosInflicted",
+        label: "Demos / Game",
+        value: fmtDemo(demos.avgDemosInflicted),
+      },
+      {
+        key: "demosTaken",
+        label: "Demos Taken / Game",
+        value: fmtDemo(demos.avgDemosTaken),
+      },
+    ];
+  }
+  return [
+    {
+      key: "demosInflicted",
+      label: "Total Demos",
+      value: fmtDemo(demos.demolitionsInflicted),
+    },
+    {
+      key: "demosTaken",
+      label: "Total Demos Taken",
+      value: fmtDemo(demos.demolitionsTaken),
+    },
+  ];
+}
+
 /** Tournament MMR display — whole number, or "—" when missing. */
 export function fmtMmr(rating: number | null | undefined): string {
   if (rating == null || !Number.isFinite(rating)) return "—";
