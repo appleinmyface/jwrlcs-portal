@@ -6,6 +6,14 @@
  * indicators (+1 / -2) whenever the sorted order changes (filters, sort
  * direction, mode toggle, or a data refresh).
  *
+ * Shared by the Players and Teams views via the shared category config in
+ * `statsCategories.ts`. For teams, rows are TeamLeaderRow objects carrying
+ * both totals and per-game rates plus nullable demolition fields.
+ *
+ * Null/zero semantics: a demolition metric with no verified sample (null) is
+ * rendered "—" and excluded from ranking; a verified 0 is a real zero and is
+ * ranked. Shooting percentage with no shots (0) is rendered "—" and excluded.
+ *
  * Rank movement is tracked per category+entity via a small position-tracking
  * hook; new entries render no badge. Uses semantic design tokens only.
  */
@@ -17,7 +25,7 @@ import {
   teamSlugForSeasonTeam,
   type PlayerLeaderRow,
 } from "@/lib/league/publicStats";
-import type { TeamSeasonStats } from "@/lib/league/teamStats";
+import type { TeamLeaderRow } from "@/lib/league/teamStats";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 import {
   RankMovementBadge,
@@ -27,44 +35,59 @@ import type {
   PubTeam,
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
+import { fmtDemo } from "@/lib/league/statDisplay";
 
 export interface CategoryDef {
   key: string;
   label: string;
   icon: React.ElementType;
   isPct?: boolean;
+  /**
+   * Nullable demolition metric. For players/teams with no verified sample the
+   * value is null → rendered as "—" and excluded from ranking (never coerced
+   * to 0). A verified 0 is a real zero and IS ranked.
+   */
+  demo?: boolean;
 }
 
 type Entity = "players" | "teams";
 
-function playerValue(row: PlayerLeaderRow, key: string): number {
-  return (row as unknown as Record<string, number>)[key] ?? 0;
+/** A row in either view: a player leader row or a team leader row. */
+type AnyRow = PlayerLeaderRow | TeamLeaderRow;
+
+function isTeamRow(r: AnyRow, entity: Entity): r is TeamLeaderRow {
+  return entity === "teams";
 }
 
-function teamValue(row: TeamSeasonStats, key: string): number {
-  return (row as unknown as Record<string, number>)[key] ?? 0;
+/** Read a numeric metric; returns null when the field is absent/unavailable. */
+function rowValue(row: AnyRow, key: string, entity: Entity): number | null {
+  if (isTeamRow(row, entity)) {
+    const v = (row as unknown as Record<string, number | null>)[key];
+    return v == null ? null : v;
+  }
+  const v = (row as unknown as Record<string, number | null>)[key];
+  return v == null ? null : v;
 }
 
-function fmtValue(v: number, isPct?: boolean, perGame?: boolean): string {
-  if (isPct) return fmtPct(v);
+function fmtValue(
+  v: number | null,
+  isPct?: boolean,
+  perGame?: boolean,
+  demo?: boolean,
+): string {
+  if (demo) return fmtDemo(v);
+  if (v == null) return "—";
+  if (isPct) return v === 0 ? "—" : fmtPct(v);
   if (perGame) return fmtNum(v, 1);
   return fmtNum(v);
 }
 
 export interface LeaderboardCardProps {
   category: CategoryDef;
-  rows: (PlayerLeaderRow | { team: PubTeam; stats: TeamSeasonStats })[];
+  rows: AnyRow[];
   perGame: boolean;
   indexes: SnapshotIndexes;
   entity: Entity;
-  /**
-   * Optional eligibility filter applied before ranking (e.g. demolition
-   * leaderboards exclude entries with no verified sample for the metric).
-   * Players/teams filtered out never appear in the top-5.
-   */
-  eligible?: (
-    row: PlayerLeaderRow | { team: PubTeam; stats: TeamSeasonStats },
-  ) => boolean;
 }
 
 export function LeaderboardCard({
@@ -75,28 +98,41 @@ export function LeaderboardCard({
   entity,
 }: LeaderboardCardProps) {
   const top = useMemo(() => {
-    const sorted = [...rows].sort((a, b) => {
-      const av =
+    const eligible = rows.filter((r) => {
+      const v = rowValue(r, category.key, entity);
+      if (v == null) return false; // unavailable metric → excluded
+      // Shooting % with no shots (0) is not a meaningful ranking value.
+      if (category.isPct && v === 0) return false;
+      return true;
+    });
+    const sorted = [...eligible].sort((a, b) => {
+      const av = rowValue(a, category.key, entity) ?? 0;
+      const bv = rowValue(b, category.key, entity) ?? 0;
+      const cmp = bv - av;
+      if (cmp !== 0) return cmp;
+      // Stable tie-break by name.
+      const an =
         entity === "players"
-          ? playerValue(a as PlayerLeaderRow, category.key)
-          : teamValue((a as { stats: TeamSeasonStats }).stats, category.key);
-      const bv =
+          ? (a as PlayerLeaderRow).displayName
+          : teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
+            (a as TeamLeaderRow).seasonTeamId;
+      const bn =
         entity === "players"
-          ? playerValue(b as PlayerLeaderRow, category.key)
-          : teamValue((b as { stats: TeamSeasonStats }).stats, category.key);
-      return bv - av;
+          ? (b as PlayerLeaderRow).displayName
+          : teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
+            (b as TeamLeaderRow).seasonTeamId;
+      return an.localeCompare(bn);
     });
     return sorted.slice(0, 5);
-  }, [rows, category, entity]);
+  }, [rows, category, entity, indexes]);
 
-  // Track per-entry id for rank movement (players use playerId, teams use team id).
   const movementKey = `${entity}:${category.key}`;
   const rankedIds = useMemo(
     () =>
       top.map((r) =>
         entity === "players"
           ? (r as PlayerLeaderRow).playerId
-          : (r as { team: PubTeam }).team.id,
+          : (r as TeamLeaderRow).seasonTeamId,
       ),
     [top, entity],
   );
@@ -120,8 +156,14 @@ export function LeaderboardCard({
             const id =
               entity === "players"
                 ? (row as PlayerLeaderRow).playerId
-                : (row as { team: PubTeam }).team.id;
+                : (row as TeamLeaderRow).seasonTeamId;
             const movement = movements.get(id);
+            const value = fmtValue(
+              rowValue(row, category.key, entity),
+              category.isPct,
+              perGame && !category.isPct && !category.demo,
+              category.demo,
+            );
             if (entity === "players") {
               const p = row as PlayerLeaderRow;
               const teamSlug =
@@ -137,7 +179,6 @@ export function LeaderboardCard({
                     </span>
                     <RankMovementBadge movement={movement} />
                   </span>
-                  {/* Team Logo immediately beside player name */}
                   {teamSlug ? (
                     <Link to={`/teams/${teamSlug}`}>
                       <TeamLogoMark
@@ -160,20 +201,16 @@ export function LeaderboardCard({
                     {p.displayName}
                   </Link>
                   <span className="shrink-0 text-sm font-bold tnum text-primary">
-                    {fmtValue(
-                      playerValue(p, category.key),
-                      category.isPct,
-                      perGame && !category.isPct,
-                    )}
+                    {value}
                   </span>
                 </li>
               );
             }
-            const t = row as { team: PubTeam; stats: TeamSeasonStats };
-            const slug =
-              teamSlugForSeasonTeam(t.stats.seasonTeamId, indexes) ?? t.team.id;
+            const t = row as TeamLeaderRow;
+            const slug = teamSlugForSeasonTeam(t.seasonTeamId, indexes) ?? t.teamId;
+            const name = teamNameFor(t.seasonTeamId, indexes) ?? t.teamId;
             return (
-              <li key={t.team.id} className="flex items-center gap-2 px-3 py-2">
+              <li key={t.seasonTeamId} className="flex items-center gap-2 px-3 py-2">
                 <span className="inline-flex h-5 shrink-0 items-center gap-0.5">
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-card-2 text-[11px] font-bold text-muted">
                     {i + 1}
@@ -182,7 +219,7 @@ export function LeaderboardCard({
                 </span>
                 <Link to={`/teams/${slug}`}>
                   <TeamLogoMark
-                    seasonTeamId={t.stats.seasonTeamId}
+                    seasonTeamId={t.seasonTeamId}
                     indexes={indexes}
                     className="h-5 w-5 hover:opacity-80"
                   />
@@ -191,10 +228,10 @@ export function LeaderboardCard({
                   to={`/teams/${slug}`}
                   className="min-w-0 flex-1 truncate text-sm font-medium text-foreground hover:text-primary"
                 >
-                  {t.team.name}
+                  {name}
                 </Link>
                 <span className="shrink-0 text-sm font-bold tnum text-primary">
-                  {fmtValue(teamValue(t.stats, category.key), category.isPct)}
+                  {value}
                 </span>
               </li>
             );
@@ -203,4 +240,15 @@ export function LeaderboardCard({
       </ol>
     </div>
   );
+}
+
+/** Resolve a team display name for a season_team id (for tie-break labels). */
+function teamNameFor(
+  seasonTeamId: string,
+  indexes: SnapshotIndexes,
+): string | null {
+  const st = indexes.seasonTeamsById.get(seasonTeamId);
+  if (!st) return null;
+  const team = indexes.teamsById.get(st.team_id);
+  return team?.name ?? null;
 }

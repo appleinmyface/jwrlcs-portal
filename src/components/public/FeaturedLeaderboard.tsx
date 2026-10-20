@@ -1,12 +1,22 @@
 /**
  * FeaturedLeaderboard — the single full-width featured leaderboard for the
- * Statistics page (Goals / Game, up to 10 eligible entries in one vertical
- * list).
+ * Statistics page (Goals / Game in Per Game mode, Total Goals in Totals mode;
+ * up to 10 eligible entries in one vertical list).
+ *
+ * Shared by the Players and Teams views. For teams, rows are TeamLeaderRow
+ * objects carrying both totals and per-game rates. The featured metric key is
+ * supplied by the caller for the active mode, so every card — including this
+ * featured one — follows the selected Per Game / Totals mode.
  *
  * Prominent styling: larger rank chips, stronger typography, and a restrained
  * accent gradient. Same entity (players/teams) + per-game/totals toggle
  * behavior as the secondary LeaderboardCards. Clickable profile links; no
  * demographic data.
+ *
+ * Sorting: rows are sorted by the actual selected metric (descending) BEFORE
+ * taking the top 10 — never alphabetical. Unavailable metric values (null, or
+ * shooting-% with no shots) are excluded from ranking. Zero-game teams are
+ * excluded via the caller's eligibility filter.
  */
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -16,7 +26,7 @@ import {
   teamSlugForSeasonTeam,
   type PlayerLeaderRow,
 } from "@/lib/league/publicStats";
-import type { TeamSeasonStats } from "@/lib/league/teamStats";
+import type { TeamLeaderRow } from "@/lib/league/teamStats";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 import type {
   PubTeam,
@@ -25,32 +35,34 @@ import type {
 
 type Entity = "players" | "teams";
 
+type AnyRow = PlayerLeaderRow | TeamLeaderRow;
+
 export interface FeaturedLeaderboardProps {
   title: string;
   metricKey: string;
   metricLabel: string;
   isPct?: boolean;
-  rows: (PlayerLeaderRow | { team: PubTeam; stats: TeamSeasonStats })[];
+  rows: AnyRow[];
   entity: Entity;
   perGame: boolean;
   indexes: SnapshotIndexes;
-  /** Eligibility filter applied before ranking (e.g. min covered games). */
-  eligible?: (
-    row: PlayerLeaderRow | { team: PubTeam; stats: TeamSeasonStats },
-  ) => boolean;
+  /** Eligibility filter applied before ranking (e.g. zero-game exclusion). */
+  eligible?: (row: AnyRow) => boolean;
   limit?: number;
 }
 
-function playerValue(row: PlayerLeaderRow, key: string): number {
-  return (row as unknown as Record<string, number>)[key] ?? 0;
+function rowValue(row: AnyRow, key: string): number | null {
+  const v = (row as unknown as Record<string, number | null>)[key];
+  return v == null ? null : v;
 }
 
-function teamValue(row: TeamSeasonStats, key: string): number {
-  return (row as unknown as Record<string, number>)[key] ?? 0;
-}
-
-function fmtValue(v: number, isPct?: boolean, perGame?: boolean): string {
-  if (isPct) return fmtPct(v);
+function fmtValue(
+  v: number | null,
+  isPct?: boolean,
+  perGame?: boolean,
+): string {
+  if (v == null) return "—";
+  if (isPct) return v === 0 ? "—" : fmtPct(v);
   if (perGame) return fmtNum(v, 1);
   return fmtNum(v);
 }
@@ -69,19 +81,34 @@ export function FeaturedLeaderboard({
 }: FeaturedLeaderboardProps) {
   const top = useMemo(() => {
     const filtered = eligible ? rows.filter(eligible) : rows;
-    const sorted = [...filtered].sort((a, b) => {
-      const av =
+    // Exclude entries whose metric value is unavailable (null) or, for
+    // percentage metrics, a no-shot zero.
+    const rankable = filtered.filter((r) => {
+      const v = rowValue(r, metricKey);
+      if (v == null) return false;
+      if (isPct && v === 0) return false;
+      return true;
+    });
+    const sorted = [...rankable].sort((a, b) => {
+      const av = rowValue(a, metricKey) ?? 0;
+      const bv = rowValue(b, metricKey) ?? 0;
+      const cmp = bv - av;
+      if (cmp !== 0) return cmp;
+      // Stable tie-break by name.
+      const an =
         entity === "players"
-          ? playerValue(a as PlayerLeaderRow, metricKey)
-          : teamValue((b as { stats: TeamSeasonStats }).stats, metricKey);
-      const bv =
+          ? (a as PlayerLeaderRow).displayName
+          : teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
+            (a as TeamLeaderRow).seasonTeamId;
+      const bn =
         entity === "players"
-          ? playerValue(b as PlayerLeaderRow, metricKey)
-          : teamValue((b as { stats: TeamSeasonStats }).stats, metricKey);
-      return bv - av;
+          ? (b as PlayerLeaderRow).displayName
+          : teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
+            (b as TeamLeaderRow).seasonTeamId;
+      return an.localeCompare(bn);
     });
     return sorted.slice(0, limit);
-  }, [rows, eligible, entity, metricKey, limit]);
+  }, [rows, eligible, entity, metricKey, limit, isPct, indexes]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-primary/25 bg-card-grad card-edge">
@@ -110,7 +137,7 @@ export function FeaturedLeaderboard({
               const teamSlug =
                 teamSlugForSeasonTeam(p.teamId, indexes) ?? p.teamId;
               const value = fmtValue(
-                playerValue(p, metricKey),
+                rowValue(p, metricKey),
                 isPct,
                 perGame && !isPct,
               );
@@ -149,13 +176,18 @@ export function FeaturedLeaderboard({
                 </li>
               );
             }
-            const t = row as { team: PubTeam; stats: TeamSeasonStats };
+            const t = row as TeamLeaderRow;
             const slug =
-              teamSlugForSeasonTeam(t.stats.seasonTeamId, indexes) ?? t.team.id;
-            const value = fmtValue(teamValue(t.stats, metricKey), isPct);
+              teamSlugForSeasonTeam(t.seasonTeamId, indexes) ?? t.teamId;
+            const name = teamNameFor(t.seasonTeamId, indexes) ?? t.teamId;
+            const value = fmtValue(
+              rowValue(t, metricKey),
+              isPct,
+              perGame && !isPct,
+            );
             return (
               <li
-                key={t.team.id}
+                key={t.seasonTeamId}
                 className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20 sm:px-5"
               >
                 <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-card-2 text-display text-sm font-black tnum text-foreground">
@@ -163,7 +195,7 @@ export function FeaturedLeaderboard({
                 </span>
                 <Link to={`/teams/${slug}`}>
                   <TeamLogoMark
-                    seasonTeamId={t.stats.seasonTeamId}
+                    seasonTeamId={t.seasonTeamId}
                     indexes={indexes}
                     className="h-6 w-6 hover:opacity-80"
                   />
@@ -172,7 +204,7 @@ export function FeaturedLeaderboard({
                   to={`/teams/${slug}`}
                   className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground hover:text-primary sm:text-base"
                 >
-                  {t.team.name}
+                  {name}
                 </Link>
                 <span className="shrink-0 text-display text-base font-black tnum text-primary sm:text-lg">
                   {value}
@@ -184,4 +216,15 @@ export function FeaturedLeaderboard({
       )}
     </section>
   );
+}
+
+/** Resolve a team display name for a season_team id. */
+function teamNameFor(
+  seasonTeamId: string,
+  indexes: SnapshotIndexes,
+): string | null {
+  const st = indexes.seasonTeamsById.get(seasonTeamId);
+  if (!st) return null;
+  const team = indexes.teamsById.get(st.team_id);
+  return team?.name ?? null;
 }

@@ -22,7 +22,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import type { PlayerLeaderRow } from "@/lib/league/matchAndDisplay";
-import type { TeamSeasonStats } from "@/lib/league/publicStats";
+import type { TeamLeaderRow } from "@/lib/league/teamStats";
 import type {
   PubTeam,
   SnapshotIndexes,
@@ -34,6 +34,7 @@ import {
   fmtPct,
   fmtNum,
 } from "@/lib/league/publicStats";
+import { fmtDemo } from "@/lib/league/statDisplay";
 import { fmtDemo } from "@/lib/league/statDisplay";
 import {
   paginateRows,
@@ -58,7 +59,7 @@ import { Button } from "@/components/ui/button";
 
 export type TeamStatsRow = {
   team: PubTeam;
-  stats: TeamSeasonStats;
+  stats: TeamLeaderRow;
 };
 
 /* ── Search toolbar ── */
@@ -421,20 +422,54 @@ export function PlayerStatsTable({
 }
 
 /* ── Team stats table ── */
+//
+// Columns mirror the shared Statistics-page leaderboard categories (Goals,
+// Score, Assists, Saves, Shots, Shooting %, Demos) plus Goals Against for
+// context. Game Wins, Series Wins, Goal Difference, and Series Win % are
+// intentionally NOT shown here — they remain on the team profile, standings,
+// and detailed tables. The `perGame` prop switches totals ↔ per-game rates;
+// Shooting % stays a percentage in both modes.
 
-const TEAM_COLUMNS: { key: string; label: string }[] = [
-  { key: "seriesWins", label: "SW" },
-  { key: "seriesLosses", label: "SL" },
-  { key: "gameWins", label: "GW" },
-  { key: "gameLosses", label: "GL" },
-  { key: "gameDifferential", label: "GD" },
-  { key: "goalsFor", label: "GF" },
+const TEAM_TOTAL_COLUMNS: {
+  key: string;
+  label: string;
+  pct?: boolean;
+  demo?: boolean;
+}[] = [
+  { key: "goals", label: "GF" },
   { key: "goalsAgainst", label: "GA" },
-  { key: "goalDifferential", label: "DIFF" },
+  { key: "totalScore", label: "Score" },
+  { key: "assists", label: "A" },
+  { key: "saves", label: "Sv" },
+  { key: "shots", label: "Sh" },
+  { key: "shootingPercentage", label: "Shot %", pct: true },
+  { key: "demolitionsInflicted", label: "DEM", demo: true },
 ];
 
-function teamValue(row: TeamSeasonStats, key: string): number {
+const TEAM_PERGAME_COLUMNS: {
+  key: string;
+  label: string;
+  pct?: boolean;
+  demo?: boolean;
+}[] = [
+  { key: "avgGoals", label: "G/G" },
+  { key: "avgGoalsAgainst", label: "GA/G" },
+  { key: "avgScore", label: "PPG" },
+  { key: "avgAssists", label: "A/G" },
+  { key: "avgSaves", label: "Sv/G" },
+  { key: "avgShots", label: "Sh/G" },
+  { key: "shootingPercentage", label: "Shot %", pct: true },
+  { key: "avgDemosInflicted", label: "DEM/G", demo: true },
+];
+
+function teamValue(row: TeamLeaderRow, key: string): number {
   return (row as unknown as Record<string, number>)[key] ?? 0;
+}
+
+/** Read a nullable team demolition field without coercing null → 0. */
+function teamDemoValue(row: TeamLeaderRow, key: string): number | null {
+  const v = (row as unknown as Record<string, number | null>)[key];
+  return v ?? null;
 }
 
 function fmtSigned(n: number): string {
@@ -444,6 +479,7 @@ function fmtSigned(n: number): string {
 
 export function TeamStatsTable({
   rows,
+  perGame,
   sortKey,
   sortDir,
   onSort,
@@ -475,11 +511,12 @@ export function TeamStatsTable({
   }
 
   const page = paginateRows(rows, pagination);
+  const cols = perGame ? TEAM_PERGAME_COLUMNS : TEAM_TOTAL_COLUMNS;
 
   return (
     <>
       <div className="scroll-x hidden overflow-hidden rounded-lg border border-border bg-card-grad card-edge md:block">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead className="bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
             <tr>
               <th scope="col" className="px-3 py-2.5 font-semibold">
@@ -494,7 +531,7 @@ export function TeamStatsTable({
               <th scope="col" className="px-3 py-2.5 text-center font-semibold">
                 GP
               </th>
-              {TEAM_COLUMNS.map((c) => (
+              {cols.map((c) => (
                 <th
                   key={c.key}
                   scope="col"
@@ -545,12 +582,14 @@ export function TeamStatsTable({
                   <td className="px-3 py-2 text-center tnum text-secondary">
                     {stats.gamesPlayed}
                   </td>
-                  {TEAM_COLUMNS.map((c) => (
+                  {cols.map((c) => (
                     <td
                       key={c.key}
                       className="px-3 py-2 text-right tnum text-secondary"
                     >
-                      {fmtValue(teamValue(stats, c.key))}
+                      {c.demo
+                        ? fmtDemo(teamDemoValue(stats, c.key))
+                        : fmtValue(teamValue(stats, c.key), c.pct, perGame && !c.pct)}
                     </td>
                   ))}
                 </tr>
@@ -586,21 +625,18 @@ export function TeamStatsTable({
                 {visible}
               </Link>
               <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                <Stat
-                  label="Series"
-                  value={`${stats.seriesWins}-${stats.seriesLosses}`}
-                />
-                <Stat
-                  label="Games"
-                  value={`${stats.gameWins}-${stats.gameLosses}`}
-                />
-                <Stat
-                  label="G Diff"
-                  value={fmtSigned(stats.gameDifferential)}
-                />
-                <Stat label="GF" value={fmtNum(stats.goalsFor)} />
-                <Stat label="GA" value={fmtNum(stats.goalsAgainst)} />
-                <Stat label="Diff" value={fmtSigned(stats.goalDifferential)} />
+                <Stat label="GP" value={String(stats.gamesPlayed)} />
+                {cols.map((c) => (
+                  <Stat
+                    key={c.key}
+                    label={c.label}
+                    value={
+                      c.demo
+                        ? fmtDemo(teamDemoValue(stats, c.key))
+                        : fmtValue(teamValue(stats, c.key), c.pct, perGame && !c.pct)
+                    }
+                  />
+                ))}
               </div>
             </div>
           );

@@ -22,12 +22,18 @@ import { useMemo, useState, useEffect } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   computePlayerLeaderboard,
-  computeTeamSeasonStats,
+  computeTeamLeaderRow,
   teamNameForSeasonTeam,
   teamAbbrevForSeasonTeam,
   type PlayerLeaderRow,
-  type TeamSeasonStats,
+  type TeamLeaderRow,
 } from "@/lib/league/publicStats";
+import {
+  FEATURED_PER_GAME,
+  FEATURED_TOTALS,
+  secondaryCategories,
+  featuredMetric,
+} from "@/lib/league/statsCategories";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import {
   LeaderboardCard as LeaderboardCardView,
@@ -35,7 +41,6 @@ import {
 } from "@/components/public/LeaderboardCard";
 import { FeaturedLeaderboard } from "@/components/public/FeaturedLeaderboard";
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
-import { fmtNum } from "@/lib/league/publicStats";
 import type { PubTeam } from "@/lib/supabase/publicSnapshotTypes";
 import { cn } from "@/lib/utils";
 import {
@@ -66,71 +71,20 @@ import {
 import {
   Trophy,
   BarChart3,
-  Goal,
-  Target,
-  Percent,
-  Users,
-  ShieldHalf,
-  Hammer,
   X,
   SlidersHorizontal,
 } from "lucide-react";
 
 type Entity = "players" | "teams";
 
-/**
- * Featured leaderboard metric: Goals / Game in Per Game mode, Total Goals in
- * Totals mode. Rendered full-width above the six secondary cards.
- */
-const FEATURED_PLAYER_PER_GAME = { key: "avgGoals", label: "Goals / Game" };
-const FEATURED_PLAYER_TOTALS = { key: "goals", label: "Total Goals" };
-const FEATURED_TEAM = { key: "goalsFor", label: "Goals For" };
-
-/** Six secondary leaderboard cards (Per Game). */
-const PLAYER_PER_GAME_CATS: CategoryDef[] = [
-  { key: "avgScore", label: "Score / Game", icon: BarChart3 },
-  { key: "avgAssists", label: "Assists / Game", icon: Users },
-  { key: "avgSaves", label: "Saves / Game", icon: ShieldHalf },
-  { key: "avgShots", label: "Shots / Game", icon: Target },
-  {
-    key: "shootingPercentage",
-    label: "Shooting Percentage",
-    icon: Percent,
-    isPct: true,
-  },
-  { key: "avgDemosInflicted", label: "Demos / Game", icon: Hammer },
-];
-
-/** Six secondary leaderboard cards (Totals). */
-const PLAYER_TOTALS_CATS: CategoryDef[] = [
-  { key: "totalScore", label: "Total Score", icon: BarChart3 },
-  { key: "assists", label: "Assists", icon: Users },
-  { key: "saves", label: "Saves", icon: ShieldHalf },
-  { key: "shots", label: "Shots", icon: Target },
-  {
-    key: "shootingPercentage",
-    label: "Shooting Percentage",
-    icon: Percent,
-    isPct: true,
-  },
-  { key: "demolitionsInflicted", label: "Total Demos", icon: Hammer },
-];
-
-const TEAM_PER_GAME_CATS: CategoryDef[] = [
-  { key: "goalsFor", label: "Goals For / Game", icon: Goal },
-  { key: "gameWins", label: "Game Wins / Game", icon: Trophy },
-  { key: "seriesWins", label: "Series Wins", icon: Trophy },
-  { key: "goalsAgainst", label: "Goals Against / Game", icon: Target },
-  { key: "goalDifferential", label: "Goal Diff", icon: BarChart3 },
-  { key: "seriesWinPct", label: "Series Win %", icon: Percent, isPct: true },
-];
-
-function playerValue(row: PlayerLeaderRow, key: string): number {
-  return (row as unknown as Record<string, number>)[key] ?? 0;
+function playerValue(row: PlayerLeaderRow, key: string): number | null {
+  const v = (row as unknown as Record<string, number | null>)[key];
+  return v == null ? null : v;
 }
 
-function teamValue(row: TeamSeasonStats, key: string): number {
-  return (row as unknown as Record<string, number>)[key] ?? 0;
+function teamValue(row: TeamLeaderRow, key: string): number | null {
+  const v = (row as unknown as Record<string, number | null>)[key];
+  return v == null ? null : v;
 }
 
 export default function Stats() {
@@ -164,15 +118,16 @@ export default function Stats() {
 
   const teamLeaders = useMemo(() => {
     if (!snapshot || !indexes)
-      return [] as { team: PubTeam; stats: TeamSeasonStats }[];
-    const out: { team: PubTeam; stats: TeamSeasonStats }[] = [];
+      return [] as { team: PubTeam; stats: TeamLeaderRow }[];
+    const out: { team: PubTeam; stats: TeamLeaderRow }[] = [];
     for (const st of snapshot.seasonTeams) {
       const team = snapshot.teams.find((t) => t.id === st.team_id);
       if (!team) continue;
-      out.push({
-        team,
-        stats: computeTeamSeasonStats(st.id, snapshot, indexes),
-      });
+      const stats = computeTeamLeaderRow(st.id, snapshot, indexes);
+      // Exclude teams with no eligible completed games rather than ranking
+      // them as zero-performing teams.
+      if (stats.gamesPlayed === 0) continue;
+      out.push({ team, stats });
     }
     return out;
   }, [snapshot, indexes]);
@@ -196,8 +151,8 @@ export default function Stats() {
       return true;
     });
     list = [...list].sort((a, b) => {
-      const av = playerValue(a, sortKey);
-      const bv = playerValue(b, sortKey);
+      const av = playerValue(a, sortKey) ?? 0;
+      const bv = playerValue(b, sortKey) ?? 0;
       const cmp = sortDir === "desc" ? bv - av : av - bv;
       if (cmp !== 0) return cmp;
       return a.displayName.localeCompare(b.displayName);
@@ -229,8 +184,8 @@ export default function Stats() {
       return true;
     });
     list = [...list].sort((a, b) => {
-      const av = teamValue(a.stats, sortKey);
-      const bv = teamValue(b.stats, sortKey);
+      const av = teamValue(a.stats, sortKey) ?? 0;
+      const bv = teamValue(b.stats, sortKey) ?? 0;
       const cmp = sortDir === "desc" ? bv - av : av - bv;
       if (cmp !== 0) return cmp;
       return a.team.name.localeCompare(b.team.name);
@@ -278,13 +233,11 @@ export default function Stats() {
     return <EmptyState title="No statistics available." />;
 
   const hasData = playerLeaders.length > 0 || teamLeaders.length > 0;
-  const categories =
-    entity === "players"
-      ? mode === "perGame"
-        ? PLAYER_PER_GAME_CATS
-        : PLAYER_TOTALS_CATS
-      : TEAM_PER_GAME_CATS;
+  // ONE shared category set drives both views; switching Players ↔ Teams
+  // changes only the ranked entities and calculations, not the categories.
   const perGame = mode === "perGame";
+  const categories = secondaryCategories(perGame);
+  const featured = featuredMetric(perGame);
 
   // Leaderboard rows use filteredPlayers/filteredTeams (NOT table-search).
   const leaderboardRows =
@@ -460,49 +413,34 @@ export default function Stats() {
         <div className="space-y-8">
           {/* Featured Goals leaderboard — full-width first row, one vertical
               list of up to 10 eligible entries. Goals / Game in Per Game mode,
-              Total Goals in Totals mode. */}
+              Total Goals in Totals mode. Same metric key/label for players and
+              teams (shared config); teams use authoritative goal totals. */}
           <div>
             <div className="mb-3 flex items-center gap-2">
               <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
               <h3 className="text-display text-base font-bold text-foreground">
-                {entity === "players"
-                  ? mode === "perGame"
-                    ? "Goals / Game"
-                    : "Total Goals"
-                  : "Goals For"}{" "}
-                — {entity === "players" ? "Players" : "Teams"}
+                {featured.label} — {entity === "players" ? "Players" : "Teams"}
               </h3>
             </div>
-            {entity === "players" ? (
-              <FeaturedLeaderboard
-                title={mode === "perGame" ? "Goals / Game" : "Total Goals"}
-                metricKey={
-                  mode === "perGame"
-                    ? FEATURED_PLAYER_PER_GAME.key
-                    : FEATURED_PLAYER_TOTALS.key
-                }
-                metricLabel="Top eligible scorers — up to 10 entries"
-                rows={filteredPlayers}
-                entity="players"
-                perGame={perGame}
-                indexes={indexes}
-                eligible={(row) =>
-                  "gamesPlayed" in row ? row.gamesPlayed > 0 : true
-                }
-                limit={10}
-              />
-            ) : (
-              <FeaturedLeaderboard
-                title="Goals For"
-                metricKey={FEATURED_TEAM.key}
-                metricLabel="Authoritative team goals from completed games"
-                rows={filteredTeams}
-                entity="teams"
-                perGame={false}
-                indexes={indexes}
-                limit={10}
-              />
-            )}
+            <FeaturedLeaderboard
+              title={featured.label}
+              metricKey={featured.key}
+              metricLabel={
+                entity === "players"
+                  ? "Top eligible scorers — up to 10 entries"
+                  : "Authoritative team goals from completed games"
+              }
+              rows={leaderboardRows}
+              entity={entity}
+              perGame={perGame}
+              indexes={indexes}
+              eligible={(row) =>
+                "gamesPlayed" in row
+                  ? (row as { gamesPlayed: number }).gamesPlayed > 0
+                  : true
+              }
+              limit={10}
+            />
           </div>
 
           {/* Six secondary leaderboard cards — 3 columns × 2 rows on desktop,

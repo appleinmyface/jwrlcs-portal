@@ -267,6 +267,140 @@ export function computeTeamPerformance(
   };
 }
 
+/**
+ * A team leaderboard row for the Statistics page — combines authoritative
+ * team goal totals with summed player statistics and verified demolitions,
+ * plus the per-game rates the leaderboard cards need.
+ *
+ * Field names mirror PlayerLeaderRow (goals, avgGoals, totalScore, avgScore,
+ * assists, avgAssists, saves, avgSaves, shots, avgShots, shootingPercentage,
+ * demolitionsInflicted, demolitionsTaken, avgDemosInflicted, avgDemosTaken,
+ * gamesPlayed) so ONE shared category configuration drives both the Players
+ * and Teams views. Extra team-specific fields (goalsAgainst, coveredGames,
+ * demo coverage counts) support team-only displays.
+ *
+ * Denominators (spec):
+ *  - goals / goalsAgainst / gamesPlayed: authoritative team game scores over
+ *    eligible completed team games.
+ *  - totalScore / assists / saves / shots / playerGoals: summed
+ *    participating-player statistics over covered team games (games with at
+ *    least one stat row), NOT player appearances and NOT an average of player
+ *    averages.
+ *  - shootingPercentage: summed player goals / summed player shots × 100 over
+ *    the same covered games (never an average of player percentages). No
+ *    shots → 0 (rendered as unavailable by callers when shots === 0).
+ *  - demolitions: combined verified team demolitions over complete-coverage
+ *    team games; null when no complete-coverage game (unavailable, never 0).
+ *  - Per-game rates divide each total by the relevant covered-game count
+ *    (goals use gamesPlayed; player-derived totals use coveredGames; demos use
+ *    the metric's complete-coverage game count).
+ */
+export interface TeamLeaderRow {
+  seasonTeamId: string;
+  teamId: string;
+  /** Group code for the season team (table display). */
+  groupCode: string | null;
+  /** Eligible completed team games (authoritative goal denominator). */
+  gamesPlayed: number;
+  /** Covered team games (games with ≥1 player stat row) for player-derived totals. */
+  coveredGames: number;
+  // Totals (names mirror PlayerLeaderRow for the shared category config)
+  /** Authoritative team goals from completed game scores. */
+  goals: number;
+  /** Authoritative goals conceded from opponent game scores. */
+  goalsAgainst: number;
+  /** Summed player score over covered games. */
+  totalScore: number;
+  assists: number;
+  saves: number;
+  shots: number;
+  /** Summed player credited goals (shooting-% numerator). */
+  playerGoals: number;
+  shootingPercentage: number;
+  demolitionsInflicted: number | null;
+  demolitionsTaken: number | null;
+  /** Complete-coverage team games for the inflicted metric (demo denominator). */
+  demosInflictedCoveredGames: number;
+  /** Complete-coverage team games for the taken metric (demo denominator). */
+  demosTakenCoveredGames: number;
+  // Per-game rates
+  avgGoals: number;
+  avgGoalsAgainst: number;
+  avgScore: number;
+  avgAssists: number;
+  avgSaves: number;
+  avgShots: number;
+  avgDemosInflicted: number | null;
+  avgDemosTaken: number | null;
+}
+
+/**
+ * Build a team leaderboard row for one season_team. Reuses
+ * `computeTeamPerformance` (authoritative goals + summed player stats + the
+ * pure demolition selector) so denominators match the team profile exactly.
+ * Teams with no eligible completed games return `gamesPlayed === 0` so callers
+ * can exclude them from leaderboards.
+ */
+export function computeTeamLeaderRow(
+  seasonTeamId: string,
+  snap: PublicSnapshot,
+  indexes: SnapshotIndexes,
+): TeamLeaderRow {
+  const perf = computeTeamPerformance(seasonTeamId, snap, indexes);
+  const games = perf.gamesPlayed;
+  // Covered games = completed team games with at least one player stat row.
+  // Used as the denominator for summed player-derived totals (score/assists/
+  // saves/shots/playerGoals). computeTeamPerformance already restricts its
+  // sums to completed games with stat rows, so the covered-game count is the
+  // number of games that actually contributed player statistics.
+  const teamStats = indexes.statisticsBySeasonTeamId.get(seasonTeamId) ?? [];
+  const gameById = indexes.gamesById;
+  const coveredGameIds = new Set<string>();
+  for (const s of teamStats) {
+    const g = gameById.get(s.game_id);
+    if (g && isCompletedGame(g)) coveredGameIds.add(s.game_id);
+  }
+  const coveredGames = coveredGameIds.size;
+
+  const demoInfCovered = perf.demosInflictedCoveredGames;
+  const demoTakenCovered = perf.demosTakenCoveredGames;
+
+  return {
+    seasonTeamId,
+    teamId: indexes.seasonTeamsById.get(seasonTeamId)?.team_id ?? seasonTeamId,
+    groupCode:
+      indexes.seasonTeamsById.get(seasonTeamId)?.group_code ?? null,
+    gamesPlayed: games,
+    coveredGames,
+    goals: perf.goalsFor,
+    goalsAgainst: perf.goalsAgainst,
+    totalScore: perf.playerScore,
+    assists: perf.assists,
+    saves: perf.saves,
+    shots: perf.shots,
+    playerGoals: perf.playerGoals,
+    shootingPercentage: perf.shootingPercentage,
+    demolitionsInflicted: perf.demolitionsInflicted,
+    demolitionsTaken: perf.demolitionsTaken,
+    demosInflictedCoveredGames: demoInfCovered,
+    demosTakenCoveredGames: demoTakenCovered,
+    avgGoals: safeDiv(perf.goalsFor, games),
+    avgGoalsAgainst: safeDiv(perf.goalsAgainst, games),
+    avgScore: safeDiv(perf.playerScore, coveredGames),
+    avgAssists: safeDiv(perf.assists, coveredGames),
+    avgSaves: safeDiv(perf.saves, coveredGames),
+    avgShots: safeDiv(perf.shots, coveredGames),
+    avgDemosInflicted:
+      perf.demolitionsInflicted == null
+        ? null
+        : safeDiv(perf.demolitionsInflicted, demoInfCovered),
+    avgDemosTaken:
+      perf.demolitionsTaken == null
+        ? null
+        : safeDiv(perf.demolitionsTaken, demoTakenCovered),
+  };
+}
+
 export interface TeamLeader {
   playerId: string;
   score: number;
