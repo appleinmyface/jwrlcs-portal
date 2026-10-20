@@ -12,6 +12,7 @@ import { Star, Gamepad2, ChevronRight } from "lucide-react";
 import TeamLogo from "@/components/common/TeamLogo";
 import { PlayerCardStatGrid } from "@/components/public/PlayerCardStatGrid";
 import { FormStrip } from "@/components/common/FormStrip";
+import { ArchetypeBadge } from "@/components/public/ArchetypePanel";
 import { cn } from "@/lib/utils";
 import {
   teamNameForSeasonTeam,
@@ -25,6 +26,7 @@ import {
   fmtMmr,
   type StatDisplayMode,
 } from "@/lib/league/statDisplay";
+import type { ArchetypeAssignment } from "@/lib/league/archetypes";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 
 export interface PlayerCardProps {
@@ -34,6 +36,8 @@ export interface PlayerCardProps {
   mode: StatDisplayMode;
   /** Official JWRL rating (Tournament MMR) from the player record. */
   mmr: number | null;
+  /** Season-wide archetype assignment (primary badge only on listings). */
+  archetype?: ArchetypeAssignment;
 }
 
 export function PlayerCard({
@@ -42,6 +46,7 @@ export function PlayerCard({
   lastFive,
   mode,
   mmr,
+  archetype,
 }: PlayerCardProps) {
   const teamName = teamNameForSeasonTeam(player.teamId, indexes);
   const hasTeam = !!player.teamId && teamName !== "TBD";
@@ -107,6 +112,14 @@ export function PlayerCard({
               <Star
                 className="h-3.5 w-3.5 shrink-0 text-gold"
                 aria-hidden="true"
+              />
+            )}
+            {archetype && (
+              <ArchetypeBadge
+                assignment={archetype}
+                kind="player"
+                compact
+                className="ml-auto"
               />
             )}
           </div>

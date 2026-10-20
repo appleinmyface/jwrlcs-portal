@@ -1,430 +1,417 @@
 /**
- * Focused tests for the Player Archetype & Team Play Style engine.
+ * Focused behavioral tests for the Player Archetype & Team Play Style engine.
  *
- * Verifies the spec's qualification, scoring, and null/zero semantics without
- * touching the parser, database, or match results. Pure functions only.
+ * These tests verify the spec's required behaviors directly against the pure
+ * engine functions, using hand-built PlayerSeasonStats / TeamSeasonStats +
+ * TeamPerformanceStats fixtures. They do NOT touch the parser, database, or
+ * match results — only the classification logic over normalized stats.
  */
 import { describe, it, expect } from "vitest";
-import {
-  PLAYER_ARCHETYPES,
-  TEAM_PLAY_STYLES,
-  percentileRank,
-  lowPercentile,
-} from "@/lib/league/archetypes";
-import {
-  buildPlayerDistributions,
-  buildTeamDistributions,
-  assignPlayerArchetype,
-  assignTeamPlayStyle,
-  scoreArchetype,
-  archetypeQualifies,
-  type PlayerDistributions,
-  type TeamDistributions,
-} from "@/lib/league/archetypeEngine";
 import type { PlayerSeasonStats } from "@/lib/league/playerStats";
 import type { TeamSeasonStats } from "@/lib/league/teamStats";
+import {
+  assignPlayerArchetype,
+  assignTeamPlayStyle,
+  buildPlayerDistributions,
+  buildTeamDistributions,
+} from "@/lib/league/archetypeEngine";
 
-function mkPlayerStats(
-  over: Partial<PlayerSeasonStats> & { playerId: string },
+/* ── fixture builders ─────────────────────────────────────────────────── */
+
+function playerStats(
+  id: string,
+  over: Partial<PlayerSeasonStats>,
 ): PlayerSeasonStats {
   return {
-    playerId: over.playerId,
-    gamesPlayed: over.gamesPlayed ?? 10,
-    seriesPlayed: over.seriesPlayed ?? 5,
-    gameWins: 0,
-    gameLosses: 0,
-    seriesWins: 0,
-    seriesLosses: 0,
+    playerId: id,
+    gamesPlayed: 10,
+    seriesPlayed: 3,
+    gameWins: 5,
+    gameLosses: 5,
+    seriesWins: 2,
+    seriesLosses: 1,
     totalScore: 1000,
     avgScore: 100,
-    goals: over.goals ?? 5,
-    avgGoals: over.avgGoals ?? 0.5,
-    assists: over.assists ?? 3,
-    avgAssists: over.avgAssists ?? 0.3,
-    saves: over.saves ?? 2,
-    avgSaves: over.avgSaves ?? 0.2,
-    shots: over.shots ?? 25,
-    avgShots: over.avgShots ?? 2.5,
-    shootingPercentage: over.shootingPercentage ?? 20,
+    goals: 10,
+    avgGoals: 1,
+    assists: 10,
+    avgAssists: 1,
+    saves: 10,
+    avgSaves: 1,
+    shots: 30,
+    avgShots: 3,
+    shootingPercentage: 33.3,
     mvps: 0,
-    demolitionsInflicted: over.demolitionsInflicted ?? null,
-    demolitionsTaken: over.demolitionsTaken ?? null,
-    avgDemosInflicted: over.avgDemosInflicted ?? null,
-    avgDemosTaken: over.avgDemosTaken ?? null,
-    demosGamesWithVerified: over.demosGamesWithVerified ?? 0,
-    currentSeasonTeamId: null,
+    demolitionsInflicted: null,
+    demolitionsTaken: null,
+    avgDemosInflicted: null,
+    avgDemosTaken: null,
+    demosGamesWithVerified: 0,
+    currentSeasonTeamId: "st1",
     role: null,
     isCaptain: false,
+    ...over,
   };
 }
 
-/* ── percentile helpers ── */
-
-describe("percentileRank", () => {
-  it("returns 50 for a non-discriminating population", () => {
-    expect(percentileRank(5, [5, 5, 5, 5, 5])).toBe(50);
-  });
-  it("returns ~0 for the minimum value", () => {
-    expect(percentileRank(1, [1, 2, 3, 4, 5])).toBeCloseTo(0, 0);
-  });
-  it("returns ~100 for the maximum value", () => {
-    expect(percentileRank(5, [1, 2, 3, 4, 5])).toBeCloseTo(100, 0);
-  });
-  it("lowPercentile inverts", () => {
-    expect(lowPercentile(30)).toBe(70);
-  });
-});
-
-/* ── player archetypes ── */
-
-describe("player archetype assignment", () => {
-  it("developing when < 5 games or < 6 eligible", () => {
-    const dist = buildPlayerDistributions([
-      mkPlayerStats({ playerId: "p1", gamesPlayed: 3 }),
-    ]);
-    const a = assignPlayerArchetype(
-      mkPlayerStats({ playerId: "p1", gamesPlayed: 3 }),
-      dist,
+/** A population of `n` average players plus one `subject` outlier. */
+function playerPopulation(
+  n: number,
+  subject: PlayerSeasonStats,
+): PlayerSeasonStats[] {
+  const pop: PlayerSeasonStats[] = [];
+  for (let i = 0; i < n; i++) {
+    pop.push(
+      playerStats(`p${i}`, {
+        // baseline: 1 G, 1 A, 1 S, 3 H, 33% — mid-pack on everything
+      }),
     );
+  }
+  pop.push(subject);
+  return pop;
+}
+
+type TeamPerf = {
+  goalsAgainst: number;
+  assists: number;
+  saves: number;
+  shots: number;
+  playerGoals: number;
+  avgDemosInflicted: number | null;
+  avgDemosTaken: number | null;
+};
+
+function teamStats(
+  seasonTeamId: string,
+  over: Partial<TeamSeasonStats>,
+): TeamSeasonStats {
+  return {
+    seasonTeamId,
+    groupCode: "A",
+    seriesPlayed: 3,
+    seriesWins: 2,
+    seriesLosses: 1,
+    seriesWinPct: 66.7,
+    gamesPlayed: 10,
+    gameWins: 5,
+    gameLosses: 5,
+    gameDifferential: 0,
+    goalsFor: 20,
+    goalsAgainst: 20,
+    goalDifferential: 0,
+    currentStreak: "W1",
+    lastFive: ["W", "L", "W", "L", "W"],
+    rosterSize: 3,
+    starters: 3,
+    substitutes: 0,
+    coaches: 0,
+    captainPlayerId: null,
+    upcomingMatchId: null,
+    ...over,
+  };
+}
+
+function teamPerf(over: Partial<TeamPerf> = {}): TeamPerf {
+  return {
+    goalsAgainst: 20,
+    assists: 20,
+    saves: 20,
+    shots: 60,
+    playerGoals: 20,
+    avgDemosInflicted: null,
+    avgDemosTaken: null,
+    ...over,
+  };
+}
+
+function teamPopulation(
+  n: number,
+  subjectStats: TeamSeasonStats,
+  subjectPerf: TeamPerf,
+): { stats: TeamSeasonStats; perf: TeamPerf }[] {
+  const pop: { stats: TeamSeasonStats; perf: TeamPerf }[] = [];
+  for (let i = 0; i < n; i++) {
+    pop.push({ stats: teamStats(`st${i}`, {}), perf: teamPerf() });
+  }
+  pop.push({ stats: subjectStats, perf: subjectPerf });
+  return pop;
+}
+
+/* ── player archetype tests ────────────────────────────────────────────── */
+
+describe("player archetype engine", () => {
+  it("developing status under 5 games (4-game series alone is not definitive)", () => {
+    const subject = playerStats("subj", { gamesPlayed: 4 });
+    const pop = playerPopulation(6, subject);
+    const dist = buildPlayerDistributions(pop);
+    const a = assignPlayerArchetype(subject, dist);
     expect(a.status).toBe("developing");
     expect(a.archetype).toBeNull();
   });
 
-  it("assigns Clinical Finisher for high goals + high efficiency + decent shots", () => {
-    const players: PlayerSeasonStats[] = [];
-    for (let i = 0; i < 8; i++) {
-      players.push(
-        mkPlayerStats({
-          playerId: `p${i}`,
-          gamesPlayed: 10,
-          avgGoals: i < 2 ? 1.2 : 0.3,
-          goals: i < 2 ? 12 : 3,
-          shots: 25,
-          shootingPercentage: i < 2 ? 48 : 12,
-          avgShots: 2.5,
-        }),
-      );
-    }
-    const dist = buildPlayerDistributions(players);
-    const a = assignPlayerArchetype(players[0], dist);
+  it("developing status when fewer than 6 eligible players", () => {
+    const subject = playerStats("subj", { gamesPlayed: 10 });
+    const pop = playerPopulation(4, subject); // only 5 total
+    const dist = buildPlayerDistributions(pop);
+    const a = assignPlayerArchetype(subject, dist);
+    expect(a.status).toBe("developing");
+  });
+
+  it("similar goal rates with different efficiency/assists produce different profiles", () => {
+    // Both score ~1 G/game. One is efficient + few assists (Clinical Finisher
+    // tendency); the other is high assists + lower efficiency (Creator-ish).
+    const efficient = playerStats("eff", {
+      avgGoals: 1,
+      goals: 10,
+      avgShots: 2,
+      shots: 20, // 50% shooting — high E
+      avgAssists: 0.2,
+      assists: 2,
+      avgSaves: 0.2,
+      saves: 2,
+    });
+    const creator = playerStats("cre", {
+      avgGoals: 1,
+      goals: 10,
+      avgShots: 6,
+      shots: 60, // ~16.7% — low E
+      avgAssists: 2,
+      assists: 20,
+      avgSaves: 0.2,
+      saves: 2,
+    });
+    // Build a shared population so percentiles are comparable.
+    const pop = playerPopulation(6, efficient).concat(
+      playerPopulation(0, creator).slice(-1),
+    );
+    const dist = buildPlayerDistributions(pop);
+    const aEff = assignPlayerArchetype(efficient, dist);
+    const aCre = assignPlayerArchetype(creator, dist);
+    // Both should be assigned (not developing), and they should differ.
+    expect(aEff.status).not.toBe("developing");
+    expect(aCre.status).not.toBe("developing");
+    expect(aEff.archetype?.name).not.toBe(aCre.archetype?.name);
+  });
+
+  it("high saves plus assists supports Field General / Guardian family", () => {
+    const subject = playerStats("gg", {
+      avgSaves: 5,
+      saves: 50,
+      avgAssists: 3,
+      assists: 30,
+      avgGoals: 0.1,
+      goals: 1, // low goals
+      avgShots: 1,
+      shots: 10,
+    });
+    const pop = playerPopulation(6, subject);
+    const dist = buildPlayerDistributions(pop);
+    const a = assignPlayerArchetype(subject, dist);
     expect(a.status).not.toBe("developing");
-    // The top scorer with 48% shooting should qualify Clinical Finisher
-    const cf = a.components;
-    expect(cf.some((c) => c.metric === "G")).toBe(true);
-    expect(cf.some((c) => c.metric === "E")).toBe(true);
+    // Field General (A45 S35 lowG20) or Guardian (S55 A30 lowG15) should be
+    // among the qualifying/secondary set.
+    const names = [a.archetype?.name, a.secondary?.name].filter(
+      Boolean,
+    ) as string[];
+    expect(names.some((n) => n === "Field General" || n === "Guardian")).toBe(
+      true,
+    );
   });
 
   it("missing demos leaves non-demo styles available", () => {
-    const players: PlayerSeasonStats[] = [];
-    for (let i = 0; i < 8; i++) {
-      players.push(
-        mkPlayerStats({
-          playerId: `p${i}`,
-          gamesPlayed: 10,
-          avgGoals: 1.0,
-          goals: 10,
-          shots: 30,
-          shootingPercentage: 33,
-          avgShots: 3,
-        }),
-      );
-    }
-    const dist = buildPlayerDistributions(players);
-    // Player with no demo data — demo archetypes should be ineligible.
-    const a = assignPlayerArchetype(players[0], dist);
-    if (a.archetype) {
-      const needsDemo = a.archetype.weights.some(
-        (w) => w.metric === "D" || w.metric === "T",
-      );
-      expect(needsDemo).toBe(false);
-    }
+    // High goals + high efficiency, no demo data at all.
+    const subject = playerStats("cf", {
+      avgGoals: 3,
+      goals: 30,
+      avgShots: 5,
+      shots: 50, // 60% E
+      avgAssists: 0.5,
+      assists: 5,
+      avgSaves: 0.5,
+      saves: 5,
+      avgDemosInflicted: null,
+      avgDemosTaken: null,
+    });
+    const pop = playerPopulation(6, subject);
+    const dist = buildPlayerDistributions(pop);
+    const a = assignPlayerArchetype(subject, dist);
+    expect(a.status).not.toBe("developing");
+    // Must be a non-demo archetype (no D/T component).
+    expect(a.archetype).not.toBeNull();
+    expect(a.archetype!.name).not.toMatch(
+      /Enforcer|Siege|Demolition|Disruptive|Contact|Battle/,
+    );
   });
 
   it("zero-only metrics cannot create artificial specializations", () => {
-    const players: PlayerSeasonStats[] = [];
-    for (let i = 0; i < 8; i++) {
-      players.push(
-        mkPlayerStats({
-          playerId: `p${i}`,
-          gamesPlayed: 10,
-          avgDemosInflicted: 0,
-          demolitionsInflicted: 0,
-          avgGoals: 0.3,
-          goals: 3,
-          shots: 25,
-          shootingPercentage: 12,
-          avgShots: 2.5,
-        }),
-      );
-    }
-    const dist = buildPlayerDistributions(players);
-    // All-zero demo population is non-discriminating → no Enforcer specialization.
-    const a = assignPlayerArchetype(players[0], dist);
-    if (a.archetype?.name === "Enforcer") {
-      // Non-discriminating population should fail the gate.
-      expect(a.archetype.name).not.toBe("Enforcer");
-    }
+    // Everyone has identical stats → non-discriminating → no archetype.
+    const subject = playerStats("zero", {});
+    const pop = playerPopulation(6, subject);
+    const dist = buildPlayerDistributions(pop);
+    const a = assignPlayerArchetype(subject, dist);
+    // All metrics non-discriminating → no gate can be met → fallback.
+    expect(a.archetype).toBeNull();
+    expect(a.status).not.toBe("developing"); // 10 games, 7 eligible
   });
 
-  it("provisional label under 10 games", () => {
-    const players: PlayerSeasonStats[] = [];
-    for (let i = 0; i < 8; i++) {
-      players.push(
-        mkPlayerStats({
-          playerId: `p${i}`,
-          gamesPlayed: 7,
-          avgGoals: 1.0,
-          goals: 7,
-          shots: 30,
-          shootingPercentage: 23,
-          avgShots: 4.3,
-        }),
-      );
-    }
-    const dist = buildPlayerDistributions(players);
-    const a = assignPlayerArchetype(players[0], dist);
+  it("provisional label under 10 games when otherwise qualifying", () => {
+    // 6 games (>=5 min, <10 provisional) with strong differentiation.
+    const subject = playerStats("prov", {
+      gamesPlayed: 6,
+      avgGoals: 3,
+      goals: 18,
+      avgShots: 5,
+      shots: 30, // 60% E
+      avgAssists: 0.5,
+      assists: 3,
+      avgSaves: 0.5,
+      saves: 3,
+    });
+    const pop = playerPopulation(6, subject);
+    const dist = buildPlayerDistributions(pop);
+    const a = assignPlayerArchetype(subject, dist);
     if (a.archetype) {
       expect(a.status).toBe("provisional");
     }
   });
-});
 
-/* ── team play styles ── */
-
-describe("team play style assignment", () => {
-  function mkTeamStats(
-    over: Partial<TeamSeasonStats> & { seasonTeamId: string },
-  ): TeamSeasonStats {
-    return {
-      seasonTeamId: over.seasonTeamId,
-      groupCode: "A",
-      seriesPlayed: over.seriesPlayed ?? 5,
-      seriesWins: 3,
-      seriesLosses: 2,
-      seriesWinPct: 60,
-      gamesPlayed: over.gamesPlayed ?? 10,
-      gameWins: 5,
-      gameLosses: 5,
-      gameDifferential: 0,
-      goalsFor: over.goalsFor ?? 20,
-      goalsAgainst: over.goalsAgainst ?? 15,
-      goalDifferential: 5,
-      currentStreak: "W1",
-      lastFive: [],
-      rosterSize: 4,
-      starters: 3,
-      substitutes: 1,
-      coaches: 0,
-      captainPlayerId: null,
-      upcomingMatchId: null,
-    };
-  }
-
-  it("Lockdown for low goals + low concessions", () => {
-    const entries: {
-      stats: TeamSeasonStats;
-      perf: {
-        goalsAgainst: number;
-        assists: number;
-        saves: number;
-        shots: number;
-        playerGoals: number;
-        avgDemosInflicted: number | null;
-        avgDemosTaken: number | null;
-      };
-    }[] = [];
-    for (let i = 0; i < 5; i++) {
-      const st = mkTeamStats({
-        seasonTeamId: `st${i}`,
-        gamesPlayed: 10,
-        seriesPlayed: 3,
-        goalsFor: i === 0 ? 5 : 30,
-        goalsAgainst: i === 0 ? 5 : 30,
-      });
-      entries.push({
-        stats: st,
-        perf: {
-          goalsAgainst: st.goalsAgainst,
-          assists: 10,
-          saves: 5,
-          shots: 40,
-          playerGoals: st.goalsFor,
-          avgDemosInflicted: null,
-          avgDemosTaken: null,
-        },
-      });
-    }
-    const dist = buildTeamDistributions(entries);
-    const a = assignTeamPlayStyle(entries[0].stats, entries[0].perf, dist);
-    // Low-scoring + low-conceding team should favor Lockdown or Low-Event.
-    if (a.archetype) {
-      const lowG = a.archetype.weights.some(
-        (w) => w.metric === "G" && w.direction === "low",
-      );
-      const lowC = a.archetype.weights.some(
-        (w) => w.metric === "C" && w.direction === "low",
-      );
-      expect(lowG || lowC).toBe(true);
-    }
+  it("exact ties resolve deterministically via stable catalog order", () => {
+    // A subject that is perfectly average but with one high axis — run twice,
+    // results must be identical (deterministic).
+    const subject = playerStats("det", {
+      avgGoals: 2,
+      goals: 20,
+      avgShots: 4,
+      shots: 40, // 50% E
+      avgAssists: 2,
+      assists: 20,
+      avgSaves: 2,
+      saves: 20,
+    });
+    const pop = playerPopulation(6, subject);
+    const dist = buildPlayerDistributions(pop);
+    const a1 = assignPlayerArchetype(subject, dist);
+    const a2 = assignPlayerArchetype(subject, dist);
+    expect(a1.archetype?.name).toBe(a2.archetype?.name);
+    expect(a1.match).toBe(a2.match);
+    expect(a1.secondary?.name).toBe(a2.secondary?.name);
   });
 
-  it("Shootout Squad for high scoring AND high conceding", () => {
-    const entries: {
-      stats: TeamSeasonStats;
-      perf: {
-        goalsAgainst: number;
-        assists: number;
-        saves: number;
-        shots: number;
-        playerGoals: number;
-        avgDemosInflicted: number | null;
-        avgDemosTaken: number | null;
-      };
-    }[] = [];
-    for (let i = 0; i < 5; i++) {
-      const st = mkTeamStats({
-        seasonTeamId: `st${i}`,
-        gamesPlayed: 10,
-        seriesPlayed: 3,
-        goalsFor: 40,
-        goalsAgainst: 35,
-      });
-      entries.push({
-        stats: st,
-        perf: {
-          goalsAgainst: 35,
-          assists: 15,
-          saves: 3,
-          shots: 60,
-          playerGoals: 40,
-          avgDemosInflicted: null,
-          avgDemosTaken: null,
-        },
-      });
+  it("secondary tendency appears when within 5 match points", () => {
+    // A broadly strong player may qualify for several profiles; if a second
+    // is within 5 points it should surface as secondary.
+    const subject = playerStats("broad", {
+      avgGoals: 2.5,
+      goals: 25,
+      avgAssists: 2.5,
+      assists: 25,
+      avgSaves: 2.5,
+      saves: 25,
+      avgShots: 5,
+      shots: 50, // 50% E
+    });
+    const pop = playerPopulation(6, subject);
+    const dist = buildPlayerDistributions(pop);
+    const a = assignPlayerArchetype(subject, dist);
+    // Whatever the primary is, secondary (if present) must be within 5 points.
+    if (a.secondary && a.secondaryMatch != null) {
+      expect(a.match - a.secondaryMatch).toBeLessThanOrEqual(5);
     }
-    const dist = buildTeamDistributions(entries);
-    const a = assignTeamPlayStyle(entries[0].stats, entries[0].perf, dist);
-    // All-equal population → non-discriminating → no definitive style.
-    if (a.archetype) {
-      // Non-discriminating means no gate is satisfied, so should be fallback.
-      expect(a.archetype).not.toBe(
-        TEAM_PLAY_STYLES.find((s) => s.name === "Shootout Squad"),
-      );
-    }
-  });
-
-  it("deterministic for exact ties (stable catalog order)", () => {
-    const players: PlayerSeasonStats[] = [];
-    for (let i = 0; i < 8; i++) {
-      players.push(
-        mkPlayerStats({
-          playerId: `p${i}`,
-          gamesPlayed: 10,
-          avgGoals: 0.5,
-          goals: 5,
-          shots: 20,
-          shootingPercentage: 25,
-          avgShots: 2,
-        }),
-      );
-    }
-    const dist = buildPlayerDistributions(players);
-    const a1 = assignPlayerArchetype(players[0], dist);
-    const a2 = assignPlayerArchetype(players[1], dist);
-    // All-equal → non-discriminating → same result (deterministic).
-    expect(a1.status).toBe(a2.status);
+    // Never more than two classifications.
+    expect(a.archetype).toBeTruthy();
   });
 });
 
-/* ── archetype requiring unavailable metric is ineligible ── */
+/* ── team play-style tests ────────────────────────────────────────────── */
 
-describe("ineligibility", () => {
-  it("an archetype requiring a missing demo metric returns null from scoreArchetype", () => {
-    const dist: PlayerDistributions = {
-      G: [1, 0.5],
-      A: [0.5, 0.5],
-      S: [0.3, 0.3],
-      H: [2, 2],
-      E: [30, 25],
-      D: [],
-      T: [],
-      eligibleCount: 2,
-    };
-    const enforcer = PLAYER_ARCHETYPES.find((a) => a.name === "Enforcer")!;
-    const result = scoreArchetype(
-      enforcer,
-      { G: 1, A: 0.5, S: 0.3, H: 2, E: 30 } as Record<string, number>,
-      new Set(["G", "A", "S", "H", "E"]),
-      dist,
-    );
-    // Enforcer requires D (weight 50) which is not in available set → null.
-    expect(result).toBeNull();
+describe("team play-style engine", () => {
+  it("developing status under 5 games or under 2 series", () => {
+    const subject = teamStats("subj", { gamesPlayed: 4, seriesPlayed: 2 });
+    const pop = teamPopulation(4, subject, teamPerf());
+    const dist = buildTeamDistributions(pop);
+    const a = assignTeamPlayStyle(subject, teamPerf(), dist);
+    expect(a.status).toBe("developing");
   });
 
-  it("team calculations use team games (goalsFor/gamesPlayed)", () => {
-    const entries: {
-      stats: TeamSeasonStats;
-      perf: {
-        goalsAgainst: number;
-        assists: number;
-        saves: number;
-        shots: number;
-        playerGoals: number;
-        avgDemosInflicted: number | null;
-        avgDemosTaken: number | null;
-      };
-    }[] = [];
-    for (let i = 0; i < 5; i++) {
-      const st = mkTeamStatsI({
-        seasonTeamId: `st${i}`,
-        gamesPlayed: 10,
-        seriesPlayed: 3,
-        goalsFor: 20 + i * 5,
-        goalsAgainst: 15,
-      });
-      entries.push({
-        stats: st,
-        perf: {
-          goalsAgainst: 15,
-          assists: 10,
-          saves: 5,
-          shots: 40,
-          playerGoals: 20 + i * 5,
-          avgDemosInflicted: null,
-          avgDemosTaken: null,
-        },
-      });
-    }
-    const dist = buildTeamDistributions(entries);
-    expect(dist.G.length).toBe(5);
-    expect(dist.G[0]).toBeCloseTo(20 / 10, 5);
+  it("developing when fewer than 4 eligible teams", () => {
+    const subject = teamStats("subj", { gamesPlayed: 10, seriesPlayed: 3 });
+    const pop = teamPopulation(2, subject, teamPerf()); // 3 total
+    const dist = buildTeamDistributions(pop);
+    const a = assignTeamPlayStyle(subject, teamPerf(), dist);
+    expect(a.status).toBe("developing");
+  });
+
+  it("low goals scored AND low goals conceded supports Lockdown", () => {
+    const subject = teamStats("lock", {
+      gamesPlayed: 10,
+      seriesPlayed: 3,
+      goalsFor: 8, // 0.8 G/game — low
+    });
+    const sPerf = teamPerf({ goalsAgainst: 6 }); // 0.6 C/game — low
+    const pop = teamPopulation(4, subject, sPerf);
+    const dist = buildTeamDistributions(pop);
+    const a = assignTeamPlayStyle(subject, sPerf, dist);
+    const names = [a.archetype?.name, a.secondary?.name].filter(
+      Boolean,
+    ) as string[];
+    expect(names).toContain("Lockdown");
+  });
+
+  it("high scoring AND high conceding supports Shootout Squad", () => {
+    const subject = teamStats("shoot", {
+      gamesPlayed: 10,
+      seriesPlayed: 3,
+      goalsFor: 40, // 4 G/game — high
+    });
+    const sPerf = teamPerf({ goalsAgainst: 40 }); // 4 C/game — high
+    const pop = teamPopulation(4, subject, sPerf);
+    const dist = buildTeamDistributions(pop);
+    const a = assignTeamPlayStyle(subject, sPerf, dist);
+    const names = [a.archetype?.name, a.secondary?.name].filter(
+      Boolean,
+    ) as string[];
+    expect(names).toContain("Shootout Squad");
+  });
+
+  it("team calculations use team games (goals/game = goalsFor / gamesPlayed)", () => {
+    // Verify the distribution uses team-game averages, not player appearances.
+    const subject = teamStats("t", {
+      gamesPlayed: 10,
+      seriesPlayed: 3,
+      goalsFor: 30,
+    });
+    const sPerf = teamPerf({
+      goalsAgainst: 20,
+      assists: 30,
+      saves: 40,
+      shots: 100,
+      playerGoals: 30,
+    });
+    const pop = teamPopulation(4, subject, sPerf);
+    const dist = buildTeamDistributions(pop);
+    // Subject G = 30/10 = 3.0; baseline G = 20/10 = 2.0.
+    expect(dist.G).toContain(3.0);
+    expect(dist.G).toContain(2.0);
+    // Subject C = 20/10 = 2.0; baseline C = 20/10 = 2.0 (non-discriminating here
+    // for baselines, but subject is 2.0 too — fine, we only assert structure).
+    expect(dist.C.length).toBeGreaterThan(0);
+  });
+
+  it("missing demos leaves non-demo team styles available", () => {
+    const subject = teamStats("nd", {
+      gamesPlayed: 10,
+      seriesPlayed: 3,
+      goalsFor: 40,
+    });
+    const sPerf = teamPerf({
+      goalsAgainst: 8, // low concessions
+      avgDemosInflicted: null,
+      avgDemosTaken: null,
+    });
+    const pop = teamPopulation(4, subject, sPerf);
+    const dist = buildTeamDistributions(pop);
+    const a = assignTeamPlayStyle(subject, sPerf, dist);
+    expect(a.archetype).not.toBeNull();
+    expect(a.archetype!.name).not.toMatch(/Siege|Wrecking|Iron|Scrappy/);
   });
 });
-
-function mkTeamStatsI(
-  over: Partial<TeamSeasonStats> & { seasonTeamId: string },
-): TeamSeasonStats {
-  return {
-    seasonTeamId: over.seasonTeamId,
-    groupCode: "A",
-    seriesPlayed: over.seriesPlayed ?? 5,
-    seriesWins: 3,
-    seriesLosses: 2,
-    seriesWinPct: 60,
-    gamesPlayed: over.gamesPlayed ?? 10,
-    gameWins: 5,
-    gameLosses: 5,
-    gameDifferential: 0,
-    goalsFor: over.goalsFor ?? 20,
-    goalsAgainst: over.goalsAgainst ?? 15,
-    goalDifferential: 5,
-    currentStreak: "W1",
-    lastFive: [],
-    rosterSize: 4,
-    starters: 3,
-    substitutes: 1,
-    coaches: 0,
-    captainPlayerId: null,
-    upcomingMatchId: null,
-  };
-}

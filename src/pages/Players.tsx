@@ -27,6 +27,7 @@ import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
 import { PlayerCard } from "@/components/public/PlayerCard";
 import { DemolitionStatsSection } from "@/components/public/DemolitionStats";
+import { useArchetypes } from "@/lib/league/useArchetypes";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -55,6 +56,11 @@ export default function Players() {
       snapshot && indexes ? computePlayerLeaderboard(snapshot, indexes) : [],
     [snapshot, indexes],
   );
+
+  // Archetypes are season-wide; the listing search/team filter must NOT change
+  // the comparison population. Distributions are built from the full eligible
+  // set, so the badge stays stable regardless of the filtered subset below.
+  const { getPlayerArchetype } = useArchetypes(snapshot, indexes);
 
   const platforms = useMemo(
     () =>
@@ -310,6 +316,7 @@ export default function Players() {
                 lastFive={lastFive}
                 mode={mode}
                 mmr={mmr}
+                archetype={getPlayerArchetype(p.playerId)}
               />
             );
           })}

@@ -67,6 +67,11 @@ import {
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import { TeamPerformanceGrid } from "@/components/public/TeamPerformanceGrid";
 import { PlayerCardStatGrid } from "@/components/public/PlayerCardStatGrid";
+import { useArchetypes } from "@/lib/league/useArchetypes";
+import {
+  ArchetypeBadge,
+  ArchetypePanel,
+} from "@/components/public/ArchetypePanel";
 
 export default function TeamProfile() {
   const { slug = "" } = useParams<{ slug: string }>();
@@ -111,6 +116,26 @@ export default function TeamProfile() {
         : [],
     [team, snapshot, indexes, seasonTeamId],
   );
+
+  // Team Play Style — season-wide classification (computed once per snapshot).
+  const { getTeamPlayStyle } = useArchetypes(snapshot, indexes);
+  const playStyle =
+    seasonTeamId != null ? getTeamPlayStyle(seasonTeamId) : null;
+  // Per-game team metric values for the "defining rates" display.
+  const playStyleValues: Record<string, number> = useMemo(() => {
+    if (!stats || !perf) return {};
+    const gp = stats.gamesPlayed || 1;
+    return {
+      G: stats.goalsFor / gp,
+      C: perf.goalsAgainst / gp,
+      A: perf.assists / gp,
+      S: perf.saves / gp,
+      H: perf.shots / gp,
+      E: perf.shootingPercentage,
+      D: perf.avgDemosInflicted ?? 0,
+      T: perf.avgDemosTaken ?? 0,
+    };
+  }, [stats, perf]);
 
   const roster = useMemo(() => {
     if (!indexes || !seasonTeamId) return [];
@@ -220,6 +245,9 @@ export default function TeamProfile() {
               <span className="text-muted">{team.abbreviation}</span>
               {hasSeason && stats?.groupCode && (
                 <Badge variant="outline">Group {stats.groupCode}</Badge>
+              )}
+              {hasSeason && playStyle && (
+                <ArchetypeBadge assignment={playStyle} kind="team" />
               )}
               {captainName && (
                 <span className="inline-flex items-center gap-1">
@@ -460,6 +488,18 @@ export default function TeamProfile() {
 
           {/* SIDEBAR */}
           <div className="space-y-6">
+            {/* TEAM PLAY STYLE — full panel with description, defining rates,
+                and scouting explanation. Goals scored & conceded shown where
+                relevant. Season-wide classification. */}
+            {playStyle && stats && (
+              <ArchetypePanel
+                assignment={playStyle}
+                kind="team"
+                gamesPlayed={stats.gamesPlayed}
+                values={playStyleValues}
+              />
+            )}
+
             {/* PLAYER LEADERS */}
             <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
               <div className="mb-3 flex items-center justify-between">

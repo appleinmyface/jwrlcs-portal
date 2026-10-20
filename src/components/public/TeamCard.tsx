@@ -11,6 +11,7 @@ import { Link } from "react-router-dom";
 import { Star, ChevronRight } from "lucide-react";
 import TeamLogo from "@/components/common/TeamLogo";
 import { FormStrip } from "@/components/common/FormStrip";
+import { ArchetypeBadge } from "@/components/public/ArchetypePanel";
 import { cn } from "@/lib/utils";
 import {
   teamNameForSeasonTeam,
@@ -19,6 +20,7 @@ import {
   playerSlug,
   type TeamSeasonStats,
 } from "@/lib/league/publicStats";
+import type { ArchetypeAssignment } from "@/lib/league/archetypes";
 import type {
   PubTeam,
   SnapshotIndexes,
@@ -31,6 +33,8 @@ export interface TeamCardProps {
   indexes: SnapshotIndexes;
   rosterPlayerIds: string[];
   lastFive: ("W" | "L")[];
+  /** Season-wide play-style assignment (primary badge only on listings). */
+  playStyle?: ArchetypeAssignment;
 }
 
 export function TeamCard({
@@ -40,6 +44,7 @@ export function TeamCard({
   indexes,
   rosterPlayerIds,
   lastFive,
+  playStyle,
 }: TeamCardProps) {
   const slug = team.slug ?? team.id;
   const hasSeason = !!seasonTeamId && !!stats;
@@ -78,7 +83,17 @@ export function TeamCard({
           <h3 className="truncate text-card-title text-lg font-bold text-foreground">
             {team.name}
           </h3>
-          <p className="text-xs text-muted">{team.abbreviation}</p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-xs text-muted">{team.abbreviation}</p>
+            {hasSeason && playStyle && (
+              <ArchetypeBadge
+                assignment={playStyle}
+                kind="team"
+                compact
+                className="ml-auto"
+              />
+            )}
+          </div>
         </div>
       </div>
 

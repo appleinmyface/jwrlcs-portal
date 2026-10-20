@@ -32,6 +32,11 @@ import {
   fmtDemo,
   type StatDisplayMode,
 } from "@/lib/league/statDisplay";
+import { useArchetypes } from "@/lib/league/useArchetypes";
+import {
+  ArchetypeBadge,
+  ArchetypePanel,
+} from "@/components/public/ArchetypePanel";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -106,6 +111,20 @@ export default function PlayerProfile() {
   const teamLogoUrl = teamLogoForSeasonTeam(teamId, indexes);
   const hasTeam = !!teamId && teamName !== "TBD";
 
+  // Player Archetype — season-wide classification (computed once per snapshot).
+  const { getPlayerArchetype } = useArchetypes(snapshot, indexes);
+  const archetype = getPlayerArchetype(player.id);
+  // Per-game metric values for the "defining statistics" display.
+  const archetypeValues: Record<string, number> = {
+    G: view.avgGoals,
+    A: view.avgAssists,
+    S: view.avgSaves,
+    H: view.avgShots,
+    E: view.shootingPercentage,
+    D: view.avgDemosInflicted ?? 0,
+    T: view.avgDemosTaken ?? 0,
+  };
+
   const perfCards = buildPerfCards(view, mode);
   const demoPerfCards = buildDemoPerfCards(view, mode);
   const showTeamLogo = Boolean(teamLogoUrl) && !logoFailed;
@@ -169,6 +188,7 @@ export default function PlayerProfile() {
                     <Star className="mr-1 h-3 w-3" /> Captain
                   </Badge>
                 )}
+                <ArchetypeBadge assignment={archetype} kind="player" />
                 {account?.verified_at && (
                   <Badge
                     variant="outline"
@@ -245,6 +265,15 @@ export default function PlayerProfile() {
           </div>
         </div>
       </section>
+
+      {/* PLAYER ARCHETYPE — full panel with description, defining stats,
+          "Why this fits", games sampled + coverage. Season-wide classification. */}
+      <ArchetypePanel
+        assignment={archetype}
+        kind="player"
+        gamesPlayed={view.gamesPlayed}
+        values={archetypeValues}
+      />
 
       {/* 2. SEASON PERFORMANCE */}
       <section className="space-y-4 rounded-xl border border-border bg-card-grad card-edge p-5">

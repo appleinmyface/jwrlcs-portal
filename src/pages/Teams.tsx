@@ -26,6 +26,7 @@ import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
 import { TeamCard } from "@/components/public/TeamCard";
+import { useArchetypes } from "@/lib/league/useArchetypes";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -95,6 +96,11 @@ export default function Teams() {
       for (const [teamId, st] of statsByTeamId) m.set(teamId, st.lastFive);
     return m;
   }, [statsByTeamId]);
+
+  // Play styles are season-wide; the listing search must NOT change the
+  // comparison population. Distributions are built from the full eligible
+  // team set, so the badge stays stable regardless of the filtered subset.
+  const { getTeamPlayStyle } = useArchetypes(snapshot, indexes);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -170,6 +176,7 @@ export default function Teams() {
         indexes={indexes}
         rosterPlayerIds={rosterIdsByTeamId.get(t.id) ?? []}
         lastFive={lastFiveByTeamId.get(t.id) ?? []}
+        playStyle={st ? getTeamPlayStyle(st.id) : undefined}
       />
     );
   };
