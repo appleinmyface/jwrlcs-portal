@@ -34,6 +34,7 @@ import {
   fmtPct,
   fmtNum,
 } from "@/lib/league/publicStats";
+import { fmtDemo } from "@/lib/league/statDisplay";
 import {
   paginateRows,
   paginationLabel,
@@ -198,6 +199,8 @@ const PLAYER_COLUMNS: {
   label: string;
   pct?: boolean;
   perGame?: boolean;
+  /** Nullable demolition metric: null → "—" (unavailable), 0 → "0". */
+  demo?: boolean;
 }[] = [
   { key: "totalScore", label: "Score", perGame: false },
   { key: "avgScore", label: "PPG", perGame: true },
@@ -210,10 +213,20 @@ const PLAYER_COLUMNS: {
   { key: "shots", label: "Sh" },
   { key: "shootingPercentage", label: "Shot %", pct: true },
   { key: "mvps", label: "MVP" },
+  { key: "demolitionsInflicted", label: "DEM", demo: true },
+  { key: "avgDemosInflicted", label: "DEM/G", perGame: true, demo: true },
+  { key: "demolitionsTaken", label: "TAKEN", demo: true },
+  { key: "avgDemosTaken", label: "TAKEN/G", perGame: true, demo: true },
 ];
 
 function playerValue(row: PlayerLeaderRow, key: string): number {
   return (row as unknown as Record<string, number>)[key] ?? 0;
+}
+
+/** Read a nullable demolition field without coercing null → 0. */
+function playerDemoValue(row: PlayerLeaderRow, key: string): number | null {
+  const v = (row as unknown as Record<string, number | null>)[key];
+  return v ?? null;
 }
 
 function fmtValue(v: number, isPct?: boolean, perGame?: boolean): string {
@@ -268,7 +281,7 @@ export function PlayerStatsTable({
   return (
     <>
       <div className="scroll-x hidden overflow-hidden rounded-lg border border-border bg-card-grad card-edge md:block">
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
             <tr>
               <th scope="col" className="px-3 py-2.5 font-semibold">
@@ -342,7 +355,9 @@ export function PlayerStatsTable({
                       key={c.key}
                       className="px-3 py-2 text-right tnum text-secondary"
                     >
-                      {fmtValue(playerValue(p, c.key), c.pct, c.perGame)}
+                      {c.demo
+                        ? fmtDemo(playerDemoValue(p, c.key))
+                        : fmtValue(playerValue(p, c.key), c.pct, c.perGame)}
                     </td>
                   ))}
                 </tr>
@@ -384,6 +399,10 @@ export function PlayerStatsTable({
                 <Stat label="Assists" value={fmtNum(p.assists)} />
                 <Stat label="Saves" value={fmtNum(p.saves)} />
                 <Stat label="Shots" value={fmtNum(p.shots)} />
+                <Stat label="DEM" value={fmtDemo(p.demolitionsInflicted)} />
+                <Stat label="DEM/G" value={fmtDemo(p.avgDemosInflicted)} />
+                <Stat label="TAKEN" value={fmtDemo(p.demolitionsTaken)} />
+                <Stat label="TAKEN/G" value={fmtDemo(p.avgDemosTaken)} />
                 <Stat label="Shot %" value={fmtPct(p.shootingPercentage)} />
                 <Stat label="MVP" value={String(p.mvps)} />
               </div>

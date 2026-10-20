@@ -25,7 +25,7 @@ import {
   type PlayerRecentSeries,
   type PlayerRecentGame,
 } from "@/lib/league/publicStats";
-import { buildSeriesPerfSummary } from "@/lib/league/statDisplay";
+import { buildSeriesPerfSummary, fmtDemo } from "@/lib/league/statDisplay";
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
@@ -215,7 +215,7 @@ function RecentSeriesExpanded({
       className="border-t border-border/50 bg-card-2/40 px-4 py-3"
     >
       <div className="scroll-x overflow-x-auto">
-        <table className="w-full min-w-[620px] text-xs">
+        <table className="w-full min-w-[720px] text-xs">
           <thead className="text-left text-[10px] uppercase tracking-wide text-muted">
             <tr>
               <th className="px-2 py-1.5 font-semibold">Game</th>
@@ -282,6 +282,18 @@ function RecentSeriesExpanded({
                   </td>
                   <td className="px-2 py-1.5 text-right tnum text-secondary">
                     {g.shots}
+                  </td>
+                  <td
+                    className="px-2 py-1.5 text-right tnum text-secondary"
+                    title="Demolitions inflicted"
+                  >
+                    {fmtDemo(g.demolitionsInflicted)}
+                  </td>
+                  <td
+                    className="px-2 py-1.5 text-right tnum text-secondary"
+                    title="Demolitions taken"
+                  >
+                    {fmtDemo(g.demolitionsTaken)}
                   </td>
                   <td className="px-2 py-1.5 text-right tnum text-secondary">
                     {fmtPct(g.shootingPercentage)}
