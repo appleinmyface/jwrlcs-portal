@@ -35,7 +35,9 @@ export interface FeaturedLeaderboardProps {
   perGame: boolean;
   indexes: SnapshotIndexes;
   /** Eligibility filter applied before ranking (e.g. min covered games). */
-  eligible?: (row: PlayerLeaderRow | { team: PubTeam; stats: TeamSeasonStats }) => boolean;
+  eligible?: (
+    row: PlayerLeaderRow | { team: PubTeam; stats: TeamSeasonStats },
+  ) => boolean;
   limit?: number;
 }
 

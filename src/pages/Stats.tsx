@@ -37,6 +37,7 @@ import { FeaturedLeaderboard } from "@/components/public/FeaturedLeaderboard";
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
 import { fmtNum } from "@/lib/league/publicStats";
 import type { PubTeam } from "@/lib/supabase/publicSnapshotTypes";
+import { cn } from "@/lib/utils";
 import {
   playerMatchesQuery,
   teamMatchesQuery,
@@ -474,9 +475,7 @@ export default function Stats() {
             </div>
             {entity === "players" ? (
               <FeaturedLeaderboard
-                title={
-                  mode === "perGame" ? "Goals / Game" : "Total Goals"
-                }
+                title={mode === "perGame" ? "Goals / Game" : "Total Goals"}
                 metricKey={
                   mode === "perGame"
                     ? FEATURED_PLAYER_PER_GAME.key
@@ -488,9 +487,7 @@ export default function Stats() {
                 perGame={perGame}
                 indexes={indexes}
                 eligible={(row) =>
-                  "demosGamesWithVerified" in row
-                    ? true
-                    : (row as PlayerLeaderRow).gamesPlayed > 0
+                  "gamesPlayed" in row ? row.gamesPlayed > 0 : true
                 }
                 limit={10}
               />

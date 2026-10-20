@@ -14,10 +14,7 @@
  *    is labelled partial.
  */
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
-import {
-  buildTeamDemoPerfCards,
-  fmtDemo,
-} from "@/lib/league/statDisplay";
+import { buildTeamDemoPerfCards, fmtDemo } from "@/lib/league/statDisplay";
 import type { TeamPerformanceStats, TeamLeader } from "@/lib/league/teamStats";
 import { playerDisplayName } from "@/lib/league/publicStats";
 import { Hammer } from "lucide-react";
@@ -49,9 +46,7 @@ export function TeamLeaderRow({
 }: TeamLeaderRowProps) {
   const top = [...leaders]
     .filter((l) =>
-      eligible
-        ? eligible(l)
-        : l.gamesPlayed > 0 || mode === "totals",
+      eligible ? eligible(l) : l.gamesPlayed > 0 || mode === "totals",
     )
     .sort((a, b) => {
       const av = Number(pick(a).replace(/[^0-9.-]/g, ""));
