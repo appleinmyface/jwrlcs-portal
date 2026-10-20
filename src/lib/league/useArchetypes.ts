@@ -7,9 +7,16 @@
  * eligible player/team set in the selected season, not the filtered subset.
  */
 import { useMemo } from "react";
-import type { PublicSnapshot, SnapshotIndexes, PubTeam } from "@/lib/supabase/publicSnapshotTypes";
+import type {
+  PublicSnapshot,
+  SnapshotIndexes,
+  PubTeam,
+} from "@/lib/supabase/publicSnapshotTypes";
 import { computePlayerSeasonStats } from "@/lib/league/playerStats";
-import { computeTeamSeasonStats, computeTeamPerformance } from "@/lib/league/teamStats";
+import {
+  computeTeamSeasonStats,
+  computeTeamPerformance,
+} from "@/lib/league/teamStats";
 import {
   buildPlayerDistributions,
   buildTeamDistributions,
@@ -28,13 +35,23 @@ export interface ArchetypesApi {
 }
 
 const EMPTY_PLAYER: ArchetypeAssignment = {
-  archetype: null, match: 0, secondary: null, secondaryMatch: null,
-  status: "developing", components: [], unavailableMetrics: [],
+  archetype: null,
+  match: 0,
+  secondary: null,
+  secondaryMatch: null,
+  status: "developing",
+  components: [],
+  unavailableMetrics: [],
 };
 
 const EMPTY_TEAM: ArchetypeAssignment = {
-  archetype: null, match: 0, secondary: null, secondaryMatch: null,
-  status: "developing", components: [], unavailableMetrics: [],
+  archetype: null,
+  match: 0,
+  secondary: null,
+  secondaryMatch: null,
+  status: "developing",
+  components: [],
+  unavailableMetrics: [],
 };
 
 export function useArchetypes(
@@ -44,8 +61,27 @@ export function useArchetypes(
   return useMemo(() => {
     if (!snapshot || !indexes) {
       return {
-        playerDistributions: { G: [], A: [], S: [], H: [], E: [], D: [], T: [], eligibleCount: 0 },
-        teamDistributions: { G: [], C: [], A: [], S: [], H: [], E: [], D: [], T: [], eligibleCount: 0 },
+        playerDistributions: {
+          G: [],
+          A: [],
+          S: [],
+          H: [],
+          E: [],
+          D: [],
+          T: [],
+          eligibleCount: 0,
+        },
+        teamDistributions: {
+          G: [],
+          C: [],
+          A: [],
+          S: [],
+          H: [],
+          E: [],
+          D: [],
+          T: [],
+          eligibleCount: 0,
+        },
         getPlayerArchetype: () => EMPTY_PLAYER,
         getTeamPlayStyle: () => EMPTY_TEAM,
       };
@@ -58,24 +94,27 @@ export function useArchetypes(
     const playerDistributions = buildPlayerDistributions(playerStats);
 
     // Team distributions — full eligible set + performance for A/S/H/E/demos.
-    const teamEntries = snapshot.seasonTeams.map((st) => {
-      const team = snapshot.teams.find((t) => t.id === st.team_id) as PubTeam | undefined;
-      const stats = computeTeamSeasonStats(st.id, snapshot, indexes);
-      const perf = computeTeamPerformance(st.id, snapshot, indexes);
-      return {
-        team: team as PubTeam,
-        stats,
-        perf: {
-          goalsAgainst: perf.goalsAgainst,
-          assists: perf.assists,
-          saves: perf.saves,
-          shots: perf.shots,
-          playerGoals: perf.playerGoals,
-          avgDemosInflicted: perf.avgDemosInflicted,
-          avgDemosTaken: perf.avgDemosTaken,
-        },
-      };
-    }).filter((e) => e.team);
+    const teamEntries = snapshot.seasonTeams
+      .map((st) => {
+        const team = snapshot.teams.find((t) => t.id === st.team_id) as
+          PubTeam | undefined;
+        const stats = computeTeamSeasonStats(st.id, snapshot, indexes);
+        const perf = computeTeamPerformance(st.id, snapshot, indexes);
+        return {
+          team: team as PubTeam,
+          stats,
+          perf: {
+            goalsAgainst: perf.goalsAgainst,
+            assists: perf.assists,
+            saves: perf.saves,
+            shots: perf.shots,
+            playerGoals: perf.playerGoals,
+            avgDemosInflicted: perf.avgDemosInflicted,
+            avgDemosTaken: perf.avgDemosTaken,
+          },
+        };
+      })
+      .filter((e) => e.team);
     const teamDistributions = buildTeamDistributions(
       teamEntries.map(({ stats, perf }) => ({ stats, perf })),
     );
@@ -97,7 +136,9 @@ export function useArchetypes(
     const getTeamPlayStyle = (seasonTeamId: string): ArchetypeAssignment => {
       const cached = teamCache.get(seasonTeamId);
       if (cached) return cached;
-      const entry = teamEntries.find((e) => e.stats.seasonTeamId === seasonTeamId);
+      const entry = teamEntries.find(
+        (e) => e.stats.seasonTeamId === seasonTeamId,
+      );
       const result = entry
         ? assignTeamPlayStyle(entry.stats, entry.perf, teamDistributions)
         : EMPTY_TEAM;
@@ -105,6 +146,11 @@ export function useArchetypes(
       return result;
     };
 
-    return { playerDistributions, teamDistributions, getPlayerArchetype, getTeamPlayStyle };
+    return {
+      playerDistributions,
+      teamDistributions,
+      getPlayerArchetype,
+      getTeamPlayStyle,
+    };
   }, [snapshot, indexes]);
 }

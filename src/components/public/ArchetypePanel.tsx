@@ -9,11 +9,23 @@
  *
  * Uses semantic design tokens only. No demographic data. 12–16px gutters.
  */
-import { Sparkles, TrendingUp, TrendingDown, Hammer, Shield } from "lucide-react";
+import {
+  Sparkles,
+  TrendingUp,
+  TrendingDown,
+  Hammer,
+  Shield,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ArchetypeAssignment, Metric } from "@/lib/league/archetypes";
 import { fmtNum, fmtPct } from "@/lib/league/publicStats";
-import { PLAYER_FALLBACK, PLAYER_FALLBACK_DESC, TEAM_FALLBACK, TEAM_FALLBACK_DESC, developingNote } from "@/lib/league/archetypeEngine";
+import {
+  PLAYER_FALLBACK,
+  PLAYER_FALLBACK_DESC,
+  TEAM_FALLBACK,
+  TEAM_FALLBACK_DESC,
+  developingNote,
+} from "@/lib/league/archetypeEngine";
 
 const METRIC_LABELS: Record<string, { label: string; per: boolean }> = {
   G: { label: "Goals/Game", per: true },
@@ -56,22 +68,29 @@ export function ArchetypeBadge({
     );
   }
 
-  const name = assignment.archetype?.name
-    ?? (kind === "player" ? PLAYER_FALLBACK : TEAM_FALLBACK);
-  const desc = assignment.archetype?.description
-    ?? (kind === "player" ? PLAYER_FALLBACK_DESC : TEAM_FALLBACK_DESC);
+  const name =
+    assignment.archetype?.name ??
+    (kind === "player" ? PLAYER_FALLBACK : TEAM_FALLBACK);
+  const desc =
+    assignment.archetype?.description ??
+    (kind === "player" ? PLAYER_FALLBACK_DESC : TEAM_FALLBACK_DESC);
 
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary",
-        assignment.status === "provisional" && "border-warning/30 bg-warning/10 text-warning",
+        assignment.status === "provisional" &&
+          "border-warning/30 bg-warning/10 text-warning",
         className,
       )}
       title={compact ? `${name}: ${desc}` : undefined}
       tabIndex={0}
     >
-      {assignment.archetype ? <Sparkles className="h-3 w-3" /> : <TrendingUp className="h-3 w-3" />}
+      {assignment.archetype ? (
+        <Sparkles className="h-3 w-3" />
+      ) : (
+        <TrendingUp className="h-3 w-3" />
+      )}
       {name}
       {assignment.status === "provisional" && (
         <span className="text-[8px] font-medium opacity-70">prov.</span>
@@ -100,7 +119,8 @@ export function ArchetypePanel({
   minGames = 5,
 }: ArchetypePanelProps) {
   const fallback = kind === "player" ? PLAYER_FALLBACK : TEAM_FALLBACK;
-  const fallbackDesc = kind === "player" ? PLAYER_FALLBACK_DESC : TEAM_FALLBACK_DESC;
+  const fallbackDesc =
+    kind === "player" ? PLAYER_FALLBACK_DESC : TEAM_FALLBACK_DESC;
   const name = assignment.archetype?.name ?? fallback;
   const desc = assignment.archetype?.description ?? fallbackDesc;
 
@@ -122,7 +142,9 @@ export function ArchetypePanel({
       </div>
 
       {assignment.status === "developing" ? (
-        <p className="text-xs text-muted">{developingNote(gamesPlayed, minGames)}</p>
+        <p className="text-xs text-muted">
+          {developingNote(gamesPlayed, minGames)}
+        </p>
       ) : (
         <>
           <p className="text-sm font-bold text-foreground">{name}</p>
@@ -133,13 +155,20 @@ export function ArchetypePanel({
               {comps.map((c) => {
                 const info = METRIC_LABELS[c.metric];
                 const raw = values[c.metric];
-                const v = raw != null ? (info && !info.per ? fmtPct(raw) : fmtNum(raw, 1)) : "—";
+                const v =
+                  raw != null
+                    ? info && !info.per
+                      ? fmtPct(raw)
+                      : fmtNum(raw, 1)
+                    : "—";
                 return (
                   <div
                     key={c.metric}
                     className="rounded-md border border-border/60 bg-card-2 px-2 py-1.5 text-center"
                   >
-                    <p className="text-display text-sm font-bold tnum text-foreground">{v}</p>
+                    <p className="text-display text-sm font-bold tnum text-foreground">
+                      {v}
+                    </p>
                     <p className="text-[9px] uppercase tracking-wide text-muted">
                       {info?.label ?? c.metric}
                     </p>
@@ -160,7 +189,9 @@ export function ArchetypePanel({
           {/* Why this fits — generated from the actual weighted metrics. */}
           {assignment.archetype && (
             <p className="mt-3 border-t border-border/50 pt-2 text-[11px] text-muted">
-              <span className="font-semibold text-secondary">Why this fits: </span>
+              <span className="font-semibold text-secondary">
+                Why this fits:{" "}
+              </span>
               {whyThisFits(assignment, values)}
             </p>
           )}
@@ -168,12 +199,16 @@ export function ArchetypePanel({
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted">
             <span>Games sampled: {gamesPlayed}</span>
             {assignment.match > 0 && (
-              <span className="text-secondary">Profile match: {assignment.match}</span>
+              <span className="text-secondary">
+                Profile match: {assignment.match}
+              </span>
             )}
             {assignment.secondary && (
               <span className="text-secondary">
                 Secondary: {assignment.secondary.name}
-                {assignment.secondaryMatch != null ? ` (${assignment.secondaryMatch})` : ""}
+                {assignment.secondaryMatch != null
+                  ? ` (${assignment.secondaryMatch})`
+                  : ""}
               </span>
             )}
           </div>
@@ -183,7 +218,10 @@ export function ArchetypePanel({
   );
 }
 
-function whyThisFits(assignment: ArchetypeAssignment, values: Record<string, number>): string {
+function whyThisFits(
+  assignment: ArchetypeAssignment,
+  values: Record<string, number>,
+): string {
   if (!assignment.archetype) return "";
   const parts = assignment.components
     .sort((a, b) => b.weight - a.weight)

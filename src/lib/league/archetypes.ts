@@ -72,7 +72,12 @@ export interface ArchetypeScore {
   /** 0–100 weighted match score. */
   match: number;
   /** Percentile (0–100) of each component actually used by this archetype. */
-  componentPercentiles: { metric: Metric; percentile: number; weight: number; direction: "high" | "low" }[];
+  componentPercentiles: {
+    metric: Metric;
+    percentile: number;
+    weight: number;
+    direction: "high" | "low";
+  }[];
 }
 
 export interface ArchetypeAssignment {
@@ -84,7 +89,12 @@ export interface ArchetypeAssignment {
   /** "developing" | "provisional" | "assigned" */
   status: "developing" | "provisional" | "assigned";
   /** Per-component percentiles for the "why this fits" explanation. */
-  components: { metric: Metric; percentile: number; weight: number; direction: "high" | "low" }[];
+  components: {
+    metric: Metric;
+    percentile: number;
+    weight: number;
+    direction: "high" | "low";
+  }[];
   /** Whether any component metric was unavailable (null), so the profile is
    *  only based on the non-null metrics. */
   unavailableMetrics: Metric[];
@@ -97,10 +107,7 @@ export interface ArchetypeAssignment {
  * ascending). Returns 0–100. If every value is identical (non-discriminating),
  * returns 50 (neutral) — such a metric can never satisfy a high/low gate.
  */
-export function percentileRank(
-  value: number,
-  population: number[],
-): number {
+export function percentileRank(value: number, population: number[]): number {
   if (population.length === 0) return 50;
   const sorted = [...population].sort((a, b) => a - b);
   let less = 0;
@@ -300,7 +307,8 @@ export const PLAYER_ARCHETYPES: ArchetypeDef[] = [
 export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
   {
     name: "Lockdown",
-    description: "Plays low-scoring games while conceding relatively few goals.",
+    description:
+      "Plays low-scoring games while conceding relatively few goals.",
     weights: [
       { metric: "C", weight: 60, direction: "low" },
       { metric: "G", weight: 40, direction: "low" },
@@ -308,7 +316,8 @@ export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
   },
   {
     name: "Fortress",
-    description: "Combines low concession rates with substantial save production.",
+    description:
+      "Combines low concession rates with substantial save production.",
     weights: [
       { metric: "C", weight: 55, direction: "low" },
       { metric: "S", weight: 30, direction: "high" },
@@ -353,7 +362,8 @@ export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
   },
   {
     name: "Connected Offense",
-    description: "Combines strong assist totals with scoring and shot production.",
+    description:
+      "Combines strong assist totals with scoring and shot production.",
     weights: [
       { metric: "A", weight: 45, direction: "high" },
       { metric: "G", weight: 35, direction: "high" },
@@ -426,7 +436,8 @@ export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
   },
   {
     name: "Under Siege",
-    description: "Records many saves and concessions while producing fewer shots.",
+    description:
+      "Records many saves and concessions while producing fewer shots.",
     weights: [
       { metric: "S", weight: 40, direction: "high" },
       { metric: "C", weight: 35, direction: "high" },

@@ -23,6 +23,15 @@ import type {
   Metric,
   WeightComponent,
 } from "./archetypes";
+// Re-export the shared configuration types so this module is the public API for
+// the engine; consumers import { ArchetypeAssignment } from "./archetypeEngine".
+export type {
+  ArchetypeAssignment,
+  ArchetypeDef,
+  ArchetypeScore,
+  Metric,
+  WeightComponent,
+} from "./archetypes";
 import {
   PLAYER_ARCHETYPES,
   TEAM_PLAY_STYLES,
@@ -121,7 +130,14 @@ export function buildTeamDistributions(
   }[],
 ): TeamDistributions {
   const dist: TeamDistributions = {
-    G: [], C: [], A: [], S: [], H: [], E: [], D: [], T: [],
+    G: [],
+    C: [],
+    A: [],
+    S: [],
+    H: [],
+    E: [],
+    D: [],
+    T: [],
     eligibleCount: entries.length,
   };
   for (const { stats, perf } of entries) {
@@ -146,7 +162,13 @@ export function playerMetricVector(
 ): PlayerMetricVector {
   const available = new Set<PlayerMetricKey>();
   const values: Record<PlayerMetricKey, number> = {
-    G: 0, A: 0, S: 0, H: 0, E: 0, D: 0, T: 0,
+    G: 0,
+    A: 0,
+    S: 0,
+    H: 0,
+    E: 0,
+    D: 0,
+    T: 0,
   };
   if (stats.gamesPlayed > 0) {
     values.G = stats.avgGoals;
@@ -154,11 +176,20 @@ export function playerMetricVector(
     values.S = stats.avgSaves;
     values.H = stats.avgShots;
     values.E = shootingPercentage(stats.goals, stats.shots);
-    available.add("G"); available.add("A"); available.add("S");
-    available.add("H"); available.add("E");
+    available.add("G");
+    available.add("A");
+    available.add("S");
+    available.add("H");
+    available.add("E");
   }
-  if (stats.avgDemosInflicted != null) { values.D = stats.avgDemosInflicted; available.add("D"); }
-  if (stats.avgDemosTaken != null) { values.T = stats.avgDemosTaken; available.add("T"); }
+  if (stats.avgDemosInflicted != null) {
+    values.D = stats.avgDemosInflicted;
+    available.add("D");
+  }
+  if (stats.avgDemosTaken != null) {
+    values.T = stats.avgDemosTaken;
+    available.add("T");
+  }
   return {
     playerId: stats.playerId,
     gamesPlayed: stats.gamesPlayed,
@@ -182,7 +213,14 @@ export function teamMetricVector(
 ): TeamMetricVector {
   const available = new Set<TeamMetricKey>();
   const values: Record<TeamMetricKey, number> = {
-    G: 0, C: 0, A: 0, S: 0, H: 0, E: 0, D: 0, T: 0,
+    G: 0,
+    C: 0,
+    A: 0,
+    S: 0,
+    H: 0,
+    E: 0,
+    D: 0,
+    T: 0,
   };
   const gp = stats.gamesPlayed;
   if (gp > 0) {
@@ -204,8 +242,14 @@ export function teamMetricVector(
       available.add("E");
     }
   }
-  if (perf?.avgDemosInflicted != null) { values.D = perf.avgDemosInflicted; available.add("D"); }
-  if (perf?.avgDemosTaken != null) { values.T = perf.avgDemosTaken; available.add("T"); }
+  if (perf?.avgDemosInflicted != null) {
+    values.D = perf.avgDemosInflicted;
+    available.add("D");
+  }
+  if (perf?.avgDemosTaken != null) {
+    values.T = perf.avgDemosTaken;
+    available.add("T");
+  }
   return {
     seasonTeamId: stats.seasonTeamId,
     gamesPlayed: gp,
@@ -236,7 +280,10 @@ function effectivePct(
 }
 
 /** A high-direction component needs a positive underlying value. */
-function isPositiveHigh(comp: WeightComponent, value: number | undefined): boolean {
+function isPositiveHigh(
+  comp: WeightComponent,
+  value: number | undefined,
+): boolean {
   if (comp.direction !== "high") return true;
   return value != null && value > 0;
 }
@@ -280,7 +327,11 @@ export function scoreArchetype(
       direction: c.direction,
     });
   }
-  return { archetype: arch, match: Math.round(sum * 10) / 10, componentPercentiles: components };
+  return {
+    archetype: arch,
+    match: Math.round(sum * 10) / 10,
+    componentPercentiles: components,
+  };
 }
 
 /** Full qualification gate check for a scored archetype. */
@@ -294,7 +345,14 @@ export function archetypeQualifies(
 
   if (arch.requiresAll) {
     for (const c of arch.weights) {
-      if (!meetsGate(c, values[c.metric], populationFor(dist, c.metric), QUAL.completeGate))
+      if (
+        !meetsGate(
+          c,
+          values[c.metric],
+          populationFor(dist, c.metric),
+          QUAL.completeGate,
+        )
+      )
         return false;
     }
     return score.match >= QUAL.matchFloor;
@@ -302,13 +360,28 @@ export function archetypeQualifies(
 
   // Highest-weight: at least one tied-highest reaches the highest gate.
   const highest = arch.weights.filter((w) => w.weight === maxW);
-  if (!highest.some((c) =>
-    meetsGate(c, values[c.metric], populationFor(dist, c.metric), QUAL.highestWeightGate),
-  )) return false;
+  if (
+    !highest.some((c) =>
+      meetsGate(
+        c,
+        values[c.metric],
+        populationFor(dist, c.metric),
+        QUAL.highestWeightGate,
+      ),
+    )
+  )
+    return false;
 
   for (const c of arch.weights) {
     if (c.weight >= 30 && c.weight < maxW) {
-      if (!meetsGate(c, values[c.metric], populationFor(dist, c.metric), QUAL.componentGate))
+      if (
+        !meetsGate(
+          c,
+          values[c.metric],
+          populationFor(dist, c.metric),
+          QUAL.componentGate,
+        )
+      )
         return false;
     }
     if (!isPositiveHigh(c, values[c.metric])) return false;
@@ -335,14 +408,19 @@ export function assignPlayerArchetype(
 
   if (stats.gamesPlayed < minGames || distributions.eligibleCount < 6) {
     return {
-      archetype: null, match: 0, secondary: null, secondaryMatch: null,
-      status: "developing", components: [],
+      archetype: null,
+      match: 0,
+      secondary: null,
+      secondaryMatch: null,
+      status: "developing",
+      components: [],
       unavailableMetrics: unavailablePlayer(stats),
     };
   }
 
-  const qualifying = PLAYER_ARCHETYPES
-    .map((a) => scoreArchetype(a, vec.values, vec.available as Set<string>, distributions))
+  const qualifying = PLAYER_ARCHETYPES.map((a) =>
+    scoreArchetype(a, vec.values, vec.available as Set<string>, distributions),
+  )
     .filter((s): s is ArchetypeScore => s !== null)
     .filter((s) => archetypeQualifies(s, vec.values, distributions))
     .sort((a, b) => b.match - a.match);
@@ -373,14 +451,19 @@ export function assignTeamPlayStyle(
     distributions.eligibleCount < 4
   ) {
     return {
-      archetype: null, match: 0, secondary: null, secondaryMatch: null,
-      status: "developing", components: [],
+      archetype: null,
+      match: 0,
+      secondary: null,
+      secondaryMatch: null,
+      status: "developing",
+      components: [],
       unavailableMetrics: unavailableTeam(stats, perf),
     };
   }
 
-  const qualifying = TEAM_PLAY_STYLES
-    .map((a) => scoreArchetype(a, vec.values, vec.available as Set<string>, distributions))
+  const qualifying = TEAM_PLAY_STYLES.map((a) =>
+    scoreArchetype(a, vec.values, vec.available as Set<string>, distributions),
+  )
     .filter((s): s is ArchetypeScore => s !== null)
     .filter((s) => archetypeQualifies(s, vec.values, distributions))
     .sort((a, b) => b.match - a.match);
@@ -395,9 +478,13 @@ function finalize(
 ): ArchetypeAssignment {
   if (qualifying.length === 0) {
     return {
-      archetype: null, match: 0, secondary: null, secondaryMatch: null,
+      archetype: null,
+      match: 0,
+      secondary: null,
+      secondaryMatch: null,
       status: gamesPlayed < PROVISIONAL_GAMES ? "provisional" : "assigned",
-      components: [], unavailableMetrics: unavailable,
+      components: [],
+      unavailableMetrics: unavailable,
     };
   }
   const primary = qualifying[0];
@@ -428,7 +515,10 @@ function unavailablePlayer(stats: PlayerSeasonStats): Metric[] {
 
 function unavailableTeam(
   stats: TeamSeasonStats,
-  perf: { avgDemosInflicted: number | null; avgDemosTaken: number | null } | null,
+  perf: {
+    avgDemosInflicted: number | null;
+    avgDemosTaken: number | null;
+  } | null,
 ): Metric[] {
   const out: Metric[] = [];
   if (!perf) out.push("A", "S", "H", "E");
@@ -446,9 +536,6 @@ export const TEAM_FALLBACK = "Balanced Approach";
 export const TEAM_FALLBACK_DESC =
   "No strong specialization is established from the available statistics. This describes current results, not a skill rating.";
 
-export function developingNote(
-  gamesPlayed: number,
-  minGames: number,
-): string {
+export function developingNote(gamesPlayed: number, minGames: number): string {
   return `Style developing — more match data needed (${gamesPlayed}/${minGames} games).`;
 }
