@@ -19,7 +19,10 @@ import {
   isCompletedGame,
   isCompletedMatch,
 } from "./publicStatsHelpers";
-import { computeTeamDemolitionAggregates, computePlayerDemolitionAggregates } from "./demolitionStats";
+import {
+  computeTeamDemolitionAggregates,
+  computePlayerDemolitionAggregates,
+} from "./demolitionStats";
 
 export interface TeamSeasonStats {
   seasonTeamId: string;

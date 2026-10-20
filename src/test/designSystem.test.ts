@@ -176,6 +176,7 @@ function makePlayerStats(overrides: {
     demolitionsTaken: null,
     avgDemosInflicted: null,
     avgDemosTaken: null,
+    demosGamesWithVerified: 0,
     currentSeasonTeamId: null,
     role: null,
     isCaptain: false,

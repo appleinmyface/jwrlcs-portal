@@ -21,7 +21,12 @@ import { computePlayerDemolitionAggregates } from "./demolitionStats";
 
 /** A non-null nonnegative integer is a verified demolition count; else null. */
 function verifiedDemo(v: number | null | undefined): number | null {
-  if (typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && v >= 0) {
+  if (
+    typeof v === "number" &&
+    Number.isFinite(v) &&
+    Number.isInteger(v) &&
+    v >= 0
+  ) {
     return v;
   }
   return null;
@@ -316,8 +321,12 @@ export function computePlayerSeasonView(
       saves,
       shots,
       shootingPercentage: shootingPercentage(goals, shots),
-      demolitionsInflicted: infVals.length ? infVals.reduce((a, b) => a + b, 0) : null,
-      demolitionsTaken: takenVals.length ? takenVals.reduce((a, b) => a + b, 0) : null,
+      demolitionsInflicted: infVals.length
+        ? infVals.reduce((a, b) => a + b, 0)
+        : null,
+      demolitionsTaken: takenVals.length
+        ? takenVals.reduce((a, b) => a + b, 0)
+        : null,
     });
   }
   recentSeries.sort((a, b) =>

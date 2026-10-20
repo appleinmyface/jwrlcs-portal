@@ -37,7 +37,15 @@ export function statModeFromUrl(
 }
 
 export interface PerfStatCard {
-  key: "score" | "goals" | "assists" | "saves" | "shots" | "shootingPercentage";
+  key:
+    | "score"
+    | "goals"
+    | "assists"
+    | "saves"
+    | "shots"
+    | "shootingPercentage"
+    | "demosInflicted"
+    | "demosTaken";
   label: string;
   value: string;
 }
