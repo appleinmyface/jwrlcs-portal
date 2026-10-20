@@ -31,8 +31,10 @@ import {
 } from "@/lib/league/publicStats";
 import {
   buildTeamPerfCards,
+  buildTeamDemoPerfCards,
   shootingPctCard,
   buildLeaderPerfCards,
+  fmtDemo,
   type StatDisplayMode,
 } from "@/lib/league/statDisplay";
 import PageHeader from "@/components/common/PageHeader";
@@ -48,6 +50,7 @@ import {
   Shield,
   Target,
   BarChart3,
+  Hammer,
   ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -56,6 +59,11 @@ import {
   SummaryItem,
   fmtSigned,
 } from "@/components/team/teamProfileBits";
+import {
+  TeamLeaderRow,
+  TeamDemoCards,
+  TeamDemoLeaderRow,
+} from "@/components/team/teamPerformanceBits";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import { TeamPerformanceGrid } from "@/components/public/TeamPerformanceGrid";
 import { PlayerCardStatGrid } from "@/components/public/PlayerCardStatGrid";
@@ -309,10 +317,15 @@ export default function TeamProfile() {
                   No games played this season.
                 </p>
               ) : (
-                <TeamPerformanceGrid
-                  cards={perfCards}
-                  shootingPct={teamShotPct}
-                />
+                <>
+                  <TeamPerformanceGrid
+                    cards={perfCards}
+                    shootingPct={teamShotPct}
+                  />
+                  {/* Demolition metrics — null → "—", 0 → "0"; rates use
+                      complete-coverage TEAM GAMES (not player appearances). */}
+                  <TeamDemoCards perf={perf} mode={mode} />
+                </>
               )}
             </section>
 
@@ -464,6 +477,8 @@ export default function TeamProfile() {
                     icon={BarChart3}
                     leaders={leaders}
                     mode={mode}
+                    indexes={indexes}
+                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
                     pick={(l) =>
                       mode === "perGame"
                         ? fmtNum(
@@ -478,6 +493,8 @@ export default function TeamProfile() {
                     icon={Goal}
                     leaders={leaders}
                     mode={mode}
+                    indexes={indexes}
+                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
                     pick={(l) =>
                       mode === "perGame"
                         ? fmtNum(
@@ -492,6 +509,8 @@ export default function TeamProfile() {
                     icon={BarChart3}
                     leaders={leaders}
                     mode={mode}
+                    indexes={indexes}
+                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
                     pick={(l) =>
                       mode === "perGame"
                         ? fmtNum(
@@ -506,6 +525,8 @@ export default function TeamProfile() {
                     icon={Shield}
                     leaders={leaders}
                     mode={mode}
+                    indexes={indexes}
+                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
                     pick={(l) =>
                       mode === "perGame"
                         ? fmtNum(
@@ -520,6 +541,8 @@ export default function TeamProfile() {
                     icon={Target}
                     leaders={leaders}
                     mode={mode}
+                    indexes={indexes}
+                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
                     pick={(l) =>
                       mode === "perGame"
                         ? fmtNum(
@@ -534,6 +557,8 @@ export default function TeamProfile() {
                     icon={Target}
                     leaders={leaders}
                     mode={mode}
+                    indexes={indexes}
+                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
                     pick={(l) => fmtPct(l.shootingPercentage)}
                   />
                   <TeamLeaderRow
@@ -541,7 +566,18 @@ export default function TeamProfile() {
                     icon={Trophy}
                     leaders={leaders}
                     mode="totals"
+                    indexes={indexes}
+                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
                     pick={(l) => String(l.mvps)}
+                  />
+                  {/* Demolition leader — same scope + toggle as the other
+                      leaders. Eligible only on verified-sample games; the
+                      leading player is identified by name. Null (no verified
+                      sample) shows "—" rather than 0. */}
+                  <TeamDemoLeaderRow
+                    leaders={leaders}
+                    mode={mode}
+                    indexes={indexes}
                   />
                 </ul>
               )}
@@ -589,37 +625,5 @@ export default function TeamProfile() {
         </div>
       )}
     </div>
-  );
-}
-
-function TeamLeaderRow({
-  label,
-  icon: Icon,
-  leaders,
-  pick,
-  mode,
-}: {
-  label: string;
-  icon: React.ElementType;
-  leaders: ReturnType<typeof computeTeamLeaders>;
-  pick: (l: ReturnType<typeof computeTeamLeaders>[number]) => string;
-  mode: StatDisplayMode;
-}) {
-  const top = [...leaders]
-    .filter((l) => l.gamesPlayed > 0 || mode === "totals")
-    .sort((a, b) => {
-      const av = Number(pick(a).replace(/[^0-9.-]/g, ""));
-      const bv = Number(pick(b).replace(/[^0-9.-]/g, ""));
-      return bv - av;
-    })[0];
-  return (
-    <li className="flex items-center justify-between rounded-md px-1 py-0.5">
-      <span className="inline-flex items-center gap-1.5 text-muted">
-        <Icon className="h-3.5 w-3.5" /> {label}
-      </span>
-      {top && (
-        <span className="font-semibold text-foreground">{pick(top)}</span>
-      )}
-    </li>
   );
 }

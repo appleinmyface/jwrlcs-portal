@@ -272,6 +272,82 @@ export function shootingPctCard(goals: number, shots: number): PerfStatCard {
 }
 
 /**
+ * Build the two demolition performance cards for a team profile, following the
+ * selected display mode. Team rates divide by complete-coverage TEAM GAMES for
+ * that metric (not player appearances). `null` (no complete-coverage game)
+ * renders as "—"; `0` is a verified zero. Coverage ("N of M games") is returned
+ * alongside so the caller can label partial totals.
+ */
+export interface TeamDemoCardsResult {
+  cards: PerfStatCard[];
+  /** "N of M games" for the inflicted metric; M is eligible team games. */
+  inflictedCoverage: string;
+  /** "N of M games" for the taken metric. */
+  takenCoverage: string;
+  /** True when at least one eligible game exists for that metric. */
+  hasInflictedCoverage: boolean;
+  hasTakenCoverage: boolean;
+}
+
+function fmtCoverageN(covered: number, eligible: number): string {
+  if (eligible === 0) return "—";
+  return `${covered} of ${eligible} game${eligible === 1 ? "" : "s"}`;
+}
+
+export function buildTeamDemoPerfCards(
+  demos: {
+    demolitionsInflicted: number | null;
+    demolitionsTaken: number | null;
+    avgDemosInflicted: number | null;
+    avgDemosTaken: number | null;
+    demosInflictedCoveredGames: number;
+    demosTakenCoveredGames: number;
+    demosEligibleTeamGames: number;
+  },
+  mode: StatDisplayMode,
+): TeamDemoCardsResult {
+  const cards: PerfStatCard[] =
+    mode === "perGame"
+      ? [
+          {
+            key: "demosInflicted",
+            label: "Demos / Game",
+            value: fmtDemo(demos.avgDemosInflicted),
+          },
+          {
+            key: "demosTaken",
+            label: "Demos Taken / Game",
+            value: fmtDemo(demos.avgDemosTaken),
+          },
+        ]
+      : [
+          {
+            key: "demosInflicted",
+            label: "Total Demos",
+            value: fmtDemo(demos.demolitionsInflicted),
+          },
+          {
+            key: "demosTaken",
+            label: "Total Demos Taken",
+            value: fmtDemo(demos.demolitionsTaken),
+          },
+        ];
+  return {
+    cards,
+    inflictedCoverage: fmtCoverageN(
+      demos.demosInflictedCoveredGames,
+      demos.demosEligibleTeamGames,
+    ),
+    takenCoverage: fmtCoverageN(
+      demos.demosTakenCoveredGames,
+      demos.demosEligibleTeamGames,
+    ),
+    hasInflictedCoverage: demos.demosInflictedCoveredGames > 0,
+    hasTakenCoverage: demos.demosTakenCoveredGames > 0,
+  };
+}
+
+/**
  * Build the six player-leader performance cards for a team's leaders section.
  * Uses a single TeamLeader's totals; per-game divides by gamesPlayed.
  */

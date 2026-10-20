@@ -33,7 +33,9 @@ import {
   LeaderboardCard as LeaderboardCardView,
   type CategoryDef,
 } from "@/components/public/LeaderboardCard";
+import { FeaturedLeaderboard } from "@/components/public/FeaturedLeaderboard";
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
+import { fmtNum } from "@/lib/league/publicStats";
 import type { PubTeam } from "@/lib/supabase/publicSnapshotTypes";
 import {
   playerMatchesQuery,
@@ -68,16 +70,24 @@ import {
   Percent,
   Users,
   ShieldHalf,
+  Hammer,
   X,
   SlidersHorizontal,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 type Entity = "players" | "teams";
 
+/**
+ * Featured leaderboard metric: Goals / Game in Per Game mode, Total Goals in
+ * Totals mode. Rendered full-width above the six secondary cards.
+ */
+const FEATURED_PLAYER_PER_GAME = { key: "avgGoals", label: "Goals / Game" };
+const FEATURED_PLAYER_TOTALS = { key: "goals", label: "Total Goals" };
+const FEATURED_TEAM = { key: "goalsFor", label: "Goals For" };
+
+/** Six secondary leaderboard cards (Per Game). */
 const PLAYER_PER_GAME_CATS: CategoryDef[] = [
   { key: "avgScore", label: "Score / Game", icon: BarChart3 },
-  { key: "avgGoals", label: "Goals / Game", icon: Goal },
   { key: "avgAssists", label: "Assists / Game", icon: Users },
   { key: "avgSaves", label: "Saves / Game", icon: ShieldHalf },
   { key: "avgShots", label: "Shots / Game", icon: Target },
@@ -87,11 +97,12 @@ const PLAYER_PER_GAME_CATS: CategoryDef[] = [
     icon: Percent,
     isPct: true,
   },
+  { key: "avgDemosInflicted", label: "Demos / Game", icon: Hammer },
 ];
 
+/** Six secondary leaderboard cards (Totals). */
 const PLAYER_TOTALS_CATS: CategoryDef[] = [
   { key: "totalScore", label: "Total Score", icon: BarChart3 },
-  { key: "goals", label: "Goals", icon: Goal },
   { key: "assists", label: "Assists", icon: Users },
   { key: "saves", label: "Saves", icon: ShieldHalf },
   { key: "shots", label: "Shots", icon: Target },
@@ -101,13 +112,14 @@ const PLAYER_TOTALS_CATS: CategoryDef[] = [
     icon: Percent,
     isPct: true,
   },
+  { key: "demolitionsInflicted", label: "Total Demos", icon: Hammer },
 ];
 
 const TEAM_PER_GAME_CATS: CategoryDef[] = [
-  { key: "goalsFor", label: "Goals For", icon: Goal },
-  { key: "gameWins", label: "Game Wins", icon: Trophy },
+  { key: "goalsFor", label: "Goals For / Game", icon: Goal },
+  { key: "gameWins", label: "Game Wins / Game", icon: Trophy },
   { key: "seriesWins", label: "Series Wins", icon: Trophy },
-  { key: "goalsAgainst", label: "Goals Against", icon: Target },
+  { key: "goalsAgainst", label: "Goals Against / Game", icon: Target },
   { key: "goalDifferential", label: "Goal Diff", icon: BarChart3 },
   { key: "seriesWinPct", label: "Series Win %", icon: Percent, isPct: true },
 ];
@@ -445,10 +457,62 @@ export default function Stats() {
         />
       ) : (
         <div className="space-y-8">
-          {/* Leaderboard cards — 3 columns × 2 rows on desktop */}
+          {/* Featured Goals leaderboard — full-width first row, one vertical
+              list of up to 10 eligible entries. Goals / Game in Per Game mode,
+              Total Goals in Totals mode. */}
           <div>
             <div className="mb-3 flex items-center gap-2">
               <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
+              <h3 className="text-display text-base font-bold text-foreground">
+                {entity === "players"
+                  ? mode === "perGame"
+                    ? "Goals / Game"
+                    : "Total Goals"
+                  : "Goals For"}{" "}
+                — {entity === "players" ? "Players" : "Teams"}
+              </h3>
+            </div>
+            {entity === "players" ? (
+              <FeaturedLeaderboard
+                title={
+                  mode === "perGame" ? "Goals / Game" : "Total Goals"
+                }
+                metricKey={
+                  mode === "perGame"
+                    ? FEATURED_PLAYER_PER_GAME.key
+                    : FEATURED_PLAYER_TOTALS.key
+                }
+                metricLabel="Top eligible scorers — up to 10 entries"
+                rows={filteredPlayers}
+                entity="players"
+                perGame={perGame}
+                indexes={indexes}
+                eligible={(row) =>
+                  "demosGamesWithVerified" in row
+                    ? true
+                    : (row as PlayerLeaderRow).gamesPlayed > 0
+                }
+                limit={10}
+              />
+            ) : (
+              <FeaturedLeaderboard
+                title="Goals For"
+                metricKey={FEATURED_TEAM.key}
+                metricLabel="Authoritative team goals from completed games"
+                rows={filteredTeams}
+                entity="teams"
+                perGame={false}
+                indexes={indexes}
+                limit={10}
+              />
+            )}
+          </div>
+
+          {/* Six secondary leaderboard cards — 3 columns × 2 rows on desktop,
+              2 columns on tablet, 1 column on mobile (≥12px gutters). */}
+          <div>
+            <div className="mb-3 flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
               <h3 className="text-display text-base font-bold text-foreground">
                 {mode === "perGame" ? "Per Game" : "Totals"} Leaderboards —{" "}
                 {entity === "players" ? "Players" : "Teams"}

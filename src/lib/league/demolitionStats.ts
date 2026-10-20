@@ -63,6 +63,15 @@ export interface TeamDemolitionAggregates {
   demolitionDifferential: number | null;
   gamesWithVerifiedData: number;
   totalEligibleGames: number;
+  /**
+   * Games where EVERY one of this team's participant stat rows had a verified
+   * value for the inflicted (resp. taken) metric — i.e. the games that actually
+   * contribute to that metric's complete-coverage team total. Used for the
+   * "N of M games" coverage display; a metric is partial when this is > 0 but
+   * < totalEligibleGames.
+   */
+  gamesWithCompleteInflicted: number;
+  gamesWithCompleteTaken: number;
 }
 
 /** A non-null integer is a verified demolition count; everything else is null. */
@@ -178,6 +187,8 @@ export function computeTeamDemolitionAggregates(
   let diffCount = 0;
   let gamesWithVerified = 0;
   let totalEligible = 0;
+  let gamesWithCompleteInflicted = 0;
+  let gamesWithCompleteTaken = 0;
 
   for (const [, rows] of gameRows) {
     totalEligible++;
@@ -199,10 +210,12 @@ export function computeTeamDemolitionAggregates(
     if (infCompleteAll && rows.length > 0) {
       infSum += infCompleteSum;
       infComplete.push(infCompleteSum);
+      gamesWithCompleteInflicted++;
     }
     if (takenCompleteAll && rows.length > 0) {
       takenSum += takenCompleteSum;
       takenComplete.push(takenCompleteSum);
+      gamesWithCompleteTaken++;
     }
     if (infCompleteAll && takenCompleteAll && rows.length > 0) {
       diffSum += infCompleteSum - takenCompleteSum;
@@ -219,6 +232,8 @@ export function computeTeamDemolitionAggregates(
     demolitionDifferential: diffCount === 0 ? null : diffSum,
     gamesWithVerifiedData: gamesWithVerified,
     totalEligibleGames: totalEligible,
+    gamesWithCompleteInflicted,
+    gamesWithCompleteTaken,
   };
 }
 

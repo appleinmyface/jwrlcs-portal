@@ -57,6 +57,14 @@ export interface LeaderboardCardProps {
   perGame: boolean;
   indexes: SnapshotIndexes;
   entity: Entity;
+  /**
+   * Optional eligibility filter applied before ranking (e.g. demolition
+   * leaderboards exclude entries with no verified sample for the metric).
+   * Players/teams filtered out never appear in the top-5.
+   */
+  eligible?: (
+    row: PlayerLeaderRow | { team: PubTeam; stats: TeamSeasonStats },
+  ) => boolean;
 }
 
 export function LeaderboardCard({

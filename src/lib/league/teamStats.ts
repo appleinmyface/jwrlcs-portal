@@ -85,6 +85,12 @@ export interface TeamPerformanceStats {
   /** Games with complete coverage for BOTH metrics (differential denominator). */
   demosGamesWithVerified: number;
   demosTotalEligible: number;
+  /** Games with complete participant coverage for the inflicted metric. */
+  demosInflictedCoveredGames: number;
+  /** Games with complete participant coverage for the taken metric. */
+  demosTakenCoveredGames: number;
+  /** Total eligible completed team games (denominator for coverage labels). */
+  demosEligibleTeamGames: number;
 }
 
 function teamGoalsFor(game: PubGame, seasonTeamId: string): number {
@@ -255,6 +261,9 @@ export function computeTeamPerformance(
     avgDemosTaken: demoAggs.avgTaken,
     demosGamesWithVerified: demoAggs.gamesWithVerifiedData,
     demosTotalEligible: demoAggs.totalEligibleGames,
+    demosInflictedCoveredGames: demoAggs.gamesWithCompleteInflicted,
+    demosTakenCoveredGames: demoAggs.gamesWithCompleteTaken,
+    demosEligibleTeamGames: demoAggs.totalEligibleGames,
   };
 }
 
