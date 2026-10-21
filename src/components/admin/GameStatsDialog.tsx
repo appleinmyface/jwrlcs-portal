@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   fetchEligiblePlayers,
   fetchGameStats,
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { SimpleConfirm } from "@/components/admin/PlayerBits";
 import { StatFormDialog } from "@/components/admin/StatFormDialog";
+import { SavedDemoEditor } from "@/components/admin/SavedDemoEditor";
 
 export function GameStatsDialog({
   game,
@@ -35,6 +37,7 @@ export function GameStatsDialog({
   game: AdminGameBrief;
   onClose: () => void;
 }) {
+  const queryClient = useQueryClient();
   const [stats, setStats] = useState<PlayerGameStat[]>([]);
   const [eligible, setEligible] = useState<EligiblePlayer[]>([]);
   const [loading, setLoading] = useState(true);

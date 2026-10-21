@@ -357,69 +357,20 @@ export async function deleteGameStat(
 }
 
 /* ── Saved-game demolition corrections (correct_game_demolitions) ── */
-
-/**
- * One field correction for the saved-game demo editor. Mirrors the backend
- * `correct_game_demolitions` contract: `value` is present only for `set`;
- * `expected_value` and `expected_source` come from the latest stored row
- * (including explicit nulls) so the backend can detect stale values.
- */
-export interface DemoCorrectionInput {
-  player_id: string;
-  field: "demolitions_inflicted" | "demolitions_taken";
-  action: "set" | "clear" | "reset";
-  reason: string;
-  value?: number;
-  expected_value: number | null;
-  expected_source: string | null;
-}
-
-export interface CorrectGameDemolitionsResult {
-  games_updated: number;
-  statistics_updated: number;
-}
-
-/**
- * Submit related DEM/TAKEN edits on already-saved games through ONE
- * `correct_game_demolitions` RPC call. The caller passes a request_id (so
- * retries reuse the same id), the game_id, and the corrections array. The
- * backend resolves each action against the expected_value/expected_source
- * and refuses stale values. This never directly updates demo values or their
- * source columns — only the transactional function does.
- *
- * On a stale-value error, the caller should preserve the proposed edits,
- * reload current values, and require renewed review before resubmitting.
- */
-export async function correctGameDemolitions(input: {
-  request_id: string;
-  game_id: string;
-  corrections: DemoCorrectionInput[];
-}): Promise<{
-  data: CorrectGameDemolitionsResult | null;
-  error: string | null;
-  stale?: boolean;
-}> {
-  if (!isSupabaseConfigured)
-    return { data: null, error: "Database is not configured." };
-  const supabase = getSupabaseClient();
-  if (!supabase) return { data: null, error: "Database is not configured." };
-  const { data, error } = await supabase.rpc("correct_game_demolitions", {
-    request_id: input.request_id,
-    game_id: input.game_id,
-    corrections: input.corrections,
-  });
-  if (error) {
-    const msg = error.message ?? "";
-    // The backend signals stale expected values with a specific code/message;
-    // surface it as stale so the caller reloads and re-reviews.
-    const stale =
-      /stale|expected|concurr|42703|P0001|40001/i.test(msg) ||
-      error.code === "40001";
-    return { data: null, error: msg || "The correction failed.", stale };
-  }
-  return {
-    data: (data as CorrectGameDemolitionsResult) ?? null,
-    error: null,
-    stale: false,
-  };
-}
+//
+// The canonical correct_game_demolitions RPC client lives in
+// ./demolitionCorrections.ts (single implementation, consistent return shape
+// { data, error }, and isStaleError for stale-value detection from the
+// deployed contract's error code/message). It is re-exported here so existing
+// callers that imported it from the statistics module keep working. There is
+// no longer a second, divergent implementation in this file.
+export {
+  correctGameDemolitions,
+  isStaleError,
+  type CorrectGameDemolitionsPayload,
+  type CorrectGameDemolitionsResult,
+  type StoredDemoValue,
+} from "./demolitionCorrections";
+// Re-export the correction-entry shape used by callers that built inputs from
+// the shared demoOverrides contract (expected_value / expected_source).
+export type { DemolitionCorrectionEntry } from "@/lib/replay/demoOverrides";
