@@ -15,7 +15,11 @@
  * Nothing here mutates Supabase directly; it wraps the existing
  * importReplaySeries rpc() client.
  */
-import { importReplaySeries, type ReplayImportPayload, type ReplayImportResultData } from "@/lib/supabase/replayImport";
+import {
+  importReplaySeries,
+  type ReplayImportPayload,
+  type ReplayImportResultData,
+} from "@/lib/supabase/replayImport";
 
 /** A frozen submission: the exact payload + the UUID that identifies it. */
 export interface FrozenSubmission {
@@ -104,7 +108,10 @@ export async function submitWithRetry(
     }
     return { data: result.data, error: null };
   }
-  return { data: null, error: lastError ?? "The import timed out after retries." };
+  return {
+    data: null,
+    error: lastError ?? "The import timed out after retries.",
+  };
 }
 
 /** Race a promise against a timeout. Resolves to { data, error } or timeout. */
@@ -112,7 +119,10 @@ async function raceCall(
   call: Promise<{ data: ReplayImportResultData | null; error: string | null }>,
   timeoutMs: number,
   signal?: AbortSignal,
-): Promise<{ data: ReplayImportResultData | null; error: string | null | "timeout" }> {
+): Promise<{
+  data: ReplayImportResultData | null;
+  error: string | null | "timeout";
+}> {
   return new Promise((resolve) => {
     let settled = false;
     const timer = setTimeout(() => {

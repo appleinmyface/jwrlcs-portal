@@ -134,9 +134,7 @@ export function isManualId(id: StableGameId): boolean {
  * gets a stable id derived from its parser game_number (stable across reorders
  * because the id never changes even when the display number is reassigned).
  */
-export function buildInitialSeries(
-  replayGames: ReplayGame[],
-): SeriesGame[] {
+export function buildInitialSeries(replayGames: ReplayGame[]): SeriesGame[] {
   return replayGames.map((g) => ({
     kind: "replay" as const,
     stableId: replayStableId(g.game_number),
@@ -161,11 +159,17 @@ export function insertManualGame(
     manual: { ...manual, stableId },
   };
   const at = Math.max(0, Math.min(index, series.length));
-  return { series: [...series.slice(0, at), entry, ...series.slice(at)], stableId };
+  return {
+    series: [...series.slice(0, at), entry, ...series.slice(at)],
+    stableId,
+  };
 }
 
 /** Remove the game with the given stable id. Returns a new array. */
-export function removeGame(series: SeriesGame[], stableId: StableGameId): SeriesGame[] {
+export function removeGame(
+  series: SeriesGame[],
+  stableId: StableGameId,
+): SeriesGame[] {
   return series.filter((g) => g.stableId !== stableId);
 }
 
@@ -194,7 +198,9 @@ export function moveGame(
  * stable ids are the identity; this only produces the final `game_number` sent
  * to the backend. Returns a map of stableId -> display game number.
  */
-export function renumberSeries(series: SeriesGame[]): Map<StableGameId, number> {
+export function renumberSeries(
+  series: SeriesGame[],
+): Map<StableGameId, number> {
   const out = new Map<StableGameId, number>();
   series.forEach((g, i) => out.set(g.stableId, i + 1));
   return out;
@@ -204,7 +210,9 @@ export function renumberSeries(series: SeriesGame[]): Map<StableGameId, number> 
 
 /** A nonnegative integer check that rejects fractions and invalid numbers. */
 export function isWholeNonnegative(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && v >= 0;
+  return (
+    typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && v >= 0
+  );
 }
 
 /** True when a string is a non-empty trimmed reason (1–2000 chars). */
@@ -232,36 +240,60 @@ export interface ManualGameProblem {
  * distinct eligible players, three per team, are required.
  */
 export function validateManualGame(
-  manual: ManualGameEntry,
+  manual: Omit<ManualGameEntry, "stableId">,
   eligiblePlayerIds: Set<string>,
   teamIds: { blue: string; orange: string },
 ): ManualGameProblem[] {
   const problems: ManualGameProblem[] = [];
   if (!manual.blue_season_team_id)
-    problems.push({ field: "blue_season_team_id", message: "Select the blue team." });
+    problems.push({
+      field: "blue_season_team_id",
+      message: "Select the blue team.",
+    });
   if (!manual.orange_season_team_id)
-    problems.push({ field: "orange_season_team_id", message: "Select the orange team." });
+    problems.push({
+      field: "orange_season_team_id",
+      message: "Select the orange team.",
+    });
   if (
     manual.blue_season_team_id &&
     manual.orange_season_team_id &&
     manual.blue_season_team_id === manual.orange_season_team_id
   )
-    problems.push({ field: "teams", message: "Blue and orange must be different teams." });
+    problems.push({
+      field: "teams",
+      message: "Blue and orange must be different teams.",
+    });
 
   if (!isWholeNonnegative(manual.blue_score))
-    problems.push({ field: "blue_score", message: "Blue score must be a whole number (enter 0 explicitly)." });
+    problems.push({
+      field: "blue_score",
+      message: "Blue score must be a whole number (enter 0 explicitly).",
+    });
   if (!isWholeNonnegative(manual.orange_score))
-    problems.push({ field: "orange_score", message: "Orange score must be a whole number (enter 0 explicitly)." });
+    problems.push({
+      field: "orange_score",
+      message: "Orange score must be a whole number (enter 0 explicitly).",
+    });
   if (manual.blue_score === manual.orange_score)
     problems.push({ field: "score", message: "A game cannot end in a tie." });
 
   if (!hasExplicitTimezone(manual.played_at))
-    problems.push({ field: "played_at", message: "Played-at must include an explicit timezone." });
+    problems.push({
+      field: "played_at",
+      message: "Played-at must include an explicit timezone.",
+    });
   if (!isValidReason(manual.reason))
-    problems.push({ field: "reason", message: "A source/reason is required (1–2000 chars)." });
+    problems.push({
+      field: "reason",
+      message: "A source/reason is required (1–2000 chars).",
+    });
 
   if (manual.players.length !== 6)
-    problems.push({ field: "players", message: "Exactly six players are required (three per team)." });
+    problems.push({
+      field: "players",
+      message: "Exactly six players are required (three per team).",
+    });
 
   const seenPlayers = new Set<string>();
   let blueCount = 0;
@@ -272,9 +304,15 @@ export function validateManualGame(
       problems.push({ field: tag, message: "Select a player." });
     } else {
       if (eligiblePlayerIds.size > 0 && !eligiblePlayerIds.has(p.player_id))
-        problems.push({ field: tag, message: "Player is not an eligible roster member." });
+        problems.push({
+          field: tag,
+          message: "Player is not an eligible roster member.",
+        });
       if (seenPlayers.has(p.player_id))
-        problems.push({ field: tag, message: "Duplicate player — six distinct players required." });
+        problems.push({
+          field: tag,
+          message: "Duplicate player — six distinct players required.",
+        });
       seenPlayers.add(p.player_id);
     }
     if (!p.season_team_id) {
@@ -284,7 +322,10 @@ export function validateManualGame(
     } else if (p.season_team_id === teamIds.orange) {
       orangeCount++;
     } else {
-      problems.push({ field: tag, message: "Player's team must be one of the game's two teams." });
+      problems.push({
+        field: tag,
+        message: "Player's team must be one of the game's two teams.",
+      });
     }
     for (const [k, v] of [
       ["score", p.score],
@@ -294,7 +335,10 @@ export function validateManualGame(
       ["shots", p.shots],
     ] as const) {
       if (!isWholeNonnegative(v))
-        problems.push({ field: `${tag}.${k}`, message: `${k} must be a whole number (enter 0 explicitly).` });
+        problems.push({
+          field: `${tag}.${k}`,
+          message: `${k} must be a whole number (enter 0 explicitly).`,
+        });
     }
     // Optional demos: a number, if present, must be a nonnegative integer.
     // Blank (undefined/null) is valid and means unknown.
@@ -303,13 +347,22 @@ export function validateManualGame(
       ["demolitions_taken", p.demolitions_taken],
     ] as const) {
       if (v !== undefined && v !== null && !isWholeNonnegative(v))
-        problems.push({ field: `${tag}.${k}`, message: `${k} must be a whole number or left blank.` });
+        problems.push({
+          field: `${tag}.${k}`,
+          message: `${k} must be a whole number or left blank.`,
+        });
     }
   });
   if (blueCount !== 3)
-    problems.push({ field: "players", message: `Three blue players required (got ${blueCount}).` });
+    problems.push({
+      field: "players",
+      message: `Three blue players required (got ${blueCount}).`,
+    });
   if (orangeCount !== 3)
-    problems.push({ field: "players", message: `Three orange players required (got ${orangeCount}).` });
+    problems.push({
+      field: "players",
+      message: `Three orange players required (got ${orangeCount}).`,
+    });
 
   return problems;
 }
@@ -336,7 +389,9 @@ export function validateSeriesOrder(
     return problems;
   }
   if (series.length > bestOf) {
-    problems.push({ message: `The series has ${series.length} games but is best-of-${bestOf}.` });
+    problems.push({
+      message: `The series has ${series.length} games but is best-of-${bestOf}.`,
+    });
   }
   const winsNeeded = Math.floor(bestOf / 2) + 1;
   let homeWins = 0;
@@ -354,7 +409,9 @@ export function validateSeriesOrder(
       orange = g.manual.orange_score;
     }
     if (blue === orange) {
-      problems.push({ message: `Game ${displayNumber} is tied — a game cannot end in a tie.` });
+      problems.push({
+        message: `Game ${displayNumber} is tied — a game cannot end in a tie.`,
+      });
     }
     if (clinched) {
       problems.push({
@@ -487,22 +544,24 @@ export function buildManualGamePayload(
   manual: ManualGameEntry,
   gameNumber: number,
 ): ManualGamePayload {
-  const player_statistics: ManualPlayerStatPayload[] = manual.players.map((p) => {
-    const row: ManualPlayerStatPayload = {
-      player_id: p.player_id,
-      season_team_id: p.season_team_id,
-      score: p.score,
-      goals: p.goals,
-      assists: p.assists,
-      saves: p.saves,
-      shots: p.shots,
-    };
-    if (typeof p.demolitions_inflicted === "number")
-      row.demolitions_inflicted = p.demolitions_inflicted;
-    if (typeof p.demolitions_taken === "number")
-      row.demolitions_taken = p.demolitions_taken;
-    return row;
-  });
+  const player_statistics: ManualPlayerStatPayload[] = manual.players.map(
+    (p) => {
+      const row: ManualPlayerStatPayload = {
+        player_id: p.player_id,
+        season_team_id: p.season_team_id,
+        score: p.score,
+        goals: p.goals,
+        assists: p.assists,
+        saves: p.saves,
+        shots: p.shots,
+      };
+      if (typeof p.demolitions_inflicted === "number")
+        row.demolitions_inflicted = p.demolitions_inflicted;
+      if (typeof p.demolitions_taken === "number")
+        row.demolitions_taken = p.demolitions_taken;
+      return row;
+    },
+  );
   return {
     game_number: gameNumber,
     blue_season_team_id: manual.blue_season_team_id,

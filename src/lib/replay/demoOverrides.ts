@@ -79,23 +79,26 @@ export interface DemolitionCorrectionEntry {
 
 /** True when an override state represents an active override (not a no-op). */
 export function isOverrideActive(state: DemoOverrideState): boolean {
-  if (state.action === "set") return state.value !== null && isWhole(state.value);
+  if (state.action === "set")
+    return state.value !== null && isWhole(state.value);
   return state.reason.trim().length > 0;
 }
 
 function isWhole(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && v >= 0;
+  return (
+    typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && v >= 0
+  );
 }
 
 /** Validate one field's override state. Returns an error message or null. */
-export function validateDemoOverride(
-  state: DemoOverrideState,
-): string | null {
+export function validateDemoOverride(state: DemoOverrideState): string | null {
   const reason = state.reason.trim();
   if (reason.length < 1) return "A reason is required for this override.";
-  if (reason.length > 2000) return "The reason must be 2000 characters or fewer.";
+  if (reason.length > 2000)
+    return "The reason must be 2000 characters or fewer.";
   if (state.action === "set") {
-    if (state.value === null) return "Enter a whole number (0 or more) for a set action.";
+    if (state.value === null)
+      return "Enter a whole number (0 or more) for a set action.";
     if (!isWhole(state.value))
       return "Demolitions must be a whole number (0 or more); fractions are not accepted.";
   }
@@ -163,7 +166,10 @@ export function serializeDemoOverrides(
       action: overrides.demolitions_inflicted.action,
       reason: overrides.demolitions_inflicted.reason.trim(),
     };
-    if (overrides.demolitions_inflicted.action === "set" && isWhole(overrides.demolitions_inflicted.value))
+    if (
+      overrides.demolitions_inflicted.action === "set" &&
+      isWhole(overrides.demolitions_inflicted.value)
+    )
       e.value = overrides.demolitions_inflicted.value;
     out.push(e);
   }
@@ -174,7 +180,10 @@ export function serializeDemoOverrides(
       action: overrides.demolitions_taken.action,
       reason: overrides.demolitions_taken.reason.trim(),
     };
-    if (overrides.demolitions_taken.action === "set" && isWhole(overrides.demolitions_taken.value))
+    if (
+      overrides.demolitions_taken.action === "set" &&
+      isWhole(overrides.demolitions_taken.value)
+    )
       e.value = overrides.demolitions_taken.value;
     out.push(e);
   }
@@ -187,10 +196,12 @@ export function serializeDemoOverrides(
  * undefined) so the server resolves the action; for a non-overridden field,
  * the verified parser value is kept. Returns the updated row.
  */
-export function applyDemoOverridesToStatRow<T extends {
-  demolitions_inflicted?: number | null;
-  demolitions_taken?: number | null;
-}>(
+export function applyDemoOverridesToStatRow<
+  T extends {
+    demolitions_inflicted?: number | null;
+    demolitions_taken?: number | null;
+  },
+>(
   row: T,
   overrides: PlayerDemoOverrides,
   parserInflicted: number | null,

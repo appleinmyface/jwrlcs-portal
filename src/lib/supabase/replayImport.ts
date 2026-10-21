@@ -621,9 +621,7 @@ export async function buildReplayImportPayload(
   // fabricated for manual games. The mixed array is typed as unknown[] because
   // manual games intentionally omit the replay-only keys of ImportGamePayload.
   const allGames: unknown[] =
-    manualGames && manualGames.length > 0
-      ? [...games, ...manualGames]
-      : games;
+    manualGames && manualGames.length > 0 ? [...games, ...manualGames] : games;
 
   return {
     match_id: matchId,

@@ -52,7 +52,10 @@ export interface CorrectGameDemolitionsResult {
 
 export async function correctGameDemolitions(
   payload: CorrectGameDemolitionsPayload,
-): Promise<{ data: CorrectGameDemolitionsResult | null; error: string | null }> {
+): Promise<{
+  data: CorrectGameDemolitionsResult | null;
+  error: string | null;
+}> {
   if (!isSupabaseConfigured)
     return { data: null, error: "Database is not configured." };
   const supabase = getSupabaseClient();

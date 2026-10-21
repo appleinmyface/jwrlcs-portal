@@ -105,8 +105,7 @@ export function DemoOverrideControl({
               const n = Number(e.target.value);
               onChange({
                 ...state,
-                value:
-                  Number.isFinite(n) && n >= 0 ? Math.floor(n) : null,
+                value: Number.isFinite(n) && n >= 0 ? Math.floor(n) : null,
               });
             }}
             className="h-8 w-20 text-right text-sm tabular-nums"

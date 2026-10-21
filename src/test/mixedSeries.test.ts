@@ -64,7 +64,9 @@ function mkReplayGame(n: number): ReplayGame {
   } as ReplayGame;
 }
 
-function mkManualEntry(over: Partial<ManualGameEntry> = {}): Omit<ManualGameEntry, "stableId"> {
+function mkManualEntry(
+  over: Partial<ManualGameEntry> = {},
+): Omit<ManualGameEntry, "stableId"> {
   return {
     blue_season_team_id: "st-home",
     orange_season_team_id: "st-away",
@@ -72,23 +74,27 @@ function mkManualEntry(over: Partial<ManualGameEntry> = {}): Omit<ManualGameEntr
     orange_score: 2,
     played_at: "2026-10-21T19:00:00-04:00",
     reason: "Game 4 replay unavailable; entered from postgame scoreboard.",
-    players: [1, 2, 3].map((n) => ({
-      player_id: `p-b${n}`,
-      season_team_id: "st-home",
-      score: 100,
-      goals: 1,
-      assists: 0,
-      saves: 0,
-      shots: 2,
-    })).concat([1, 2, 3].map((n) => ({
-      player_id: `p-o${n}`,
-      season_team_id: "st-away",
-      score: 100,
-      goals: 0,
-      assists: 1,
-      saves: 1,
-      shots: 1,
-    }))),
+    players: [1, 2, 3]
+      .map((n) => ({
+        player_id: `p-b${n}`,
+        season_team_id: "st-home",
+        score: 100,
+        goals: 1,
+        assists: 0,
+        saves: 0,
+        shots: 2,
+      }))
+      .concat(
+        [1, 2, 3].map((n) => ({
+          player_id: `p-o${n}`,
+          season_team_id: "st-away",
+          score: 100,
+          goals: 0,
+          assists: 1,
+          saves: 1,
+          shots: 1,
+        })),
+      ),
     ...over,
   };
 }
@@ -99,14 +105,24 @@ describe("mixedSeries — stable ids + ordering", () => {
     let series = buildInitialSeries(replays);
     expect(series.length).toBe(6);
     // Insert a manual game between the 3rd and 4th uploaded replays.
-    const { series: withManual, stableId } = insertManualGame(series, mkManualEntry(), 3);
+    const { series: withManual, stableId } = insertManualGame(
+      series,
+      mkManualEntry(),
+      3,
+    );
     expect(withManual.length).toBe(7);
     expect(isManualId(stableId)).toBe(true);
     // The replay games keep their original stable ids (not renumbered).
-    const replayIds = withManual.filter((g) => g.kind === "replay").map((g) => g.stableId);
+    const replayIds = withManual
+      .filter((g) => g.kind === "replay")
+      .map((g) => g.stableId);
     expect(replayIds).toEqual([
-      replayStableId(1), replayStableId(2), replayStableId(3),
-      replayStableId(4), replayStableId(5), replayStableId(6),
+      replayStableId(1),
+      replayStableId(2),
+      replayStableId(3),
+      replayStableId(4),
+      replayStableId(5),
+      replayStableId(6),
     ]);
     // Display numbers are reassigned consecutively from 1.
     const numbers = renumberSeries(withManual);
@@ -118,22 +134,36 @@ describe("mixedSeries — stable ids + ordering", () => {
   it("removing/reordering never moves another game's stable id", () => {
     const replays = [1, 2, 3].map(mkReplayGame);
     const series = buildInitialSeries(replays);
-    const { series: withManual, stableId } = insertManualGame(series, mkManualEntry(), 1);
+    const { series: withManual, stableId } = insertManualGame(
+      series,
+      mkManualEntry(),
+      1,
+    );
     // Move the manual game to the end.
     const moved = moveGame(withManual, 1, 3);
     expect(moved.map((g) => g.stableId)).toEqual([
-      replayStableId(1), replayStableId(2), replayStableId(3), stableId,
+      replayStableId(1),
+      replayStableId(2),
+      replayStableId(3),
+      stableId,
     ]);
     // Remove the manual game; replay ids are untouched.
     const removed = removeGame(moved, stableId);
     expect(removed.map((g) => g.stableId)).toEqual([
-      replayStableId(1), replayStableId(2), replayStableId(3),
+      replayStableId(1),
+      replayStableId(2),
+      replayStableId(3),
     ]);
   });
 
   it("manual payload omits every forbidden replay-only key", () => {
-    const payload = buildManualGamePayload(mkManualEntry() as ManualGameEntry, 4);
-    const present = forbiddenKeysPresent(payload as unknown as Record<string, unknown>);
+    const payload = buildManualGamePayload(
+      mkManualEntry() as ManualGameEntry,
+      4,
+    );
+    const present = forbiddenKeysPresent(
+      payload as unknown as Record<string, unknown>,
+    );
     expect(present).toEqual([]);
     // Sanity: the contract's full forbidden list is what we check against.
     expect(REPLAY_ONLY_KEYS).toContain("sha256");
@@ -149,9 +179,19 @@ describe("mixedSeries — stable ids + ordering", () => {
         // index 0: inflicted=0 (real zero), taken=undefined (blank)
         // index 1: inflicted=undefined (blank), taken=0 (real zero)
         demolitions_inflicted:
-          i === 0 ? 0 : i === 1 ? undefined : (p as { demolitions_inflicted?: number | null }).demolitions_inflicted ?? null,
+          i === 0
+            ? 0
+            : i === 1
+              ? undefined
+              : ((p as { demolitions_inflicted?: number | null })
+                  .demolitions_inflicted ?? null),
         demolitions_taken:
-          i === 0 ? undefined : i === 1 ? 0 : (p as { demolitions_taken?: number | null }).demolitions_taken ?? null,
+          i === 0
+            ? undefined
+            : i === 1
+              ? 0
+              : ((p as { demolitions_taken?: number | null })
+                  .demolitions_taken ?? null),
       })),
     }) as ManualGameEntry;
     const payload = buildManualGamePayload(entry, 4);
@@ -186,7 +226,11 @@ describe("mixedSeries — stable ids + ordering", () => {
 describe("demoOverrides — Set/Clear/Reset contract", () => {
   it("set emits value + reason; clear emits action only; reset restores parser", () => {
     const overrides: PlayerDemoOverrides = {
-      demolitions_inflicted: { action: "set", value: 5, reason: "Scoreboard correction" },
+      demolitions_inflicted: {
+        action: "set",
+        value: 5,
+        reason: "Scoreboard correction",
+      },
       demolitions_taken: emptyPlayerDemoOverrides().demolitions_taken,
     };
     const entries = serializeDemoOverrides("p-1", overrides, 2, 0);
@@ -200,7 +244,11 @@ describe("demoOverrides — Set/Clear/Reset contract", () => {
     });
     // Clear → effective null, no value key.
     const cleared: PlayerDemoOverrides = {
-      demolitions_inflicted: { action: "clear", value: null, reason: "Unknown" },
+      demolitions_inflicted: {
+        action: "clear",
+        value: null,
+        reason: "Unknown",
+      },
       demolitions_taken: emptyPlayerDemoOverrides().demolitions_taken,
     };
     const clearEntries = serializeDemoOverrides("p-1", cleared, 2, 0);
@@ -231,10 +279,18 @@ describe("demoOverrides — Set/Clear/Reset contract", () => {
   });
 
   it("a reason is required for every field action", () => {
-    expect(validateDemoOverride({ action: "set", value: 1, reason: "" })).not.toBeNull();
-    expect(validateDemoOverride({ action: "set", value: 1, reason: "ok" })).toBeNull();
-    expect(validateDemoOverride({ action: "set", value: -1, reason: "ok" })).not.toBeNull();
-    expect(validateDemoOverride({ action: "set", value: 1.5, reason: "ok" })).not.toBeNull();
+    expect(
+      validateDemoOverride({ action: "set", value: 1, reason: "" }),
+    ).not.toBeNull();
+    expect(
+      validateDemoOverride({ action: "set", value: 1, reason: "ok" }),
+    ).toBeNull();
+    expect(
+      validateDemoOverride({ action: "set", value: -1, reason: "ok" }),
+    ).not.toBeNull();
+    expect(
+      validateDemoOverride({ action: "set", value: 1.5, reason: "ok" }),
+    ).not.toBeNull();
   });
 
   it("corrections carry expected_value and expected_source (including explicit nulls)", () => {

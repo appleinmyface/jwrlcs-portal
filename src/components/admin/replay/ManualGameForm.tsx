@@ -36,7 +36,10 @@ import {
   isWholeNonnegative,
 } from "@/lib/replay/mixedSeries";
 import type { SeasonTeamOption } from "@/lib/supabase/schedule";
-import { SearchablePlayerSelect } from "@/components/admin/SearchablePlayerSelect";
+import {
+  SearchablePlayerSelect,
+  toEligibleOptions,
+} from "@/components/admin/SearchablePlayerSelect";
 import type { EligiblePlayer } from "@/lib/supabase/statistics";
 
 const REQUIRED_STATS = ["score", "goals", "assists", "saves", "shots"] as const;
@@ -128,14 +131,7 @@ export function ManualGameForm({
     [teamOptions],
   );
   const eligibleOptions = useMemo(
-    () =>
-      eligiblePlayers.map((p) => ({
-        value: p.player_id,
-        label: p.display_name,
-        seasonTeamId: p.season_team_id,
-        role: p.membership_role,
-        isCaptain: p.is_captain,
-      })),
+    () => toEligibleOptions(eligiblePlayers),
     [eligiblePlayers],
   );
 
@@ -180,7 +176,9 @@ export function ManualGameForm({
         saves: r.saves ?? NaN,
         shots: r.shots ?? NaN,
         demolitions_inflicted:
-          r.demolitions_inflicted === null ? undefined : r.demolitions_inflicted,
+          r.demolitions_inflicted === null
+            ? undefined
+            : r.demolitions_inflicted,
         demolitions_taken:
           r.demolitions_taken === null ? undefined : r.demolitions_taken,
       })),
@@ -188,7 +186,9 @@ export function ManualGameForm({
   }
 
   const updateRow = (i: number, patch: Partial<PlayerRow>) =>
-    setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+    setRows((prev) =>
+      prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)),
+    );
 
   const setStat = (
     i: number,
@@ -263,9 +263,7 @@ export function ManualGameForm({
             onValueChange={(v) => {
               setBlueId(v);
               setRows((prev) =>
-                prev.map((r, i) =>
-                  i < 3 ? { ...r, season_team_id: v } : r,
-                ),
+                prev.map((r, i) => (i < 3 ? { ...r, season_team_id: v } : r)),
               );
             }}
           >
@@ -288,9 +286,7 @@ export function ManualGameForm({
             onValueChange={(v) => {
               setOrangeId(v);
               setRows((prev) =>
-                prev.map((r, i) =>
-                  i >= 3 ? { ...r, season_team_id: v } : r,
-                ),
+                prev.map((r, i) => (i >= 3 ? { ...r, season_team_id: v } : r)),
               );
             }}
           >
@@ -375,7 +371,9 @@ export function ManualGameForm({
               <div
                 key={i}
                 className={`rounded-md border p-2 ${
-                  isBlue ? "border-primary-2/40 bg-primary-2/5" : "border-warning/30 bg-warning/5"
+                  isBlue
+                    ? "border-primary-2/40 bg-primary-2/5"
+                    : "border-warning/30 bg-warning/5"
                 }`}
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -389,9 +387,7 @@ export function ManualGameForm({
                   options={eligibleOptions}
                   value={r.player_id}
                   onChange={(pid) => {
-                    const ep = eligiblePlayers.find(
-                      (p) => p.player_id === pid,
-                    );
+                    const ep = eligiblePlayers.find((p) => p.player_id === pid);
                     updateRow(i, {
                       player_id: pid,
                       season_team_id: ep?.season_team_id ?? r.season_team_id,
