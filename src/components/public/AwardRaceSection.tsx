@@ -10,7 +10,10 @@
  * design system with restrained gold accents; no custom color classes.
  */
 import { useMemo } from "react";
-import type { PublicSnapshot, SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import type {
+  PublicSnapshot,
+  SnapshotIndexes,
+} from "@/lib/supabase/publicSnapshotTypes";
 import {
   computeAwardRaces,
   computePlayerAwardMetrics,

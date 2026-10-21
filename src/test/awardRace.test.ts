@@ -145,7 +145,11 @@ function mkStat(
     is_mvp: goals > 0,
   };
 }
-function mkMembership(playerId: string, st: string, role = "starter"): PubMembership {
+function mkMembership(
+  playerId: string,
+  st: string,
+  role = "starter",
+): PubMembership {
   return {
     id: `mem-${playerId}-${st}`,
     season_id: "s1",
@@ -172,16 +176,14 @@ function buildSnapshot(opts: {
 }): PublicSnapshot {
   const seriesCount = opts.seriesCount ?? 4;
   const statRowsPerTeam = opts.statRowsPerTeam ?? 3;
-  const players =
-    opts.players ??
-    [
-      { id: "P1", mmr: 1500 },
-      { id: "P2", mmr: 1450 },
-      { id: "P3", mmr: 1400 },
-      { id: "P4", mmr: 1350 },
-      { id: "P5", mmr: 1300 },
-      { id: "P6", mmr: 1250 },
-    ];
+  const players = opts.players ?? [
+    { id: "P1", mmr: 1500 },
+    { id: "P2", mmr: 1450 },
+    { id: "P3", mmr: 1400 },
+    { id: "P4", mmr: 1350 },
+    { id: "P5", mmr: 1300 },
+    { id: "P6", mmr: 1250 },
+  ];
   const teams = ["T1", "T2"].map(mkTeam);
   const seasonTeams = teams.map((t) => t.id).map(mkSeasonTeam);
   const stA = "st-T1";
@@ -236,7 +238,9 @@ function buildSnapshot(opts: {
   }
 
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
@@ -266,9 +270,15 @@ describe("tieAwarePercentile", () => {
 
 describe("isRegularSeasonMatch", () => {
   it("excludes playoffs, exhibitions, draft, spectators", () => {
-    expect(isRegularSeasonMatch(mkMatch("m", "playoff", "a", "b", "a"))).toBe(false);
-    expect(isRegularSeasonMatch(mkMatch("m", "exhibition", "a", "b", "a"))).toBe(false);
-    expect(isRegularSeasonMatch(mkMatch("m", "draft", "a", "b", "a"))).toBe(false);
+    expect(isRegularSeasonMatch(mkMatch("m", "playoff", "a", "b", "a"))).toBe(
+      false,
+    );
+    expect(
+      isRegularSeasonMatch(mkMatch("m", "exhibition", "a", "b", "a")),
+    ).toBe(false);
+    expect(isRegularSeasonMatch(mkMatch("m", "draft", "a", "b", "a"))).toBe(
+      false,
+    );
     expect(isRegularSeries()).toBe(true);
   });
   function isRegularSeries() {
@@ -351,7 +361,9 @@ describe("computeAwardRaces — eligibility gates", () => {
     if (mvp?.kind === "active") {
       // With 16 shots, shootingPct gate fails → developing (unless a player
       // hit 20; here max is 4 games × 4 shots = 16).
-      expect(mvp.status === "developing" || mvp.candidates.length < 3).toBe(true);
+      expect(mvp.status === "developing" || mvp.candidates.length < 3).toBe(
+        true,
+      );
     }
   });
 });
@@ -394,7 +406,9 @@ describe("computeAwardRaces — search/filter independence", () => {
     const mvp1 = byId.get("regularSeasonMvp");
     const mvp2 = byId2.get("regularSeasonMvp");
     if (mvp1?.kind === "active" && mvp2?.kind === "active") {
-      expect(JSON.stringify(mvp1.candidates)).toBe(JSON.stringify(mvp2.candidates));
+      expect(JSON.stringify(mvp1.candidates)).toBe(
+        JSON.stringify(mvp2.candidates),
+      );
     }
   });
 });

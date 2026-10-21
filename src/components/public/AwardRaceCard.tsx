@@ -17,9 +17,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, Info, Trophy } from "lucide-react";
-import {
-  cn,
-} from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import {
   teamNameForSeasonTeam,
   teamSlugForSeasonTeam,
@@ -264,7 +262,11 @@ function Explanation({ candidate }: { candidate: AwardCandidate }) {
       </p>
     );
   }
-  return <p>Strongest: {a.label} ({a.weight}%).</p>;
+  return (
+    <p>
+      Strongest: {a.label} ({a.weight}%).
+    </p>
+  );
 }
 
 /* ── developing / eligibility notices ── */
@@ -321,7 +323,10 @@ function InformationalCard({
           <Info className="h-3 w-3" aria-hidden="true" /> Informational
         </span>
       </div>
-      <h3 id={`award-${award.id}-title`} className="text-display text-sm font-bold text-foreground">
+      <h3
+        id={`award-${award.id}-title`}
+        className="text-display text-sm font-bold text-foreground"
+      >
         {award.name}
       </h3>
       <p className="mt-2 text-xs text-muted">{award.reason}</p>
@@ -356,7 +361,8 @@ function ScoringExpansion({ award }: { award: ActiveAwardDef }) {
         aria-controls={`award-${award.id}-scoring`}
         className="touch-target inline-flex items-center gap-1 rounded border border-border bg-card-2 px-2 py-1 text-[11px] font-medium text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <Info className="h-3 w-3" aria-hidden="true" /> Scoring &amp; eligibility
+        <Info className="h-3 w-3" aria-hidden="true" /> Scoring &amp;
+        eligibility
         <ChevronDown
           className={cn("h-3 w-3 transition-transform", open && "rotate-180")}
           aria-hidden="true"
@@ -372,17 +378,23 @@ function ScoringExpansion({ award }: { award: ActiveAwardDef }) {
           </p>
           <p className="mb-2">
             Each metric is converted to a tie-aware percentile within this
-            award&rsquo;s qualified season population: for N &gt; 1,
-            percentile = 100 × (count strictly below + (count equal − 1) / 2) /
-            (N − 1). An identical-value population is neutral at 50. Lower-is-better
-            metrics use 100 − percentile.
+            award&rsquo;s qualified season population: for N &gt; 1, percentile
+            = 100 × (count strictly below + (count equal − 1) / 2) / (N − 1). An
+            identical-value population is neutral at 50. Lower-is-better metrics
+            use 100 − percentile.
           </p>
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="text-foreground/80">
-                <th scope="col" className="py-1 pr-2 font-semibold">Metric</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">Weight</th>
-                <th scope="col" className="py-1 font-semibold">Direction</th>
+                <th scope="col" className="py-1 pr-2 font-semibold">
+                  Metric
+                </th>
+                <th scope="col" className="py-1 pr-2 font-semibold">
+                  Weight
+                </th>
+                <th scope="col" className="py-1 font-semibold">
+                  Direction
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -391,7 +403,9 @@ function ScoringExpansion({ award }: { award: ActiveAwardDef }) {
                   <td className="py-1 pr-2">{w.label}</td>
                   <td className="py-1 pr-2 tnum">{w.weight}%</td>
                   <td className="py-1">
-                    {w.direction === "lower" ? "Lower is better" : "Higher is better"}
+                    {w.direction === "lower"
+                      ? "Lower is better"
+                      : "Higher is better"}
                   </td>
                 </tr>
               ))}

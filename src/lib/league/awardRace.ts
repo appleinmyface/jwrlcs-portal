@@ -63,7 +63,9 @@ export function isCompleteTeamAppearance(
   rows: { season_team_id: string | null }[],
   teamId: string,
 ): boolean {
-  return rows.filter((r) => r.season_team_id === teamId).length === AWARD_TEAM_SIZE;
+  return (
+    rows.filter((r) => r.season_team_id === teamId).length === AWARD_TEAM_SIZE
+  );
 }
 
 /** Completed regular-season games in the snapshot, keyed by id. */
@@ -143,10 +145,7 @@ export function getMetricValue(
 }
 
 /** Sample count for a metric's `minSamples` gate. */
-function metricSampleCount(
-  m: PlayerAwardMetrics,
-  key: AwardMetricKey,
-): number {
+function metricSampleCount(m: PlayerAwardMetrics, key: AwardMetricKey): number {
   switch (key) {
     case "shootingPct":
       return m.totalShots;
@@ -166,9 +165,10 @@ export function computePlayerAwardMetrics(
 ): Map<string, PlayerAwardMetrics> {
   const eligibleGames = collectEligibleGames(snap, indexes);
   const statsByGame = indexes.statisticsByGameId;
-  const byPlayer = new Map<string, PlayerAwardMetrics>();
 
-  // Accumulators held separately to keep PlayerAwardMetrics flat.
+  // Accumulators held separately to keep PlayerAwardMetrics flat. The map
+  // stores Acc objects during accumulation; a clean PlayerAwardMetrics map is
+  // returned at the end.
   interface Acc {
     m: PlayerAwardMetrics;
     seriesSet: Set<string>;
@@ -179,6 +179,7 @@ export function computePlayerAwardMetrics(
     playerSv: number;
     teamSv: number;
   }
+  const byPlayer = new Map<string, Acc>();
 
   const ensure = (playerId: string): Acc => {
     let acc = byPlayer.get(playerId);
@@ -217,8 +218,8 @@ export function computePlayerAwardMetrics(
     return acc;
   };
 
-  for (const [gameId, game] of eligibleGames) {
-    const rows = statsByGame.get(gameId) ?? [];
+  for (const [, game] of eligibleGames) {
+    const rows = statsByGame.get(game.id) ?? [];
     const teamRowCount = new Map<string, number>();
     for (const s of rows) {
       if (s.season_team_id == null) continue;
@@ -242,8 +243,12 @@ export function computePlayerAwardMetrics(
       acc.m.appearances++;
       acc.seriesSet.add(game.match_id);
 
-      const teamScore = isBlue ? game.blue_score ?? 0 : game.orange_score ?? 0;
-      const oppScore = isBlue ? game.orange_score ?? 0 : game.blue_score ?? 0;
+      const teamScore = isBlue
+        ? (game.blue_score ?? 0)
+        : (game.orange_score ?? 0);
+      const oppScore = isBlue
+        ? (game.orange_score ?? 0)
+        : (game.blue_score ?? 0);
       acc.m.teamGoalsConcededPerGame += oppScore;
       acc.m.teamGoalsPerGame += teamScore;
       if (game.winner_season_team_id === teamId) acc.m.teamWinPct += 1;
@@ -277,9 +282,10 @@ export function computePlayerAwardMetrics(
     }
   }
 
+  const out = new Map<string, PlayerAwardMetrics>();
   for (const acc of byPlayer.values()) {
-    const ap = acc.m.appearances;
     const m = acc.m;
+    const ap = m.appearances;
     m.seriesCount = acc.seriesSet.size;
     if (ap > 0) {
       m.goalsPerGame = m.goalsPerGame / ap;
@@ -291,13 +297,17 @@ export function computePlayerAwardMetrics(
       m.teamGoalsPerGame = m.teamGoalsPerGame / ap;
       m.teamWinPct = (m.teamWinPct / ap) * 100;
     }
-    m.shootingPct = m.totalShots > 0 ? (m.totalGoals / m.totalShots) * 100 : null;
-    m.shareTeamGoalsAssists = acc.teamGA > 0 ? (acc.playerGA / acc.teamGA) * 100 : null;
+    m.shootingPct =
+      m.totalShots > 0 ? (m.totalGoals / m.totalShots) * 100 : null;
+    m.shareTeamGoalsAssists =
+      acc.teamGA > 0 ? (acc.playerGA / acc.teamGA) * 100 : null;
     m.shareTeamAssists = acc.teamA > 0 ? (acc.playerA / acc.teamA) * 100 : null;
-    m.shareTeamSaves = acc.teamSv > 0 ? (acc.playerSv / acc.teamSv) * 100 : null;
+    m.shareTeamSaves =
+      acc.teamSv > 0 ? (acc.playerSv / acc.teamSv) * 100 : null;
+    out.set(m.playerId, m);
   }
 
-  return byPlayer;
+  return out;
 }
 
 /**
@@ -325,7 +335,12 @@ export interface AwardCandidate {
   /** Unrounded race score (0–100). */
   raceScore: number;
   /** Strongest weighted components for the deterministic explanation. */
-  topContributors: { label: string; weight: number; value: number; pct: number }[];
+  topContributors: {
+    label: string;
+    weight: number;
+    value: number;
+    pct: number;
+  }[];
   games: number;
   series: number;
 }
@@ -369,7 +384,7 @@ function qualifiesForAward(
 /** Assign shared ranks (1, 2, 2, 4…) by descending score. */
 function assignRanks<T extends { raceScore: number; playerId: string }>(
   sorted: T[],
-): T[] {
+): (T & { rank: number })[] {
   let prevScore: number | null = null;
   let prevRank = 0;
   return sorted.map((row, i) => {
@@ -425,7 +440,12 @@ function computeActiveRace(
       let pct = tieAwarePercentile(popValues.get(metric.key)!, v);
       if (metric.direction === "lower") pct = 100 - pct;
       raceScore += (pct * metric.weight) / 100;
-      contributors.push({ label: metric.label, weight: metric.weight, value: v, pct });
+      contributors.push({
+        label: metric.label,
+        weight: metric.weight,
+        value: v,
+        pct,
+      });
     }
     contributors.sort((a, b) => {
       const ca = (b.pct * b.weight) / 100;
@@ -443,7 +463,8 @@ function computeActiveRace(
   });
 
   scored.sort((a, b) => {
-    if (Math.abs(b.raceScore - a.raceScore) > 1e-12) return b.raceScore - a.raceScore;
+    if (Math.abs(b.raceScore - a.raceScore) > 1e-12)
+      return b.raceScore - a.raceScore;
     return a.playerId.localeCompare(b.playerId);
   });
 
@@ -453,7 +474,9 @@ function computeActiveRace(
   const tiedAtCutoff =
     cutoffScore == null
       ? 0
-      : ranked.slice(3).filter((r) => Math.abs(r.raceScore - cutoffScore) < 1e-12).length;
+      : ranked
+          .slice(3)
+          .filter((r) => Math.abs(r.raceScore - cutoffScore) < 1e-12).length;
 
   return {
     kind: "active",
@@ -476,7 +499,8 @@ function highestMmrBySeasonTeam(
   for (const mem of snap.memberships) {
     if ((mem.membership_status ?? "").toLowerCase() !== "active") continue;
     if (mem.ended_at !== null || !mem.season_team_id) continue;
-    const rating = indexes.playersById.get(mem.player_id)?.official_jwrl_rating ?? null;
+    const rating =
+      indexes.playersById.get(mem.player_id)?.official_jwrl_rating ?? null;
     if (rating == null || !Number.isFinite(rating)) continue;
     const cur = out.get(mem.season_team_id);
     if (cur == null || rating > cur) out.set(mem.season_team_id, rating);
@@ -519,7 +543,8 @@ function computeSecondManRace(
 
   const eligible: AwardCandidate[] = [];
   for (const c of mvpResult.candidates) {
-    const rating = indexes.playersById.get(c.playerId)?.official_jwrl_rating ?? null;
+    const rating =
+      indexes.playersById.get(c.playerId)?.official_jwrl_rating ?? null;
     if (rating == null || !Number.isFinite(rating)) continue;
     const teamId = teamByPlayer.get(c.playerId) ?? null;
     if (!teamId) continue;
@@ -529,7 +554,8 @@ function computeSecondManRace(
     eligible.push({ ...c, rank: 0 });
   }
   eligible.sort((a, b) => {
-    if (Math.abs(b.raceScore - a.raceScore) > 1e-12) return b.raceScore - a.raceScore;
+    if (Math.abs(b.raceScore - a.raceScore) > 1e-12)
+      return b.raceScore - a.raceScore;
     return a.playerId.localeCompare(b.playerId);
   });
 
