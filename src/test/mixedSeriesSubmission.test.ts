@@ -265,7 +265,7 @@ describe("mixed-series submission boundary (6 replays + manual Game 4)", () => {
     expect("parser_result" in manual).toBe(false);
     expect("sha256" in manual).toBe(false);
     expect("source_filename" in manual).toBe(false);
-    expect((manual.player_statistics as unknown[])).toHaveLength(6);
+    expect(manual.player_statistics as unknown[]).toHaveLength(6);
 
     // Replay evidence preserved: each replay game keeps its parser_result + sha256.
     const replaySent = sentGames.filter((g) => "parser_result" in g);
@@ -409,9 +409,9 @@ describe("mixed-series submission boundary (6 replays + manual Game 4)", () => {
 
     expect(rpcMock).toHaveBeenCalledTimes(1);
     expect(rpcMock.mock.calls[0][0]).toBe("import_replay_series");
-    const sentGames = (rpcMock.mock.calls[0][1].payload.games as Array<
+    const sentGames = rpcMock.mock.calls[0][1].payload.games as Array<
       Record<string, unknown>
-    >);
+    >;
 
     // Seven games, each exactly once, array position + 1 === game_number.
     expect(sentGames).toHaveLength(7);
@@ -433,7 +433,7 @@ describe("mixed-series submission boundary (6 replays + manual Game 4)", () => {
     expect("source" in manual).toBe(false);
     expect("reason" in manual).toBe(false);
     // Exactly six player_statistics rows.
-    expect((manual.player_statistics as unknown[])).toHaveLength(6);
+    expect(manual.player_statistics as unknown[]).toHaveLength(6);
 
     // The six replay games keep their independent evidence + final order.
     const replaySent = sentGames.filter((g) => "parser_result" in g);
