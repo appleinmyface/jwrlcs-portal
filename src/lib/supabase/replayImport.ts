@@ -296,10 +296,13 @@ export async function buildReplayImportPayload(
   // manual games (legacy behavior).
   const { finalNumberByParser, manualPayloads } = series
     ? buildOrderedGameNumbers(series)
-    : { finalNumberByParser: new Map<number, number>(), manualPayloads: [] as ManualGamePayload[] };
+    : {
+        finalNumberByParser: new Map<number, number>(),
+        manualPayloads: [] as ManualGamePayload[],
+      };
   const finalNumberFor = (parserNumber: number): number =>
     finalNumberByParser.size > 0
-      ? finalNumberByParser.get(parserNumber) ?? parserNumber
+      ? (finalNumberByParser.get(parserNumber) ?? parserNumber)
       : parserNumber;
 
   // Resolve each game's independently computed uploaded-file SHA-256. The map

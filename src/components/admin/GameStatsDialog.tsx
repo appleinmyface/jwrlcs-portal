@@ -197,6 +197,33 @@ export function GameStatsDialog({
             active roster members first.
           </p>
         )}
+
+        {/* Saved-game DEM/TAKEN editing through correct_game_demolitions.
+            Collects related field edits into one correction request with
+            expected_value/expected_source from the latest loaded rows. On
+            success it reloads the current rows and invalidates affected
+            public-data reads (match, profile, team, leaderboard, archetype)
+            respecting draft vs published status. On a stale-value error the
+            proposed edits are preserved and current values are reloaded for
+            renewed review. On an uncertain timeout the identical request
+            body and request_id are retained and retried. The existing
+            five-stat editing above is unaffected; this never directly
+            updates demo columns. */}
+        {stats.length > 0 && (
+          <SavedDemoEditor
+            gameId={game.id}
+            stats={stats}
+            onCorrected={async () => {
+              await load();
+              // Refresh affected match, profile, team, leaderboard, and
+              // archetype reads. Respect draft vs published status: the
+              // public snapshot is only republished by the backend; here we
+              // invalidate the admin + public query caches so the next read
+              // reflects the corrected values.
+              queryClient.invalidateQueries();
+            }}
+          />
+        )}
       </DialogContent>
 
       {formOpen && (

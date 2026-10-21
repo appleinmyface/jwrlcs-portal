@@ -14,10 +14,11 @@
  * and retried. The existing five-stat editing is unaffected; this never
  * directly updates demo columns or their source columns.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
+import { demoSourceLabel } from "@/lib/league/provenanceLabels";
 import { DemoOverrideControl } from "@/components/admin/replay/DemoOverrideControl";
 import {
   buildDemolitionCorrections,
@@ -79,12 +80,20 @@ export function SavedDemoEditor({
   onCorrected: () => void;
 }) {
   // Per-player override state keyed by stat id.
-  const [overrides, setOverrides] = useState<Record<string, PlayerDemoOverrides>>(
-    {},
-  );
+  const [overrides, setOverrides] = useState<
+    Record<string, PlayerDemoOverrides>
+  >({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  // The pending request retained for an uncertain timeout retry: the
+  // IDENTICAL request_id and corrections body are reused verbatim so the
+  // backend deduplicates. A deliberate edit clears it (a fresh submit builds
+  // a new request_id). Retained, never mutated, between retries.
+  const pendingRef = useRef<{
+    request_id: string;
+    corrections: DemolitionCorrectionEntry[];
+  } | null>(null);
 
   const editable = useMemo(
     () =>
@@ -112,7 +121,12 @@ export function SavedDemoEditor({
     statId: string,
     field: DemoField,
     next: PlayerDemoOverrides,
-  ) => setOverrides((prev) => ({ ...prev, [statId]: next }));
+  ) => {
+    // A deliberate edit invalidates any retained pending request — the next
+    // submit builds a fresh request_id with the new body.
+    pendingRef.current = null;
+    setOverrides((prev) => ({ ...prev, [statId]: next }));
+  };
 
   // Build the combined corrections array across all players with active edits.
   const corrections: DemolitionCorrectionEntry[] = useMemo(() => {
@@ -144,24 +158,41 @@ export function SavedDemoEditor({
     setSubmitting(true);
     setError(null);
     setStale(false);
-    const requestId = freshRequestId();
+    // Reuse the retained pending request on an uncertain timeout retry so the
+    // identical request_id and body are sent verbatim (the backend
+    // deduplicates). A fresh submit (no pending request, or after a deliberate
+    // edit) builds a new request_id.
+    let request = pendingRef.current;
+    if (!request) {
+      request = {
+        request_id: freshRequestId(),
+        corrections,
+      };
+      pendingRef.current = request;
+    }
     const { error: err } = await correctGameDemolitions({
-      request_id: requestId,
+      request_id: request.request_id,
       game_id: gameId,
-      corrections,
+      corrections: request.corrections,
     });
     setSubmitting(false);
     if (err) {
       setError(err);
       if (isStaleError(err)) {
         setStale(true);
-        // Preserve proposed edits; reload current values and require renewed
-        // review before a fresh submission.
+        // Stale stored values: preserve proposed edits, reload current
+        // values, and require renewed review before a fresh submission.
+        // Clear the pending request so the next submit builds a new id.
+        pendingRef.current = null;
         onCorrected();
       }
+      // On a non-stale error (including an uncertain timeout surfaced as a
+      // generic failure), retain the pending request so the admin can retry
+      // the identical body/request_id by pressing Submit again.
       return;
     }
-    // Success: clear local override state and reload.
+    // Success: clear the pending request and local override state, reload.
+    pendingRef.current = null;
     setOverrides({});
     onCorrected();
   };
@@ -192,9 +223,17 @@ export function SavedDemoEditor({
                 {s.player?.display_name ?? "—"}
                 <span className="ml-2 text-[10px] text-muted">
                   stored DEM {storedValueFor(s, "demolitions_inflicted") ?? "—"}{" "}
-                  ({storedSourceFor(s, "demolitions_inflicted") ?? "—"}) · TAKEN{" "}
-                  {storedValueFor(s, "demolitions_taken") ?? "—"} (
-                  {storedSourceFor(s, "demolitions_taken") ?? "—"})
+                  (
+                  {
+                    demoSourceLabel(storedSourceFor(s, "demolitions_inflicted"))
+                      .label
+                  }
+                  ) · TAKEN {storedValueFor(s, "demolitions_taken") ?? "—"} (
+                  {
+                    demoSourceLabel(storedSourceFor(s, "demolitions_taken"))
+                      .label
+                  }
+                  )
                 </span>
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -216,7 +255,9 @@ export function SavedDemoEditor({
                   field="demolitions_taken"
                   label="TAKEN"
                   parserValue={parserTaken}
-                  parserStatus={parserTaken === null ? "unavailable" : "verified"}
+                  parserStatus={
+                    parserTaken === null ? "unavailable" : "verified"
+                  }
                   state={ov.demolitions_taken}
                   disabled={submitting}
                   onChange={(next) =>

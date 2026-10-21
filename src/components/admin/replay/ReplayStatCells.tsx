@@ -164,9 +164,7 @@ export function DemoCell({
             parserStatus={status}
             state={state}
             disabled={disabled}
-            onChange={(next) =>
-              onChange({ ...overrides, [field]: next })
-            }
+            onChange={(next) => onChange({ ...overrides, [field]: next })}
           />
         </div>
       </td>

@@ -51,14 +51,10 @@ export function ManualGameCard({
     teamOptions.find((t) => t.id === id)?.team.name ?? "—";
   const problems = useMemo(
     () =>
-      validateManualGame(
-        manual,
-        new Set(),
-        {
-          blue: manual.blue_season_team_id,
-          orange: manual.orange_season_team_id,
-        },
-      ),
+      validateManualGame(manual, new Set(), {
+        blue: manual.blue_season_team_id,
+        orange: manual.orange_season_team_id,
+      }),
     [manual],
   );
   return (
@@ -161,13 +157,17 @@ export function ManualGameCard({
                 <tr>
                   <th className="px-2 py-1.5 font-semibold">Player</th>
                   <th className="px-2 py-1.5 font-semibold">Team</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">Score</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">
+                    Score
+                  </th>
                   <th className="px-2 py-1.5 text-right font-semibold">G</th>
                   <th className="px-2 py-1.5 text-right font-semibold">A</th>
                   <th className="px-2 py-1.5 text-right font-semibold">Sv</th>
                   <th className="px-2 py-1.5 text-right font-semibold">Sh</th>
                   <th className="px-2 py-1.5 text-right font-semibold">DEM</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">TAKEN</th>
+                  <th className="px-2 py-1.5 text-right font-semibold">
+                    TAKEN
+                  </th>
                 </tr>
               </thead>
               <tbody>

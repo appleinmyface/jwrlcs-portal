@@ -55,6 +55,7 @@ import {
   buildReplayImportPayload,
   type ReplayImportResultData,
 } from "@/lib/supabase/replayImport";
+import { mergeOrderedGames } from "@/lib/replay/mixedSeriesPayload";
 import {
   freezeSubmission,
   submitWithRetry,
@@ -62,10 +63,7 @@ import {
 } from "@/lib/replay/atomicSave";
 import { ReplayImportConfirmDialog } from "@/components/admin/replay/ReplayImportConfirmDialog";
 import { ReplayImportResultPanel } from "@/components/admin/replay/ReplayImportResult";
-import {
-  buildInitialSeries,
-  type SeriesGame,
-} from "@/lib/replay/mixedSeries";
+import { buildInitialSeries, type SeriesGame } from "@/lib/replay/mixedSeries";
 import type { PlayerDemoOverrides } from "@/lib/replay/demoOverrides";
 import {
   fetchEligiblePlayersForTeams,
@@ -363,7 +361,10 @@ export default function AdminReplayImport() {
         files,
         seriesWarnings,
         contractVersion: response.contract_version,
-        demoOverrides: demoOverrides && Object.keys(demoOverrides).length > 0 ? demoOverrides : undefined,
+        demoOverrides:
+          demoOverrides && Object.keys(demoOverrides).length > 0
+            ? demoOverrides
+            : undefined,
         series: series ?? undefined,
       });
     } catch (err) {
@@ -375,6 +376,31 @@ export default function AdminReplayImport() {
       );
       setConfirmOpen(false);
       return;
+    }
+    // The deployed contract requires games array position + 1 === game_number.
+    // buildReplayImportPayload renumbers replay games and serializes manual
+    // games each with their final display number, but historically appended
+    // all manual games at the end. Re-merge here into ONE array sorted by
+    // game_number so the body order matches the reviewed order exactly
+    // (replay and manual games interleaved). This is a pure, non-mutating
+    // reorder of the already-built payload.games; raw evidence, hashes,
+    // mappings, exclusions, and edits are preserved verbatim. Manual games
+    // omit the replay-only keys, so the merged array is typed as unknown[].
+    const replayGames = payload.games.filter(
+      (g): g is (typeof payload.games)[number] =>
+        "parser_result" in (g as Record<string, unknown>),
+    );
+    const manualGames = payload.games.filter(
+      (g) => !("parser_result" in (g as Record<string, unknown>)),
+    ) as Array<{ game_number: number }>;
+    if (manualGames.length > 0) {
+      payload = {
+        ...payload,
+        games: mergeOrderedGames(
+          replayGames as Array<{ game_number: number }>,
+          manualGames,
+        ) as typeof payload.games,
+      };
     }
     // Freeze the complete body + a fresh request_id before sending. The frozen
     // submission is retained so retries reuse the identical UUID/body; a
@@ -439,7 +465,10 @@ export default function AdminReplayImport() {
           importError,
           series: series ?? undefined,
           onSeriesChange: setSeries,
-          demoOverrides: demoOverrides && Object.keys(demoOverrides).length > 0 ? demoOverrides : undefined,
+          demoOverrides:
+            demoOverrides && Object.keys(demoOverrides).length > 0
+              ? demoOverrides
+              : undefined,
           onDemoOverridesChange: setDemoOverrides,
           teamOptions,
           eligiblePlayers,
@@ -540,8 +569,8 @@ export default function AdminReplayImport() {
           matchCode={selectedMatch.match_code}
           bestOf={selectedMatch.best_of}
           seriesScore={seriesScore}
-          gamesCount={response?.games.length ?? 0}
-          playerStatRows={response ? response.games.length * 6 : 0}
+          gamesCount={series?.length ?? response?.games.length ?? 0}
+          playerStatRows={(series?.length ?? response?.games.length ?? 0) * 6}
           overridesCount={overridesCount}
           publicationState={selectedMatch.publication_state}
           importing={isImporting}

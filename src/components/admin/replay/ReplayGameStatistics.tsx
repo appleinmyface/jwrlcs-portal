@@ -353,7 +353,9 @@ export function ReplayGameStatistics({
                   <span className="font-semibold text-foreground">
                     {g.final_score.blue}–{g.final_score.orange}
                   </span>
-                  {!teamMapped && <Badge tone="warning">Needs team mapping</Badge>}
+                  {!teamMapped && (
+                    <Badge tone="warning">Needs team mapping</Badge>
+                  )}
                   {teamMapped && !playersMapped && (
                     <Badge tone="warning">Needs player mapping</Badge>
                   )}
@@ -371,15 +373,39 @@ export function ReplayGameStatistics({
                         <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted">
                           <th className="px-2 py-2 font-semibold">Player</th>
                           <th className="px-2 py-2 font-semibold">Team</th>
-                          <th className="px-2 py-2 text-right font-semibold">Score</th>
-                          <th className="px-2 py-2 text-right font-semibold">Goals</th>
-                          <th className="px-2 py-2 text-right font-semibold">Assists</th>
-                          <th className="px-2 py-2 text-right font-semibold">Saves</th>
-                          <th className="px-2 py-2 text-right font-semibold">Shots</th>
-                          <th className="px-2 py-2 text-right font-semibold">Shot %</th>
-                          <th className="px-2 py-2 text-right font-semibold" title="Demolitions inflicted">DEM</th>
-                          <th className="px-2 py-2 text-right font-semibold" title="Demolitions taken">TAKEN</th>
-                          <th className="px-2 py-2 text-right font-semibold">Actions</th>
+                          <th className="px-2 py-2 text-right font-semibold">
+                            Score
+                          </th>
+                          <th className="px-2 py-2 text-right font-semibold">
+                            Goals
+                          </th>
+                          <th className="px-2 py-2 text-right font-semibold">
+                            Assists
+                          </th>
+                          <th className="px-2 py-2 text-right font-semibold">
+                            Saves
+                          </th>
+                          <th className="px-2 py-2 text-right font-semibold">
+                            Shots
+                          </th>
+                          <th className="px-2 py-2 text-right font-semibold">
+                            Shot %
+                          </th>
+                          <th
+                            className="px-2 py-2 text-right font-semibold"
+                            title="Demolitions inflicted"
+                          >
+                            DEM
+                          </th>
+                          <th
+                            className="px-2 py-2 text-right font-semibold"
+                            title="Demolitions taken"
+                          >
+                            TAKEN
+                          </th>
+                          <th className="px-2 py-2 text-right font-semibold">
+                            Actions
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -394,17 +420,27 @@ export function ReplayGameStatistics({
                               onStat={(field, v) =>
                                 setStat(g.game_number, p.replay_name, field, v)
                               }
-                              onSpectator={() => requestSpectator(g.game_number, p)}
+                              onSpectator={() =>
+                                requestSpectator(g.game_number, p)
+                              }
                               onRestoreParticipant={() =>
                                 restoreParticipant(g.game_number, p.replay_name)
                               }
                               onExclude={(excluded) =>
-                                toggleExclude(g.game_number, p.replay_name, excluded)
+                                toggleExclude(
+                                  g.game_number,
+                                  p.replay_name,
+                                  excluded,
+                                )
                               }
                               disabled={disabled}
                               demoOverrides={gameDemoOverrides?.[p.replay_name]}
                               onDemoOverrideChange={(next) =>
-                                setDemoOverride(g.game_number, p.replay_name, next)
+                                setDemoOverride(
+                                  g.game_number,
+                                  p.replay_name,
+                                  next,
+                                )
                               }
                             />
                           );
@@ -430,7 +466,11 @@ export function ReplayGameStatistics({
                             restoreParticipant(g.game_number, p.replay_name)
                           }
                           onExclude={(excluded) =>
-                            toggleExclude(g.game_number, p.replay_name, excluded)
+                            toggleExclude(
+                              g.game_number,
+                              p.replay_name,
+                              excluded,
+                            )
                           }
                           disabled={disabled}
                           demoOverrides={gameDemoOverrides?.[p.replay_name]}
@@ -442,7 +482,10 @@ export function ReplayGameStatistics({
                     })}
                   </div>
 
-                  <TechnicalDetails game={g} contractVersion={contractVersion} />
+                  <TechnicalDetails
+                    game={g}
+                    contractVersion={contractVersion}
+                  />
                 </div>
               )}
             </li>
@@ -551,7 +594,11 @@ function TechnicalDetails({
           <Detail label="Source filename" value={game.source_file_name} />
           <Detail label="SHA-256" value={game.replay_hash_sha256} mono />
           <Detail label="Raw map code" value={game.map_code ?? "—"} mono />
-          <Detail label="Raw replay date" value={game.played_at_local ?? "—"} mono />
+          <Detail
+            label="Raw replay date"
+            value={game.played_at_local ?? "—"}
+            mono
+          />
           <Detail label="Parser version" value={contractVersion} mono />
           <Detail label="Replay ID" value={game.replay_id ?? "—"} mono />
         </dl>
@@ -571,7 +618,9 @@ function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-muted">{label}</dt>
+      <dt className="text-[10px] uppercase tracking-wide text-muted">
+        {label}
+      </dt>
       <dd
         className={`truncate text-secondary ${mono ? "font-mono" : ""}`}
         title={value}
