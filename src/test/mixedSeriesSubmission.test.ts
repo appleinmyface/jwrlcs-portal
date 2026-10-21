@@ -252,12 +252,20 @@ describe("mixed-series submission boundary (6 replays + manual Game 4)", () => {
     expect(sentGames.map((g) => g.game_number)).toEqual([1, 2, 3, 4, 5, 6, 7]);
 
     // The manual game is at position 4 (game_number 4) and omits replay-only keys.
-    const manual = sentGames[3];
-    expect(manual.source).toBe("manual");
+    const manual = sentGames[3] as Record<string, unknown>;
+    // Deployed-contract discriminator: the backend identifies a manual game
+    // (and exempts it from source_filename/sha256/parser_result) only by
+    // source_type === "manual" plus a required source_reason.
+    expect(manual.source_type).toBe("manual");
+    expect(typeof manual.source_reason).toBe("string");
+    expect((manual.source_reason as string).length).toBeGreaterThan(0);
+    // Legacy/incorrect keys must be absent so the backend never misreads it.
+    expect("source" in manual).toBe(false);
+    expect("reason" in manual).toBe(false);
     expect("parser_result" in manual).toBe(false);
     expect("sha256" in manual).toBe(false);
     expect("source_filename" in manual).toBe(false);
-    expect(manual.player_statistics).toHaveLength(6);
+    expect((manual.player_statistics as unknown[])).toHaveLength(6);
 
     // Replay evidence preserved: each replay game keeps its parser_result + sha256.
     const replaySent = sentGames.filter((g) => "parser_result" in g);
@@ -329,5 +337,113 @@ describe("mixed-series submission boundary (6 replays + manual Game 4)", () => {
     }
     // Accept either a successful retry or a surfaced timeout error.
     expect(res.error === null || /timed out/i.test(res.error ?? "")).toBe(true);
+  });
+
+  // Regression for the live failure: a manual game inserted at series position
+  // 4 was rejected by the deployed import_replay_series with
+  //   "Game 7 source_filename must contain 1 to 500 characters"
+  // because the manual payload used the wrong discriminator keys
+  // (source/reason). The deployed contract requires source_type: "manual"
+  // + a required source_reason and exempts manual games from
+  // source_filename/sha256/parser_result. This test drives the SAME
+  // preparation + submission path runImport uses (buildReplayImportPayload →
+  // mergeOrderedGames → freezeSubmission → importReplaySeries) and asserts the
+  // actual RPC body carries the manual discriminator at the reviewed position.
+  it("manual Game 4 reaches the RPC with source_type/source_reason at position 4", async () => {
+    const replays = [1, 2, 3, 4, 5, 6].map(mkReplayGame);
+    const response: ParseSeriesResponse = {
+      contract_version: "0.3.0",
+      review_status: "auto",
+      game_count: 6,
+      provisional_color_score: null,
+      series_warnings: [],
+      required_review: false,
+      games: replays,
+    };
+
+    // Insert a manual game at index 3 (series position 4) — the exact state
+    // shape ManualGameForm produces via insertManualGame.
+    let series = buildInitialSeries(replays);
+    const { series: withManual } = insertManualGame(series, mkManualEntry(), 3);
+    series = withManual;
+
+    const gameStates = buildGameStates(replays);
+    for (const g of replays) {
+      const st = gameStates[g.game_number];
+      st.blueSeasonTeamId = "st-home";
+      st.orangeSeasonTeamId = "st-away";
+      for (const p of g.players) {
+        st.players[p.replay_name].mappedPlayerId = p.mapped_player_id ?? "";
+      }
+    }
+
+    // Same preparation path as AdminReplayImport.runImport.
+    let payload = await buildReplayImportPayload({
+      matchId: "match-1",
+      response,
+      gameStates,
+      files: mkFiles(replays),
+      seriesWarnings: [],
+      contractVersion: "0.3.0",
+      series,
+    });
+
+    // runImport re-merges by game_number so array position + 1 === game_number.
+    const replayGames = payload.games.filter(
+      (g): g is (typeof payload.games)[number] =>
+        "parser_result" in (g as unknown as Record<string, unknown>),
+    );
+    const manualGames = payload.games.filter(
+      (g) => !("parser_result" in (g as unknown as Record<string, unknown>)),
+    ) as Array<{ game_number: number }>;
+    payload = {
+      ...payload,
+      games: mergeOrderedGames(
+        replayGames as Array<{ game_number: number }>,
+        manualGames,
+      ) as typeof payload.games,
+    };
+
+    const frozen = freezeSubmission(payload);
+    await submitWithRetry(frozen, { timeoutMs: 5000, maxRetries: 0 });
+
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock.mock.calls[0][0]).toBe("import_replay_series");
+    const sentGames = (rpcMock.mock.calls[0][1].payload.games as Array<
+      Record<string, unknown>
+    >);
+
+    // Seven games, each exactly once, array position + 1 === game_number.
+    expect(sentGames).toHaveLength(7);
+    sentGames.forEach((g, i) => expect(g.game_number).toBe(i + 1));
+
+    // Exactly one manual game, at array index 3 (Game 4).
+    const manuals = sentGames.filter((g) => !("parser_result" in g));
+    expect(manuals).toHaveLength(1);
+    const manual = manuals[0];
+    expect(manual.game_number).toBe(4);
+    // Deployed-contract manual discriminator (not the legacy source/reason).
+    expect(manual.source_type).toBe("manual");
+    expect(typeof manual.source_reason).toBe("string");
+    expect((manual.source_reason as string).trim().length).toBeGreaterThan(0);
+    // No fake file evidence; no replay-only keys; no legacy discriminator keys.
+    expect("source_filename" in manual).toBe(false);
+    expect("sha256" in manual).toBe(false);
+    expect("parser_result" in manual).toBe(false);
+    expect("source" in manual).toBe(false);
+    expect("reason" in manual).toBe(false);
+    // Exactly six player_statistics rows.
+    expect((manual.player_statistics as unknown[])).toHaveLength(6);
+
+    // The six replay games keep their independent evidence + final order.
+    const replaySent = sentGames.filter((g) => "parser_result" in g);
+    expect(replaySent).toHaveLength(6);
+    expect(replaySent.map((g) => g.game_number)).toEqual([1, 2, 3, 5, 6, 7]);
+    for (const g of replaySent) {
+      expect(typeof g.sha256).toBe("string");
+      expect(g.sha256).toHaveLength(64);
+      expect(g.parser_result).toBeDefined();
+      expect(typeof g.source_filename).toBe("string");
+    }
   });
 });

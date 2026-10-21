@@ -516,8 +516,23 @@ export interface ManualGamePayload {
   blue_score: number;
   orange_score: number;
   played_at: string;
-  source: "manual";
-  reason: string;
+  /**
+   * The deployed `import_replay_series` contract discriminator for a manually
+   * entered game. The backend treats a game as a manual game (and therefore
+   * exempts it from `source_filename`/`sha256`/`parser_result` requirements)
+   * only when this equals `"manual"`. Emitting `source`/`reason` instead made
+   * the backend treat the manual game as a replay game and reject with
+   * "source_filename must contain 1 to 500 characters". This is the manual
+   * source discriminator required by the deployed contract.
+   */
+  source_type: "manual";
+  /**
+   * Required reason the game was entered manually, e.g.
+   * "Game 4 replay unavailable; entered from postgame scoreboard." This is the
+   * manual source reason required by the deployed contract (mapped from the
+   * administrator's `ManualGameEntry.reason` input).
+   */
+  source_reason: string;
   player_statistics: ManualPlayerStatPayload[];
 }
 
@@ -539,6 +554,11 @@ export interface ManualPlayerStatPayload {
  * game number is assigned by the caller from the ordered series. Demolitions
  * are emitted only when a non-null number was entered; a real zero is emitted
  * as 0, a blank is omitted entirely (never coerced to 0).
+ *
+ * Emits the deployed-contract discriminator keys `source_type: "manual"` and
+ * `source_reason` (from the administrator's `reason` input). It NEVER adds a
+ * fake `source_filename`, `sha256`, or `parser_result` — those replay-only keys
+ * are omitted so the backend stores the manual game without file evidence.
  */
 export function buildManualGamePayload(
   manual: ManualGameEntry,
@@ -569,8 +589,8 @@ export function buildManualGamePayload(
     blue_score: manual.blue_score,
     orange_score: manual.orange_score,
     played_at: manual.played_at,
-    source: "manual",
-    reason: manual.reason.trim(),
+    source_type: "manual",
+    source_reason: manual.reason.trim(),
     player_statistics,
   };
 }
