@@ -154,9 +154,24 @@ export async function fetchEligiblePlayers(
   const teamIds = [game.blue_season_team_id, game.orange_season_team_id].filter(
     Boolean,
   ) as string[];
+  return fetchEligiblePlayersForTeams(teamIds);
+}
+
+/**
+ * Load active roster members for a set of season_team_ids — used by the replay
+ * review's manual-game entry, where no saved game row exists yet. Mirrors
+ * fetchEligiblePlayers exactly (active + proposed memberships).
+ */
+export async function fetchEligiblePlayersForTeams(
+  seasonTeamIds: string[],
+): Promise<{ players: EligiblePlayer[]; error: string | null }> {
+  if (!isSupabaseConfigured)
+    return { players: [], error: "Database is not configured." };
+  const supabase = getSupabaseClient();
+  if (!supabase) return { players: [], error: "Database is not configured." };
+  const teamIds = seasonTeamIds.filter(Boolean);
   if (teamIds.length === 0) return { players: [], error: null };
 
-  // Load active roster memberships for the two teams in this game.
   const { data, error } = await supabase
     .from("roster_memberships")
     .select(

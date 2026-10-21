@@ -576,6 +576,36 @@ export function buildManualGamePayload(
 }
 
 /**
+ * Compute the final consecutive game numbers for an ordered mixed series and
+ * build the manual-game payloads in order. Returns:
+ *   - finalNumberByParser: parser game_number → display number (replay games).
+ *   - manualPayloads: the serialized manual payloads, each carrying its final
+ *     display number, in ordered position.
+ *
+ * The replay games keep their parser game_number internally (for gameStates /
+ * demoOverrides lookups); only the display number sent to the backend is
+ * reassigned from the ordered position. Manual payloads omit every
+ * replay-only key. This is the single source of truth for mixed-series
+ * numbering shared by the review UI and the import builder.
+ */
+export function buildOrderedGameNumbers(series: SeriesGame[]): {
+  finalNumberByParser: Map<number, number>;
+  manualPayloads: ManualGamePayload[];
+} {
+  const finalNumberByParser = new Map<number, number>();
+  const manualPayloads: ManualGamePayload[] = [];
+  series.forEach((sg, i) => {
+    const displayNumber = i + 1;
+    if (sg.kind === "replay") {
+      finalNumberByParser.set(sg.replay.game_number, displayNumber);
+    } else {
+      manualPayloads.push(buildManualGamePayload(sg.manual, displayNumber));
+    }
+  });
+  return { finalNumberByParser, manualPayloads };
+}
+
+/**
  * Verify a manual-game payload omits every replay-only key — used by tests and
  * as a build-time guard. Returns the list of forbidden keys that are present.
  */

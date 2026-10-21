@@ -30,8 +30,21 @@ import {
   SPECTATOR_REASON,
   hasObservedCar,
 } from "./reviewHelpers";
+import {
+  type PlayerDemoOverrides,
+  emptyPlayerDemoOverrides,
+} from "@/lib/replay/demoOverrides";
+import { DemoOverrideControl } from "./DemoOverrideControl";
 
 export type StatField = keyof PlayerMappingState["edited"];
+
+/** Shared props for the demo-override wiring on a row/card. */
+export interface DemoOverrideProps {
+  /** Per-player demo override state for this game (both fields). */
+  demoOverrides?: PlayerDemoOverrides;
+  /** Fired when the admin changes either field's override state. */
+  onDemoOverrideChange?: (next: PlayerDemoOverrides) => void;
+}
 
 /** Render a verified demolition value; null/absent renders as "—". */
 function renderDemo(v: number | null): string {
@@ -116,14 +129,49 @@ export function StatCell({
   );
 }
 
-/** Read-only demolition cell. Null renders "—"; zero renders 0. */
+/**
+ * Read-only demolition cell, OR an editable override cell when the admin is
+ * authorized and override wiring is provided. Null renders "—"; zero renders 0.
+ * When `overrides` + `onChange` are present, the cell renders the
+ * DemoOverrideControl (Set/Clear/Reset + reason) for this field; the original
+ * parser value/status stays visible inside the control and is never mutated.
+ */
 export function DemoCell({
   value,
   title,
+  field,
+  overrides,
+  onChange,
+  disabled,
 }: {
   value: number | null;
   title: string;
+  field?: "demolitions_inflicted" | "demolitions_taken";
+  overrides?: PlayerDemoOverrides;
+  onChange?: (next: PlayerDemoOverrides) => void;
+  disabled?: boolean;
 }) {
+  if (field && overrides && onChange) {
+    const state = overrides[field];
+    const status = value === null ? "unavailable" : "verified";
+    return (
+      <td className="px-2 py-2 text-right align-top">
+        <div className="flex justify-end">
+          <DemoOverrideControl
+            field={field}
+            label={field === "demolitions_inflicted" ? "DEM" : "TAKEN"}
+            parserValue={value}
+            parserStatus={status}
+            state={state}
+            disabled={disabled}
+            onChange={(next) =>
+              onChange({ ...overrides, [field]: next })
+            }
+          />
+        </div>
+      </td>
+    );
+  }
   return (
     <td className="px-2 py-2 text-right">
       <span
@@ -232,6 +280,8 @@ export function PlayerRow({
   onRestoreParticipant,
   onExclude,
   disabled,
+  demoOverrides,
+  onDemoOverrideChange,
 }: {
   player: ReplayPlayer;
   state: PlayerMappingState;
@@ -240,6 +290,8 @@ export function PlayerRow({
   onRestoreParticipant: () => void;
   onExclude?: (excluded: boolean) => void;
   disabled?: boolean;
+  demoOverrides?: PlayerDemoOverrides;
+  onDemoOverrideChange?: (next: PlayerDemoOverrides) => void;
 }) {
   const isBlue = player.team_color === "blue";
   const isOrange = player.team_color === "orange";
@@ -330,8 +382,19 @@ export function PlayerRow({
       <DemoCell
         value={demos.demolitions_inflicted}
         title="Demolitions inflicted"
+        field="demolitions_inflicted"
+        overrides={demoOverrides}
+        onChange={onDemoOverrideChange}
+        disabled={disabled || locked}
       />
-      <DemoCell value={demos.demolitions_taken} title="Demolitions taken" />
+      <DemoCell
+        value={demos.demolitions_taken}
+        title="Demolitions taken"
+        field="demolitions_taken"
+        overrides={demoOverrides}
+        onChange={onDemoOverrideChange}
+        disabled={disabled || locked}
+      />
       <td className="px-2 py-2 text-right">
         <div className="flex items-center justify-end gap-1">
           {hasOverride(state) && !locked && (
@@ -372,6 +435,8 @@ export function PlayerCard({
   onRestoreParticipant,
   onExclude,
   disabled,
+  demoOverrides,
+  onDemoOverrideChange,
 }: {
   player: ReplayPlayer;
   state: PlayerMappingState;
@@ -380,6 +445,8 @@ export function PlayerCard({
   onRestoreParticipant: () => void;
   onExclude?: (excluded: boolean) => void;
   disabled?: boolean;
+  demoOverrides?: PlayerDemoOverrides;
+  onDemoOverrideChange?: (next: PlayerDemoOverrides) => void;
 }) {
   const isBlue = player.team_color === "blue";
   const isOrange = player.team_color === "orange";
@@ -484,28 +551,72 @@ export function PlayerCard({
           </p>
         </div>
       </div>
-      {/* Read-only demolitions (0.3.0). */}
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <div className="space-y-1">
-          <Label className="text-[10px] text-muted">
-            Demolitions inflicted
-          </Label>
-          <p
-            className="flex h-9 items-center text-sm font-semibold text-foreground"
-            aria-label={`Demolitions inflicted: ${demos.demolitions_inflicted === null ? "unavailable" : demos.demolitions_inflicted}`}
-          >
-            {renderDemo(demos.demolitions_inflicted)}
-          </p>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-[10px] text-muted">Demolitions taken</Label>
-          <p
-            className="flex h-9 items-center text-sm font-semibold text-foreground"
-            aria-label={`Demolitions taken: ${demos.demolitions_taken === null ? "unavailable" : demos.demolitions_taken}`}
-          >
-            {renderDemo(demos.demolitions_taken)}
-          </p>
-        </div>
+      {/* Demolitions (0.3.0). Read-only unless admin override wiring is
+          provided, in which case the DemoOverrideControl is rendered. */}
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {demoOverrides && onDemoOverrideChange ? (
+          <>
+            <DemoOverrideControl
+              field="demolitions_inflicted"
+              label="DEM"
+              parserValue={demos.demolitions_inflicted}
+              parserStatus={
+                demos.demolitions_inflicted === null
+                  ? "unavailable"
+                  : "verified"
+              }
+              state={demoOverrides.demolitions_inflicted}
+              disabled={disabled || locked}
+              onChange={(next) =>
+                onDemoOverrideChange({
+                  ...demoOverrides,
+                  demolitions_inflicted: next,
+                })
+              }
+            />
+            <DemoOverrideControl
+              field="demolitions_taken"
+              label="TAKEN"
+              parserValue={demos.demolitions_taken}
+              parserStatus={
+                demos.demolitions_taken === null ? "unavailable" : "verified"
+              }
+              state={demoOverrides.demolitions_taken}
+              disabled={disabled || locked}
+              onChange={(next) =>
+                onDemoOverrideChange({
+                  ...demoOverrides,
+                  demolitions_taken: next,
+                })
+              }
+            />
+          </>
+        ) : (
+          <>
+            <div className="space-y-1">
+              <Label className="text-[10px] text-muted">
+                Demolitions inflicted
+              </Label>
+              <p
+                className="flex h-9 items-center text-sm font-semibold text-foreground"
+                aria-label={`Demolitions inflicted: ${demos.demolitions_inflicted === null ? "unavailable" : demos.demolitions_inflicted}`}
+              >
+                {renderDemo(demos.demolitions_inflicted)}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[10px] text-muted">
+                Demolitions taken
+              </Label>
+              <p
+                className="flex h-9 items-center text-sm font-semibold text-foreground"
+                aria-label={`Demolitions taken: ${demos.demolitions_taken === null ? "unavailable" : demos.demolitions_taken}`}
+              >
+                {renderDemo(demos.demolitions_taken)}
+              </p>
+            </div>
+          </>
+        )}
       </div>
       <div className="mt-2 flex items-center justify-between">
         <ResetBar

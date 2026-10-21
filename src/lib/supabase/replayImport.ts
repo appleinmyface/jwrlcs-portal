@@ -42,7 +42,11 @@ import {
   serializeDemoOverrides,
   applyDemoOverridesToStatRow,
 } from "@/lib/replay/demoOverrides";
-import type { ManualGamePayload } from "@/lib/replay/mixedSeries";
+import {
+  type ManualGamePayload,
+  type SeriesGame,
+  buildOrderedGameNumbers,
+} from "@/lib/replay/mixedSeries";
 
 /** Valid 64-character lowercase-hex SHA-256. */
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -161,12 +165,15 @@ export interface BuildPayloadInput {
    */
   demoOverrides?: Record<number, Record<string, PlayerDemoOverrides>>;
   /**
-   * Optional manual games to merge into the ordered series, keyed by the
-   * replay game_number they are inserted AFTER (0 = before Game 1). Each
-   * manual game omits every replay-only key. The caller assigns the final
-   * consecutive game numbers; this builder only serializes the manual payload.
+   * The ordered mixed series (replay + manual games) with stable local ids.
+   * When provided, the builder renumbers the games consecutively from 1 in
+   * this order — replay games keep their parser game_number internally but
+   * receive the final display number from the ordered position; manual games
+   * are serialized (omitting every replay-only key) and inserted at their
+   * ordered position. When omitted, the builder falls back to the parser
+   * order (replay games only) with no manual games.
    */
-  manualGames?: ManualGamePayload[];
+  series?: SeriesGame[];
 }
 
 /**
@@ -266,7 +273,7 @@ export async function buildReplayImportPayload(
     seriesWarnings,
     contractVersion,
     demoOverrides,
-    manualGames,
+    series,
   } = input;
 
   // source filename -> queue entry (hash + original File) for hash resolution.
@@ -279,6 +286,21 @@ export async function buildReplayImportPayload(
   for (const f of files) {
     hashByName.set(f.name, { hash: f.hash ?? null, file: f.file ?? null });
   }
+
+  // Mixed-series ordering: when a `series` is provided, the ordered games are
+  // renumbered consecutively from 1 by position. Replay games keep their parser
+  // game_number internally (for gameStates/demoOverrides lookups) but receive
+  // the final display number from the ordered position; manual games are
+  // serialized (omitting every replay-only key) and inserted at their ordered
+  // position. When no series is provided, fall back to parser order with no
+  // manual games (legacy behavior).
+  const { finalNumberByParser, manualPayloads } = series
+    ? buildOrderedGameNumbers(series)
+    : { finalNumberByParser: new Map<number, number>(), manualPayloads: [] as ManualGamePayload[] };
+  const finalNumberFor = (parserNumber: number): number =>
+    finalNumberByParser.size > 0
+      ? finalNumberByParser.get(parserNumber) ?? parserNumber
+      : parserNumber;
 
   // Resolve each game's independently computed uploaded-file SHA-256. The map
   // is awaited before the sync payload assembly so the per-game hash is the
@@ -492,7 +514,7 @@ export async function buildReplayImportPayload(
       const raw = g as unknown as Record<string, unknown>;
 
       return {
-        game_number: g.game_number,
+        game_number: finalNumberFor(g.game_number),
         source_filename: g.source_file_name,
         sha256: submittedHash,
         parser_result: g,
@@ -530,7 +552,7 @@ export async function buildReplayImportPayload(
     if (!st) continue;
     for (const key of Object.keys(st.warningsAcknowledged)) {
       if (st.warningsAcknowledged[key])
-        acknowledgements.push(`game:${g.game_number}:${key}`);
+        acknowledgements.push(`game:${finalNumberFor(g.game_number)}:${key}`);
     }
   }
 
@@ -554,7 +576,7 @@ export async function buildReplayImportPayload(
       ] as const) {
         if (e[field] !== o[field]) {
           manual_corrections.push({
-            game_number: g.game_number,
+            game_number: finalNumberFor(g.game_number),
             player_id: ps.mappedPlayerId,
             field,
             original: o[field],
@@ -580,7 +602,7 @@ export async function buildReplayImportPayload(
       const isSpectator = !!ps.spectator;
       if (!ps.excludedFromGame && !isSpectator) continue;
       exclusions.push({
-        game_number: g.game_number,
+        game_number: finalNumberFor(g.game_number),
         replay_name: p.replay_name,
         team_color: p.team_color,
         is_participant: p.team_color === "blue" || p.team_color === "orange",
@@ -592,14 +614,14 @@ export async function buildReplayImportPayload(
   }
   const mappings: Record<string, unknown> = {
     teams: response.games.map((g) => ({
-      game_number: g.game_number,
+      game_number: finalNumberFor(g.game_number),
       blue_season_team_id: gameStates[g.game_number]?.blueSeasonTeamId ?? "",
       orange_season_team_id:
         gameStates[g.game_number]?.orangeSeasonTeamId ?? "",
     })),
     players: response.games.flatMap((g) =>
       g.players.map((p) => ({
-        game_number: g.game_number,
+        game_number: finalNumberFor(g.game_number),
         replay_name: p.replay_name,
         player_id:
           gameStates[g.game_number]?.players[p.replay_name]?.mappedPlayerId ??
@@ -614,14 +636,12 @@ export async function buildReplayImportPayload(
     exclusions,
   };
 
-  // Manual games are merged into the ordered games array. The caller has
-  // already assigned the final consecutive game numbers and built the manual
-  // payloads (which omit every replay-only key). They are appended after the
-  // replay games; the backend re-orders by game_number. No replay evidence is
-  // fabricated for manual games. The mixed array is typed as unknown[] because
-  // manual games intentionally omit the replay-only keys of ImportGamePayload.
+  // Merge the ordered games: replay games (already renumbered) followed by the
+  // manual payloads (each carrying its final display number). The backend
+  // re-orders by game_number. Manual games intentionally omit the replay-only
+  // keys of ImportGamePayload, so the mixed array is typed as unknown[].
   const allGames: unknown[] =
-    manualGames && manualGames.length > 0 ? [...games, ...manualGames] : games;
+    manualPayloads.length > 0 ? [...games, ...manualPayloads] : games;
 
   return {
     match_id: matchId,
