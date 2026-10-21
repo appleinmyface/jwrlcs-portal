@@ -22,7 +22,14 @@
  * `key` is the row field name shared by PlayerLeaderRow and TeamLeaderRow for
  * the active mode. `demo` marks nullable demolition metrics (null → "—").
  */
-import { BarChart3, Users, ShieldHalf, Target, Percent, Hammer } from "lucide-react";
+import {
+  BarChart3,
+  Users,
+  ShieldHalf,
+  Target,
+  Percent,
+  Hammer,
+} from "lucide-react";
 import type { CategoryDef } from "@/components/public/LeaderboardCard";
 
 /** Featured metric key + label for the active mode. */
@@ -47,7 +54,12 @@ export const SECONDARY_PER_GAME_CATS: CategoryDef[] = [
   { key: "avgAssists", label: "Assists / Game", icon: Users },
   { key: "avgSaves", label: "Saves / Game", icon: ShieldHalf },
   { key: "avgShots", label: "Shots / Game", icon: Target },
-  { key: "shootingPercentage", label: "Shooting Percentage", icon: Percent, isPct: true },
+  {
+    key: "shootingPercentage",
+    label: "Shooting Percentage",
+    icon: Percent,
+    isPct: true,
+  },
   { key: "avgDemosInflicted", label: "Demos / Game", icon: Hammer, demo: true },
 ];
 
@@ -57,8 +69,18 @@ export const SECONDARY_TOTALS_CATS: CategoryDef[] = [
   { key: "assists", label: "Assists", icon: Users },
   { key: "saves", label: "Saves", icon: ShieldHalf },
   { key: "shots", label: "Shots", icon: Target },
-  { key: "shootingPercentage", label: "Shooting Percentage", icon: Percent, isPct: true },
-  { key: "demolitionsInflicted", label: "Total Demos", icon: Hammer, demo: true },
+  {
+    key: "shootingPercentage",
+    label: "Shooting Percentage",
+    icon: Percent,
+    isPct: true,
+  },
+  {
+    key: "demolitionsInflicted",
+    label: "Total Demos",
+    icon: Hammer,
+    demo: true,
+  },
 ];
 
 /** Secondary categories for the active mode. */

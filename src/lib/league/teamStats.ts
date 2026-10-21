@@ -368,8 +368,7 @@ export function computeTeamLeaderRow(
   return {
     seasonTeamId,
     teamId: indexes.seasonTeamsById.get(seasonTeamId)?.team_id ?? seasonTeamId,
-    groupCode:
-      indexes.seasonTeamsById.get(seasonTeamId)?.group_code ?? null,
+    groupCode: indexes.seasonTeamsById.get(seasonTeamId)?.group_code ?? null,
     gamesPlayed: games,
     coveredGames,
     goals: perf.goalsFor,

@@ -114,13 +114,13 @@ export function LeaderboardCard({
       const an =
         entity === "players"
           ? (a as PlayerLeaderRow).displayName
-          : teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
-            (a as TeamLeaderRow).seasonTeamId;
+          : (teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
+            (a as TeamLeaderRow).seasonTeamId);
       const bn =
         entity === "players"
           ? (b as PlayerLeaderRow).displayName
-          : teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
-            (b as TeamLeaderRow).seasonTeamId;
+          : (teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
+            (b as TeamLeaderRow).seasonTeamId);
       return an.localeCompare(bn);
     });
     return sorted.slice(0, 5);
@@ -207,10 +207,14 @@ export function LeaderboardCard({
               );
             }
             const t = row as TeamLeaderRow;
-            const slug = teamSlugForSeasonTeam(t.seasonTeamId, indexes) ?? t.teamId;
+            const slug =
+              teamSlugForSeasonTeam(t.seasonTeamId, indexes) ?? t.teamId;
             const name = teamNameFor(t.seasonTeamId, indexes) ?? t.teamId;
             return (
-              <li key={t.seasonTeamId} className="flex items-center gap-2 px-3 py-2">
+              <li
+                key={t.seasonTeamId}
+                className="flex items-center gap-2 px-3 py-2"
+              >
                 <span className="inline-flex h-5 shrink-0 items-center gap-0.5">
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-card-2 text-[11px] font-bold text-muted">
                     {i + 1}

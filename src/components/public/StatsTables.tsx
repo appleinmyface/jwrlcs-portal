@@ -35,7 +35,6 @@ import {
   fmtNum,
 } from "@/lib/league/publicStats";
 import { fmtDemo } from "@/lib/league/statDisplay";
-import { fmtDemo } from "@/lib/league/statDisplay";
 import {
   paginateRows,
   paginationLabel,
@@ -589,7 +588,11 @@ export function TeamStatsTable({
                     >
                       {c.demo
                         ? fmtDemo(teamDemoValue(stats, c.key))
-                        : fmtValue(teamValue(stats, c.key), c.pct, perGame && !c.pct)}
+                        : fmtValue(
+                            teamValue(stats, c.key),
+                            c.pct,
+                            perGame && !c.pct,
+                          )}
                     </td>
                   ))}
                 </tr>
@@ -633,7 +636,11 @@ export function TeamStatsTable({
                     value={
                       c.demo
                         ? fmtDemo(teamDemoValue(stats, c.key))
-                        : fmtValue(teamValue(stats, c.key), c.pct, perGame && !c.pct)
+                        : fmtValue(
+                            teamValue(stats, c.key),
+                            c.pct,
+                            perGame && !c.pct,
+                          )
                     }
                   />
                 ))}

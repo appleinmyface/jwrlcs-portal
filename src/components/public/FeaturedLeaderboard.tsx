@@ -98,13 +98,13 @@ export function FeaturedLeaderboard({
       const an =
         entity === "players"
           ? (a as PlayerLeaderRow).displayName
-          : teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
-            (a as TeamLeaderRow).seasonTeamId;
+          : (teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
+            (a as TeamLeaderRow).seasonTeamId);
       const bn =
         entity === "players"
           ? (b as PlayerLeaderRow).displayName
-          : teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
-            (b as TeamLeaderRow).seasonTeamId;
+          : (teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
+            (b as TeamLeaderRow).seasonTeamId);
       return an.localeCompare(bn);
     });
     return sorted.slice(0, limit);

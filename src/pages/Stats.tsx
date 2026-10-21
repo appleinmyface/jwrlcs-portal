@@ -68,12 +68,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Trophy,
-  BarChart3,
-  X,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Trophy, BarChart3, X, SlidersHorizontal } from "lucide-react";
 
 type Entity = "players" | "teams";
 
@@ -193,6 +188,12 @@ export default function Stats() {
     return list;
   }, [teamLeaders, minGames, sortKey, sortDir]);
 
+  // Flat TeamLeaderRow[] for the leaderboard cards (which accept AnyRow[]).
+  const leaderboardTeamRows = useMemo(
+    () => filteredTeams.map(({ stats }) => stats),
+    [filteredTeams],
+  );
+
   // Table-only search for teams.
   const tableTeams = useMemo(() => {
     return filteredTeams.filter(({ team }) =>
@@ -240,8 +241,10 @@ export default function Stats() {
   const featured = featuredMetric(perGame);
 
   // Leaderboard rows use filteredPlayers/filteredTeams (NOT table-search).
+  // Teams are flattened to TeamLeaderRow[] for the leaderboard cards
+  // (which accept AnyRow[] = PlayerLeaderRow | TeamLeaderRow).
   const leaderboardRows =
-    entity === "players" ? filteredPlayers : filteredTeams;
+    entity === "players" ? filteredPlayers : leaderboardTeamRows;
 
   const activeCount =
     (teamFilter !== "all" && entity === "players" ? 1 : 0) +
