@@ -62,6 +62,15 @@ import {
 } from "@/lib/replay/atomicSave";
 import { ReplayImportConfirmDialog } from "@/components/admin/replay/ReplayImportConfirmDialog";
 import { ReplayImportResultPanel } from "@/components/admin/replay/ReplayImportResult";
+import {
+  buildInitialSeries,
+  type SeriesGame,
+} from "@/lib/replay/mixedSeries";
+import type { PlayerDemoOverrides } from "@/lib/replay/demoOverrides";
+import {
+  fetchEligiblePlayersForTeams,
+  type EligiblePlayer,
+} from "@/lib/supabase/statistics";
 
 type Phase = "select" | "upload" | "parsing" | "review" | "imported";
 
@@ -90,6 +99,21 @@ export default function AdminReplayImport() {
   );
   const [seriesWarnings, setSeriesWarnings] = useState<SeriesWarningItem[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Mixed-series state: the ordered list of replay + manual games with stable
+  // local ids. Built from the parsed replay games on parse; manual games are
+  // inserted/removed/reordered through ReplayGameStatistics. Replay games keep
+  // their parser game_number internally; the display number is derived from the
+  // ordered position only when the payload is built.
+  const [series, setSeries] = useState<SeriesGame[] | null>(null);
+  // Per-game demolition overrides keyed by parser game_number then replay_name.
+  // Consumed by the import builder (serializeDemoOverrides); for an overridden
+  // field the ordinary effective demo field is omitted.
+  const [demoOverrides, setDemoOverrides] = useState<
+    Record<number, Record<string, PlayerDemoOverrides>>
+  >({});
+  // Eligible roster players for the two match teams (for manual-game entry).
+  const [eligiblePlayers, setEligiblePlayers] = useState<EligiblePlayer[]>([]);
 
   // Import state — owned here, passed to both the final-review button and the
   // sticky-summary button so they perform the same single action.
@@ -148,6 +172,17 @@ export default function AdminReplayImport() {
     const { options, error } = await fetchMatchTeamOptions(match);
     if (error) setContextError(error);
     setTeamOptions(options);
+    // Load eligible roster players for the two match teams so the manual-game
+    // form can offer active roster members. Independent of the replay parse.
+    const teamIds = [match.home_season_team_id, match.away_season_team_id]
+      .filter(Boolean)
+      .filter((id): id is string => typeof id === "string");
+    if (teamIds.length > 0) {
+      const { players } = await fetchEligiblePlayersForTeams(teamIds);
+      setEligiblePlayers(players);
+    } else {
+      setEligiblePlayers([]);
+    }
   }, []);
 
   useEffect(() => {
@@ -180,6 +215,8 @@ export default function AdminReplayImport() {
     setParseError(null);
     setGameStates({});
     setSeriesWarnings([]);
+    setSeries(null);
+    setDemoOverrides({});
     setImportResult(null);
     setImportError(null);
   };
@@ -245,6 +282,11 @@ export default function AdminReplayImport() {
         })),
       );
       setGameStates(buildGameStates(data.games));
+      // Build the initial ordered series from the parsed replay games. Manual
+      // games are inserted later through ReplayGameStatistics. Replay games
+      // get stable ids derived from their parser game_number.
+      setSeries(buildInitialSeries(data.games));
+      setDemoOverrides({});
       setPhase("review");
     }
   };
@@ -255,6 +297,8 @@ export default function AdminReplayImport() {
     setParseError(null);
     setGameStates({});
     setSeriesWarnings([]);
+    setSeries(null);
+    setDemoOverrides({});
     setImportResult(null);
     setImportError(null);
     setPhase("upload");
@@ -319,6 +363,8 @@ export default function AdminReplayImport() {
         files,
         seriesWarnings,
         contractVersion: response.contract_version,
+        demoOverrides: demoOverrides && Object.keys(demoOverrides).length > 0 ? demoOverrides : undefined,
+        series: series ?? undefined,
       });
     } catch (err) {
       setIsImporting(false);
@@ -357,6 +403,8 @@ export default function AdminReplayImport() {
     gameStates,
     files,
     seriesWarnings,
+    demoOverrides,
+    series,
     queryClient,
   ]);
 
@@ -389,6 +437,14 @@ export default function AdminReplayImport() {
           importing: isImporting,
           canImport: importReadiness.canImport,
           importError,
+          series: series ?? undefined,
+          onSeriesChange: setSeries,
+          demoOverrides: demoOverrides && Object.keys(demoOverrides).length > 0 ? demoOverrides : undefined,
+          onDemoOverridesChange: setDemoOverrides,
+          teamOptions,
+          eligiblePlayers,
+          defaultBlueId: home?.id,
+          defaultOrangeId: away?.id,
         }
       : null;
 

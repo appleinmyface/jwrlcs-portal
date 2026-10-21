@@ -25,6 +25,7 @@ import {
 import type { SeasonTeamOption } from "@/lib/supabase/schedule";
 import type { AdminPlayer } from "@/lib/supabase/playerShared";
 import type { ReplayAccountHint } from "@/lib/supabase/replay";
+import type { EligiblePlayer } from "@/lib/supabase/statistics";
 import { ReplaySeriesOverview } from "./ReplaySeriesOverview";
 import { ReplayTeamMapping } from "./ReplayTeamMapping";
 import { ReplayPlayerMappingSection } from "./ReplayPlayerMappingSection";
@@ -36,6 +37,8 @@ import {
   type GameReviewState,
   type ReviewSummaryInput,
 } from "./reviewHelpers";
+import type { SeriesGame } from "@/lib/replay/mixedSeries";
+import type { PlayerDemoOverrides } from "@/lib/replay/demoOverrides";
 
 export interface ReplayReviewProps {
   response: ParseSeriesResponse;
@@ -58,6 +61,19 @@ export interface ReplayReviewProps {
   importing: boolean;
   canImport: boolean;
   importError: string | null;
+  /** Ordered mixed series (replay + manual games). */
+  series?: SeriesGame[];
+  onSeriesChange?: (next: SeriesGame[]) => void;
+  /** Per-game demo overrides keyed by parser game_number then replay_name. */
+  demoOverrides?: Record<number, Record<string, PlayerDemoOverrides>>;
+  onDemoOverridesChange?: (
+    next: Record<number, Record<string, PlayerDemoOverrides>>,
+  ) => void;
+  /** Team options + eligible players for manual-game entry. */
+  teamOptions?: SeasonTeamOption[];
+  eligiblePlayers?: EligiblePlayer[];
+  defaultBlueId?: string;
+  defaultOrangeId?: string;
 }
 
 const STEPS = [
@@ -89,6 +105,14 @@ export function ReplayReview({
   importing,
   canImport,
   importError,
+  series,
+  onSeriesChange,
+  demoOverrides,
+  onDemoOverridesChange,
+  teamOptions,
+  eligiblePlayers,
+  defaultBlueId,
+  defaultOrangeId,
 }: ReplayReviewProps) {
   const [step, setStep] = useState(1);
 
@@ -222,6 +246,15 @@ export function ReplayReview({
               contractVersion={response.contract_version}
               onGameChange={onGameChange}
               disabled={parsing || importing}
+              series={series}
+              onSeriesChange={onSeriesChange}
+              demoOverrides={demoOverrides}
+              onDemoOverridesChange={onDemoOverridesChange}
+              teamOptions={teamOptions}
+              eligiblePlayers={eligiblePlayers}
+              defaultBlueId={defaultBlueId}
+              defaultOrangeId={defaultOrangeId}
+              bestOf={bestOf}
             />
           )}
 

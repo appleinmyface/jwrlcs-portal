@@ -1,28 +1,29 @@
 /**
  * ReplayGameStatistics — Section 4: per-game statistics as accordions.
  *
- * All games are collapsed by default except Game 1. Only the selected game
- * expands. Each collapsed header shows the score and mapping status. The
- * expanded view shows one compact table (Player | Team | Score | Goals |
- * Assists | Saves | Shots | Shot % | DEM | TAKEN | Actions) on desktop, and
- * per-player cards on mobile.
+ * Renders the ordered MIXED series (replay + manual games) in ONE list using
+ * stable local ids as identity. Replay games keep their parser game_number
+ * internally (for gameStates/demoOverrides lookups); the displayed game number
+ * is derived from the ordered position only (1..N). Manual games are inserted,
+ * edited, removed, and reordered here; their player mappings, edits,
+ * exclusions, raw evidence, and independent file hashes are never disturbed
+ * because identity is the stable local id, never the display number.
  *
- * Technical details (filename, full hash, raw map code, raw date, parser
- * version, replay id) live in a collapsed "Technical Details" area — never in
- * the main heading. Parsed values remain editable; shooting % is read-only;
- * goals > shots is allowed (a warning, not an error); edited values are
- * highlighted and show the original beside them.
+ * "Add Manual Game" mounts ManualGameForm with a chosen insertion position.
+ * Replay/Manual badges distinguish sources. Move up/down reorders; remove
+ * deletes a manual game (replay games cannot be removed here — they come from
+ * uploaded files). The final ordered list is the single source of truth the
+ * submission builder consumes; nothing is appended at the end or maintained
+ * in a separate order.
  *
- * 0.3.0: DEM (demolitions inflicted) and TAKEN (demolitions taken) are
- * read-only, derived from the verified per-player demolition helpers; null
- * renders as "—" and a verified zero renders as 0. The table scrolls inside
- * its container and keeps at least 12px mobile page gutters. "Mark as
- * Spectator" excludes an entry from official statistics with the fixed audit
- * reason; an entry with an observed participating car requires a short
- * confirmation first. "Restore as Participant" reruns all validation.
+ * DEM/TAKEN override controls (DemoOverrideControl) are mounted for replay
+ * games on both desktop (PlayerRow) and mobile (PlayerCard), wired to the
+ * exact demoOverrides state the import builder consumes. The original parser
+ * value/status stays visible; spectator inputs stay disabled; the parser
+ * object is never mutated.
  */
-import { useState } from "react";
-import { ChevronDown, ChevronRight, AlertTriangle } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, AlertTriangle, Plus } from "lucide-react";
 import type { ReplayGame, ReplayPlayer } from "@/lib/replay/types";
 import type { PlayerMappingState } from "./ReplayPlayerMapping";
 import { friendlyMapName, type GameReviewState } from "./reviewHelpers";
@@ -37,6 +38,27 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { ManualGameForm } from "./ManualGameForm";
+import { ManualGameCard, SourceBadge } from "./ManualGameCard";
+import {
+  type SeriesGame,
+  type ManualGameEntry,
+  type StableGameId,
+  insertManualGame,
+  removeGame,
+  moveGame,
+} from "@/lib/replay/mixedSeries";
+import type { SeasonTeamOption } from "@/lib/supabase/schedule";
+import type { EligiblePlayer } from "@/lib/supabase/statistics";
+import type { PlayerDemoOverrides } from "@/lib/replay/demoOverrides";
 
 export interface ReplayGameStatisticsProps {
   games: ReplayGame[];
@@ -44,6 +66,19 @@ export interface ReplayGameStatisticsProps {
   contractVersion: string;
   onGameChange: (gameNumber: number, next: GameReviewState) => void;
   disabled?: boolean;
+  /** Ordered mixed series (replay + manual). Single source of truth for order. */
+  series?: SeriesGame[];
+  onSeriesChange?: (next: SeriesGame[]) => void;
+  /** Per-game demo overrides keyed by parser game_number then replay_name. */
+  demoOverrides?: Record<number, Record<string, PlayerDemoOverrides>>;
+  onDemoOverridesChange?: (
+    next: Record<number, Record<string, PlayerDemoOverrides>>,
+  ) => void;
+  teamOptions?: SeasonTeamOption[];
+  eligiblePlayers?: EligiblePlayer[];
+  defaultBlueId?: string;
+  defaultOrangeId?: string;
+  bestOf?: number;
 }
 
 export function ReplayGameStatistics({
@@ -52,16 +87,36 @@ export function ReplayGameStatistics({
   contractVersion,
   onGameChange,
   disabled = false,
+  series,
+  onSeriesChange,
+  demoOverrides,
+  onDemoOverridesChange,
+  teamOptions,
+  eligiblePlayers,
+  defaultBlueId,
+  defaultOrangeId,
+  bestOf,
 }: ReplayGameStatisticsProps) {
-  const [openGame, setOpenGame] = useState<number | null>(
-    games[0]?.game_number ?? null,
+  const ordered: SeriesGame[] = useMemo(
+    () =>
+      series ??
+      games.map((g) => ({
+        kind: "replay" as const,
+        stableId: `replay:${g.game_number}`,
+        replay: g,
+      })),
+    [series, games],
   );
-  // Pending spectator-mark action awaiting confirmation (an entry with an
-  // observed participating car must be confirmed before being excluded).
+
+  const [openStableId, setOpenStableId] = useState<StableGameId | null>(
+    ordered[0]?.stableId ?? null,
+  );
   const [pendingSpectator, setPendingSpectator] = useState<{
     gameNumber: number;
     replayName: string;
   } | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [insertAfterIndex, setInsertAfterIndex] = useState(0);
 
   const setStat = (
     gameNumber: number,
@@ -71,7 +126,7 @@ export function ReplayGameStatistics({
   ) => {
     const st = gameStates[gameNumber];
     if (!st) return;
-    const existing: PlayerMappingState | undefined = st.players[replayName];
+    const existing = st.players[replayName];
     if (!existing) return;
     onGameChange(gameNumber, {
       ...st,
@@ -85,7 +140,19 @@ export function ReplayGameStatistics({
     });
   };
 
-  /** Apply "Mark as Spectator" to one entry in one game. */
+  const setDemoOverride = (
+    gameNumber: number,
+    replayName: string,
+    next: PlayerDemoOverrides,
+  ) => {
+    if (!onDemoOverridesChange) return;
+    const gameMap = demoOverrides?.[gameNumber] ?? {};
+    onDemoOverridesChange({
+      ...(demoOverrides ?? {}),
+      [gameNumber]: { ...gameMap, [replayName]: next },
+    });
+  };
+
   const markSpectator = (gameNumber: number, replayName: string) => {
     const st = gameStates[gameNumber];
     if (!st) return;
@@ -97,8 +164,6 @@ export function ReplayGameStatistics({
         ...st.players,
         [replayName]: {
           ...existing,
-          // Spectator is an exclusion with the fixed audit reason; it removes
-          // the requirement to map the entry and never creates a stat row.
           spectator: true,
           excludedFromGame: false,
           excludeReason: null,
@@ -107,11 +172,6 @@ export function ReplayGameStatistics({
     });
   };
 
-  /**
-   * "Restore as Participant" — clears the spectator flag so the entry must
-   * again satisfy participation, identity, team, and readiness checks. It
-   * never fabricates missing car/team evidence; the parser record is unchanged.
-   */
   const restoreParticipant = (gameNumber: number, replayName: string) => {
     const st = gameStates[gameNumber];
     if (!st) return;
@@ -131,7 +191,6 @@ export function ReplayGameStatistics({
     });
   };
 
-  /** Toggle the general "Exclude from this game" action (other reasons). */
   const toggleExclude = (
     gameNumber: number,
     replayName: string,
@@ -148,8 +207,6 @@ export function ReplayGameStatistics({
         [replayName]: {
           ...existing,
           excludedFromGame: excluded,
-          // Clearing spectator when using the general exclude keeps the two
-          // exclusion modes mutually exclusive.
           spectator: excluded ? false : existing.spectator,
           excludeReason: excluded
             ? (existing.excludeReason ??
@@ -160,7 +217,6 @@ export function ReplayGameStatistics({
     });
   };
 
-  /** Request to mark an entry as a spectator; confirm if it has a car. */
   const requestSpectator = (gameNumber: number, p: ReplayPlayer) => {
     const st = gameStates[gameNumber];
     const ps = st?.players[p.replay_name];
@@ -175,15 +231,81 @@ export function ReplayGameStatistics({
     }
   };
 
+  const canAddManual =
+    !!onSeriesChange &&
+    !!teamOptions &&
+    teamOptions.length >= 2 &&
+    (!bestOf || ordered.length < bestOf);
+
+  const handleManualSubmit = (entry: Omit<ManualGameEntry, "stableId">) => {
+    if (!onSeriesChange) return;
+    const { series: next } = insertManualGame(
+      ordered,
+      entry,
+      insertAfterIndex + 1,
+    );
+    onSeriesChange(next);
+    setManualOpen(false);
+  };
+
+  const handleRemoveManual = (stableId: StableGameId) => {
+    if (!onSeriesChange) return;
+    onSeriesChange(removeGame(ordered, stableId));
+    if (openStableId === stableId) setOpenStableId(null);
+  };
+
+  const handleMove = (from: number, to: number) => {
+    if (!onSeriesChange) return;
+    onSeriesChange(moveGame(ordered, from, to));
+  };
+
   return (
     <div className="space-y-3">
-      <h3 className="text-display text-sm font-bold text-foreground">
-        Game Statistics
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-display text-sm font-bold text-foreground">
+          Game Statistics
+        </h3>
+        {canAddManual && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setInsertAfterIndex(ordered.length - 1);
+              setManualOpen(true);
+            }}
+            disabled={disabled}
+            className="touch-target"
+          >
+            <Plus className="h-4 w-4" /> Add Manual Game
+          </Button>
+        )}
+      </div>
       <ul className="space-y-2">
-        {games.map((g) => {
+        {ordered.map((sg, index) => {
+          const displayNumber = index + 1;
+          const isOpen = openStableId === sg.stableId;
+          if (sg.kind === "manual") {
+            return (
+              <ManualGameCard
+                key={sg.stableId}
+                stableId={sg.stableId}
+                displayNumber={displayNumber}
+                manual={sg.manual}
+                teamOptions={teamOptions ?? []}
+                isOpen={isOpen}
+                onToggle={() => setOpenStableId(isOpen ? null : sg.stableId)}
+                onRemove={() => handleRemoveManual(sg.stableId)}
+                onMoveUp={() => handleMove(index, index - 1)}
+                onMoveDown={() => handleMove(index, index + 1)}
+                canMoveUp={index > 0}
+                canMoveDown={index < ordered.length - 1}
+                disabled={disabled}
+              />
+            );
+          }
+          const g = sg.replay;
           const st = gameStates[g.game_number];
-          const isOpen = openGame === g.game_number;
           const teamMapped =
             st &&
             st.blueSeasonTeamId &&
@@ -195,20 +317,21 @@ export function ReplayGameStatistics({
               st?.players[p.replay_name]?.excludedFromGame ||
               st?.players[p.replay_name]?.mappedPlayerId,
           );
+          const gameDemoOverrides = demoOverrides?.[g.game_number];
           return (
             <li
-              key={g.game_number}
+              key={sg.stableId}
               className="rounded-lg border border-border bg-card-grad card-edge"
             >
               <header
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 role="button"
                 tabIndex={0}
-                onClick={() => setOpenGame(isOpen ? null : g.game_number)}
+                onClick={() => setOpenStableId(isOpen ? null : sg.stableId)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    setOpenGame(isOpen ? null : g.game_number);
+                    setOpenStableId(isOpen ? null : sg.stableId);
                   }
                 }}
               >
@@ -219,8 +342,9 @@ export function ReplayGameStatistics({
                     <ChevronRight className="h-4 w-4 text-muted" />
                   )}
                   <span className="font-mono text-xs text-muted">
-                    Game {g.game_number}
+                    Game {displayNumber}
                   </span>
+                  <SourceBadge kind="replay" />
                   <span className="text-sm font-semibold text-foreground">
                     {friendlyMapName(g.map_code)}
                   </span>
@@ -229,9 +353,7 @@ export function ReplayGameStatistics({
                   <span className="font-semibold text-foreground">
                     {g.final_score.blue}–{g.final_score.orange}
                   </span>
-                  {!teamMapped && (
-                    <Badge tone="warning">Needs team mapping</Badge>
-                  )}
+                  {!teamMapped && <Badge tone="warning">Needs team mapping</Badge>}
                   {teamMapped && !playersMapped && (
                     <Badge tone="warning">Needs player mapping</Badge>
                   )}
@@ -243,46 +365,21 @@ export function ReplayGameStatistics({
 
               {isOpen && (
                 <div className="space-y-4 border-t border-border px-4 py-3">
-                  {/* Desktop table — scrolls inside its container. */}
                   <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
                     <table className="w-full min-w-[980px] border-collapse text-sm">
                       <thead>
                         <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted">
                           <th className="px-2 py-2 font-semibold">Player</th>
                           <th className="px-2 py-2 font-semibold">Team</th>
-                          <th className="px-2 py-2 text-right font-semibold">
-                            Score
-                          </th>
-                          <th className="px-2 py-2 text-right font-semibold">
-                            Goals
-                          </th>
-                          <th className="px-2 py-2 text-right font-semibold">
-                            Assists
-                          </th>
-                          <th className="px-2 py-2 text-right font-semibold">
-                            Saves
-                          </th>
-                          <th className="px-2 py-2 text-right font-semibold">
-                            Shots
-                          </th>
-                          <th className="px-2 py-2 text-right font-semibold">
-                            Shot %
-                          </th>
-                          <th
-                            className="px-2 py-2 text-right font-semibold"
-                            title="Demolitions inflicted"
-                          >
-                            DEM
-                          </th>
-                          <th
-                            className="px-2 py-2 text-right font-semibold"
-                            title="Demolitions taken"
-                          >
-                            TAKEN
-                          </th>
-                          <th className="px-2 py-2 text-right font-semibold">
-                            Actions
-                          </th>
+                          <th className="px-2 py-2 text-right font-semibold">Score</th>
+                          <th className="px-2 py-2 text-right font-semibold">Goals</th>
+                          <th className="px-2 py-2 text-right font-semibold">Assists</th>
+                          <th className="px-2 py-2 text-right font-semibold">Saves</th>
+                          <th className="px-2 py-2 text-right font-semibold">Shots</th>
+                          <th className="px-2 py-2 text-right font-semibold">Shot %</th>
+                          <th className="px-2 py-2 text-right font-semibold" title="Demolitions inflicted">DEM</th>
+                          <th className="px-2 py-2 text-right font-semibold" title="Demolitions taken">TAKEN</th>
+                          <th className="px-2 py-2 text-right font-semibold">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -297,20 +394,18 @@ export function ReplayGameStatistics({
                               onStat={(field, v) =>
                                 setStat(g.game_number, p.replay_name, field, v)
                               }
-                              onSpectator={() =>
-                                requestSpectator(g.game_number, p)
-                              }
+                              onSpectator={() => requestSpectator(g.game_number, p)}
                               onRestoreParticipant={() =>
                                 restoreParticipant(g.game_number, p.replay_name)
                               }
                               onExclude={(excluded) =>
-                                toggleExclude(
-                                  g.game_number,
-                                  p.replay_name,
-                                  excluded,
-                                )
+                                toggleExclude(g.game_number, p.replay_name, excluded)
                               }
                               disabled={disabled}
+                              demoOverrides={gameDemoOverrides?.[p.replay_name]}
+                              onDemoOverrideChange={(next) =>
+                                setDemoOverride(g.game_number, p.replay_name, next)
+                              }
                             />
                           );
                         })}
@@ -318,7 +413,6 @@ export function ReplayGameStatistics({
                     </table>
                   </div>
 
-                  {/* Mobile cards */}
                   <div className="space-y-3 sm:hidden">
                     {g.players.map((p) => {
                       const ps = st?.players[p.replay_name];
@@ -336,22 +430,19 @@ export function ReplayGameStatistics({
                             restoreParticipant(g.game_number, p.replay_name)
                           }
                           onExclude={(excluded) =>
-                            toggleExclude(
-                              g.game_number,
-                              p.replay_name,
-                              excluded,
-                            )
+                            toggleExclude(g.game_number, p.replay_name, excluded)
                           }
                           disabled={disabled}
+                          demoOverrides={gameDemoOverrides?.[p.replay_name]}
+                          onDemoOverrideChange={(next) =>
+                            setDemoOverride(g.game_number, p.replay_name, next)
+                          }
                         />
                       );
                     })}
                   </div>
 
-                  <TechnicalDetails
-                    game={g}
-                    contractVersion={contractVersion}
-                  />
+                  <TechnicalDetails game={g} contractVersion={contractVersion} />
                 </div>
               )}
             </li>
@@ -359,7 +450,6 @@ export function ReplayGameStatistics({
         })}
       </ul>
 
-      {/* Confirmation before excluding an observed participating car. */}
       <AlertDialog
         open={!!pendingSpectator}
         onOpenChange={(open) => {
@@ -403,6 +493,32 @@ export function ReplayGameStatistics({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {manualOpen && teamOptions && teamOptions.length >= 2 && (
+        <Dialog open onOpenChange={(o) => !o && setManualOpen(false)}>
+          <DialogContent className="max-h-[92vh] overflow-y-auto border-border bg-card sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Add Manual Game</DialogTitle>
+              <DialogDescription>
+                Enter a game from a postgame scoreboard when its replay is
+                unavailable. It will be inserted at position{" "}
+                {insertAfterIndex + 2} in the ordered series.
+              </DialogDescription>
+            </DialogHeader>
+            <ManualGameForm
+              teamOptions={teamOptions}
+              eligiblePlayers={eligiblePlayers ?? []}
+              defaultBlueId={defaultBlueId ?? teamOptions[0].id}
+              defaultOrangeId={
+                defaultOrangeId ?? teamOptions[1]?.id ?? teamOptions[0].id
+              }
+              insertAfterGameNumber={insertAfterIndex + 1}
+              onCancel={() => setManualOpen(false)}
+              onSubmit={handleManualSubmit}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -435,11 +551,7 @@ function TechnicalDetails({
           <Detail label="Source filename" value={game.source_file_name} />
           <Detail label="SHA-256" value={game.replay_hash_sha256} mono />
           <Detail label="Raw map code" value={game.map_code ?? "—"} mono />
-          <Detail
-            label="Raw replay date"
-            value={game.played_at_local ?? "—"}
-            mono
-          />
+          <Detail label="Raw replay date" value={game.played_at_local ?? "—"} mono />
           <Detail label="Parser version" value={contractVersion} mono />
           <Detail label="Replay ID" value={game.replay_id ?? "—"} mono />
         </dl>
@@ -459,9 +571,7 @@ function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-muted">
-        {label}
-      </dt>
+      <dt className="text-[10px] uppercase tracking-wide text-muted">{label}</dt>
       <dd
         className={`truncate text-secondary ${mono ? "font-mono" : ""}`}
         title={value}
