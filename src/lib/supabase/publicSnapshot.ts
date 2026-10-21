@@ -161,13 +161,34 @@ export async function loadPublicSnapshot(
       const { data: gData, error: gErr } = await supabase
         .from("games")
         .select(
-          "id, match_id, game_number, blue_season_team_id, orange_season_team_id, blue_score, orange_score, winner_season_team_id, status, played_at, duration_seconds, overtime_seconds, publication_state",
+          "id, match_id, game_number, blue_season_team_id, orange_season_team_id, blue_score, orange_score, winner_season_team_id, status, played_at, duration_seconds, overtime_seconds, publication_state, result_source",
         )
         .in("match_id", matchIds)
         .eq("publication_state", "published")
         .order("game_number", { ascending: true });
-      if (gErr) return { snapshot: null, error: gErr.message, usingCsv: false };
-      games = (gData ?? []) as PubGame[];
+      if (gErr) {
+        // result_source (migration 20261021173607) may be absent on a
+        // not-yet-migrated project. Retry the select without it so the core
+        // snapshot still loads; provenance labels fall back to "Recorded".
+        const msg = gErr.message ?? "";
+        if (/result_source|42703/i.test(msg)) {
+          const { data: gData2, error: gErr2 } = await supabase
+            .from("games")
+            .select(
+              "id, match_id, game_number, blue_season_team_id, orange_season_team_id, blue_score, orange_score, winner_season_team_id, status, played_at, duration_seconds, overtime_seconds, publication_state",
+            )
+            .in("match_id", matchIds)
+            .eq("publication_state", "published")
+            .order("game_number", { ascending: true });
+          if (gErr2)
+            return { snapshot: null, error: gErr2.message, usingCsv: false };
+          games = (gData2 ?? []) as PubGame[];
+        } else {
+          return { snapshot: null, error: gErr.message, usingCsv: false };
+        }
+      } else {
+        games = (gData ?? []) as PubGame[];
+      }
     }
 
     // 7. player_game_statistics whose game_id belongs to those games.
@@ -182,15 +203,19 @@ export async function loadPublicSnapshot(
       const { data: statData, error: statErr } = await supabase
         .from("player_game_statistics")
         .select(
-          "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp, demolitions_inflicted, demolitions_taken",
+          "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp, demolitions_inflicted, demolitions_taken, demolitions_inflicted_source, demolitions_taken_source",
         )
         .in("game_id", gameIds);
       if (statErr) {
-        // If the error is specifically the missing demolitions columns (42703),
-        // retry with the five-stat-only select so a not-yet-migrated project
-        // still loads. Any other error fails the snapshot as before.
+        // If the error is specifically a missing demolition/provenance column
+        // (42703), retry with the five-stat-only select so a not-yet-migrated
+        // project still loads. Any other error fails the snapshot as before.
         const msg = statErr.message ?? "";
-        if (/demolitions_inflicted|demolitions_taken|42703/i.test(msg)) {
+        if (
+          /demolitions_inflicted|demolitions_taken|result_source|42703/i.test(
+            msg,
+          )
+        ) {
           const { data: statData2, error: statErr2 } = await supabase
             .from("player_game_statistics")
             .select(

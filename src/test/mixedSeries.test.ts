@@ -44,6 +44,10 @@ import {
   submitWithRetry,
 } from "@/lib/replay/atomicSave";
 import type { ReplayImportPayload } from "@/lib/supabase/replayImport";
+import {
+  demoSourceLabel,
+  resultSourceLabel,
+} from "@/lib/league/provenanceLabels";
 
 function mkReplayGame(n: number): ReplayGame {
   return {
@@ -355,5 +359,70 @@ describe("atomicSave — retry preserves identical UUID/body", () => {
     // Without a configured DB, importReplaySeries returns a config error
     // (not a timeout/lock), so it surfaces immediately without retry.
     expect(res.error).not.toBe("timeout");
+  });
+});
+
+describe("demoOverrides — saved-game reset semantics", () => {
+  it("reset restores the parser value when available, otherwise unknown", () => {
+    const overrides: PlayerDemoOverrides = {
+      demolitions_inflicted: {
+        action: "reset",
+        value: null,
+        reason: "Revert to parser",
+      },
+      demolitions_taken: emptyPlayerDemoOverrides().demolitions_taken,
+    };
+    // Parser value present → reset effective is the parser value.
+    expect(effectiveDemoValue(overrides.demolitions_inflicted, 3)).toBe(3);
+    // Parser value null → reset effective is null (unknown).
+    expect(
+      effectiveDemoValue(overrides.demolitions_inflicted, null),
+    ).toBeNull();
+  });
+
+  it("reset correction is emitted when active, carrying expected stored value/source", () => {
+    const overrides: PlayerDemoOverrides = {
+      demolitions_inflicted: {
+        action: "reset",
+        value: null,
+        reason: "Revert",
+      },
+      demolitions_taken: emptyPlayerDemoOverrides().demolitions_taken,
+    };
+    // Stored (5, admin_corrected) != parser (2) → reset emitted, no value key.
+    const revert = buildDemolitionCorrections(
+      "p-1",
+      overrides,
+      2,
+      0,
+      5,
+      0,
+      "admin_corrected",
+      "parser_verified",
+    );
+    expect(revert).toHaveLength(1);
+    expect(revert[0].action).toBe("reset");
+    expect(revert[0].expected_value).toBe(5);
+    expect(revert[0].expected_source).toBe("admin_corrected");
+    expect("value" in revert[0]).toBe(false);
+  });
+});
+
+describe("provenanceLabels — public source labels", () => {
+  it("maps demolition provenance to public labels without exposing admin data", () => {
+    expect(demoSourceLabel("parser_verified").label).toBe("Replay verified");
+    expect(demoSourceLabel("manual").label).toBe("Admin entered");
+    expect(demoSourceLabel("admin_corrected").label).toBe("Admin corrected");
+    expect(demoSourceLabel("unknown").label).toBe("Unavailable");
+    expect(demoSourceLabel(null).label).toBe("Recorded");
+    expect(demoSourceLabel(undefined).label).toBe("Recorded");
+  });
+
+  it("maps game result_source to public labels", () => {
+    expect(resultSourceLabel("replay").label).toBe("Replay verified");
+    expect(resultSourceLabel("manual").label).toBe("Admin entered");
+    expect(resultSourceLabel("corrected").label).toBe("Admin corrected");
+    expect(resultSourceLabel("import").label).toBe("Recorded");
+    expect(resultSourceLabel(null).label).toBe("Recorded");
   });
 });

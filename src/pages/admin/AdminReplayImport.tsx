@@ -53,9 +53,13 @@ import {
 import { computeImportReadiness } from "@/components/admin/replay/replayImportReadiness";
 import {
   buildReplayImportPayload,
-  importReplaySeries,
   type ReplayImportResultData,
 } from "@/lib/supabase/replayImport";
+import {
+  freezeSubmission,
+  submitWithRetry,
+  type FrozenSubmission,
+} from "@/lib/replay/atomicSave";
 import { ReplayImportConfirmDialog } from "@/components/admin/replay/ReplayImportConfirmDialog";
 import { ReplayImportResultPanel } from "@/components/admin/replay/ReplayImportResult";
 
@@ -94,6 +98,11 @@ export default function AdminReplayImport() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importResult, setImportResult] =
     useState<ReplayImportResultData | null>(null);
+  // The frozen submission (exact body + UUID) retained before sending. After a
+  // timeout, the identical request is retried with the same UUID; a deliberate
+  // input change rebuilds a fresh submission (new UUID). Retained so a stale
+  // log can be inspected, never to mutate it.
+  const frozenRef = useRef<FrozenSubmission | null>(null);
 
   // Load all matches for the selector.
   useEffect(() => {
@@ -294,6 +303,9 @@ export default function AdminReplayImport() {
 
   // Single atomic import handler. Prevents double submission while running.
   // Does not clear the review before success. On error, preserves the review.
+  // The complete request body AND its request_id (UUID) are frozen before
+  // sending; after a timeout the IDENTICAL request is retried with the same
+  // UUID. A deliberate input change rebuilds a fresh submission (new UUID).
   const runImport = useCallback(async () => {
     if (!response || !selectedMatch || isImporting) return;
     setIsImporting(true);
@@ -318,7 +330,12 @@ export default function AdminReplayImport() {
       setConfirmOpen(false);
       return;
     }
-    const { data, error } = await importReplaySeries(payload);
+    // Freeze the complete body + a fresh request_id before sending. The frozen
+    // submission is retained so retries reuse the identical UUID/body; a
+    // deliberate change rebuilds from scratch (new UUID) on the next attempt.
+    const frozen = freezeSubmission(payload);
+    frozenRef.current = frozen;
+    const { data, error } = await submitWithRetry(frozen);
     setIsImporting(false);
     if (error) {
       setImportError(error);
@@ -329,6 +346,7 @@ export default function AdminReplayImport() {
       setImportResult(data);
       setConfirmOpen(false);
       setPhase("imported");
+      frozenRef.current = null;
       // Refresh match, schedule, results, statistics, standings, dashboard.
       queryClient.invalidateQueries();
     }

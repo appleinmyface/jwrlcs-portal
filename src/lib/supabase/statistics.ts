@@ -73,6 +73,18 @@ export interface PlayerGameStat {
   shots: number;
   is_mvp: boolean;
   source: StatSource | string;
+  /**
+   * Stored demolitions (migration 004). null = unknown/unavailable; 0 = a real
+   * zero. Absent before migration 004. Read for the saved-game demo editor.
+   */
+  demolitions_inflicted?: number | null;
+  demolitions_taken?: number | null;
+  /**
+   * Per-field provenance (migration 20261021173607). Used by the saved-game
+   * demo editor for expected_value/expected_source stale detection.
+   */
+  demolitions_inflicted_source?: string | null;
+  demolitions_taken_source?: string | null;
   player?: { display_name: string } | null;
 }
 
@@ -184,11 +196,39 @@ export async function fetchGameStats(
   const { data, error } = await supabase
     .from("player_game_statistics")
     .select(
-      "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp, source, player:players(display_name)",
+      "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp, source, demolitions_inflicted, demolitions_taken, demolitions_inflicted_source, demolitions_taken_source, player:players(display_name)",
     )
     .eq("game_id", gameId)
     .order("score", { ascending: false });
-  if (error) return { stats: [], error: error.message };
+  if (error) {
+    // Demolition/provenance columns (migrations 004 + 20261021173607) may be
+    // absent on a not-yet-migrated project. Retry the five-stat select so the
+    // editor still loads; demo editing is simply unavailable in that case.
+    const msg = error.message ?? "";
+    if (/demolitions_inflicted|demolitions_taken|42703/i.test(msg)) {
+      const { data: data2, error: err2 } = await supabase
+        .from("player_game_statistics")
+        .select(
+          "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp, source, player:players(display_name)",
+        )
+        .eq("game_id", gameId)
+        .order("score", { ascending: false });
+      if (err2) return { stats: [], error: err2.message };
+      const rows2 = (data2 ?? []) as unknown as Array<
+        Omit<PlayerGameStat, "player"> & {
+          player: { display_name: string } | { display_name: string }[];
+        }
+      >;
+      return {
+        stats: rows2.map((r) => ({
+          ...r,
+          player: Array.isArray(r.player) ? r.player[0] : r.player,
+        })),
+        error: null,
+      };
+    }
+    return { stats: [], error: error.message };
+  }
 
   const rows = (data ?? []) as unknown as Array<
     Omit<PlayerGameStat, "player"> & {
@@ -299,4 +339,72 @@ export async function deleteGameStat(
     .delete()
     .eq("id", statId);
   return { error: error ? error.message : null };
+}
+
+/* ── Saved-game demolition corrections (correct_game_demolitions) ── */
+
+/**
+ * One field correction for the saved-game demo editor. Mirrors the backend
+ * `correct_game_demolitions` contract: `value` is present only for `set`;
+ * `expected_value` and `expected_source` come from the latest stored row
+ * (including explicit nulls) so the backend can detect stale values.
+ */
+export interface DemoCorrectionInput {
+  player_id: string;
+  field: "demolitions_inflicted" | "demolitions_taken";
+  action: "set" | "clear" | "reset";
+  reason: string;
+  value?: number;
+  expected_value: number | null;
+  expected_source: string | null;
+}
+
+export interface CorrectGameDemolitionsResult {
+  games_updated: number;
+  statistics_updated: number;
+}
+
+/**
+ * Submit related DEM/TAKEN edits on already-saved games through ONE
+ * `correct_game_demolitions` RPC call. The caller passes a request_id (so
+ * retries reuse the same id), the game_id, and the corrections array. The
+ * backend resolves each action against the expected_value/expected_source
+ * and refuses stale values. This never directly updates demo values or their
+ * source columns — only the transactional function does.
+ *
+ * On a stale-value error, the caller should preserve the proposed edits,
+ * reload current values, and require renewed review before resubmitting.
+ */
+export async function correctGameDemolitions(input: {
+  request_id: string;
+  game_id: string;
+  corrections: DemoCorrectionInput[];
+}): Promise<{
+  data: CorrectGameDemolitionsResult | null;
+  error: string | null;
+  stale?: boolean;
+}> {
+  if (!isSupabaseConfigured)
+    return { data: null, error: "Database is not configured." };
+  const supabase = getSupabaseClient();
+  if (!supabase) return { data: null, error: "Database is not configured." };
+  const { data, error } = await supabase.rpc("correct_game_demolitions", {
+    request_id: input.request_id,
+    game_id: input.game_id,
+    corrections: input.corrections,
+  });
+  if (error) {
+    const msg = error.message ?? "";
+    // The backend signals stale expected values with a specific code/message;
+    // surface it as stale so the caller reloads and re-reviews.
+    const stale =
+      /stale|expected|concurr|42703|P0001|40001/i.test(msg) ||
+      error.code === "40001";
+    return { data: null, error: msg || "The correction failed.", stale };
+  }
+  return {
+    data: (data as CorrectGameDemolitionsResult) ?? null,
+    error: null,
+    stale: false,
+  };
 }
