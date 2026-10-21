@@ -34,6 +34,15 @@ import type { ReplayFileEntry } from "@/lib/replay/validation";
 import { sha256Hex } from "@/lib/replay/hash";
 import type { GameReviewState } from "@/components/admin/replay/reviewHelpers";
 import { SPECTATOR_REASON } from "@/components/admin/replay/reviewCategorization";
+import type {
+  PlayerDemoOverrides,
+  DemolitionOverrideEntry as DemoOverrideEntry,
+} from "@/lib/replay/demoOverrides";
+import {
+  serializeDemoOverrides,
+  applyDemoOverridesToStatRow,
+} from "@/lib/replay/demoOverrides";
+import type { ManualGamePayload } from "@/lib/replay/mixedSeries";
 
 /** Valid 64-character lowercase-hex SHA-256. */
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -58,6 +67,23 @@ export interface PlayerStatRow {
   demolitions_inflicted: number | null;
   /** Verified demolitions taken (0.3.0). Same null/zero semantics as inflicted. */
   demolitions_taken: number | null;
+  /**
+   * Administrator demolition overrides (import contract). For an overridden
+   * field, the ordinary effective demo field above is OMITTED and the server
+   * resolves the action. Each entry carries a required reason. Present only
+   * when the admin chose an explicit Set/Clear/Reset action for this player.
+   */
+  demolition_overrides?: DemolitionOverrideEntry[];
+}
+
+/** A serialized demolition override entry (see demoOverrides). */
+export interface DemolitionOverrideEntry {
+  player_id: string;
+  field: "demolitions_inflicted" | "demolitions_taken";
+  action: "set" | "clear" | "reset";
+  reason: string;
+  /** Present only for `set`. */
+  value?: number;
 }
 
 export interface ImportGamePayload {
@@ -96,6 +122,12 @@ export interface ImportGamePayload {
 
 export interface ReplayImportPayload {
   match_id: string;
+  /**
+   * Stable request UUID for idempotent retries. The atomic-save layer freezes
+   * the complete body + UUID before sending and retries the identical request
+   * (same UUID) after a timeout. A deliberate input change gets a new UUID.
+   */
+  request_id?: string;
   games: ImportGamePayload[];
   warnings: unknown[];
   acknowledgements: string[];
@@ -120,6 +152,21 @@ export interface BuildPayloadInput {
   files: ReplayFileEntry[];
   seriesWarnings: SeriesWarningItem[];
   contractVersion: string;
+  /**
+   * Optional per-game demolition overrides keyed by replay_name (within a game
+   * keyed by its parser game_number). For an overridden field, the ordinary
+   * effective demo field is omitted and the override is serialized into
+   * `player_statistics[].demolition_overrides`. The original parser value is
+   * kept visible separately and never mutated.
+   */
+  demoOverrides?: Record<number, Record<string, PlayerDemoOverrides>>;
+  /**
+   * Optional manual games to merge into the ordered series, keyed by the
+   * replay game_number they are inserted AFTER (0 = before Game 1). Each
+   * manual game omits every replay-only key. The caller assigns the final
+   * consecutive game numbers; this builder only serializes the manual payload.
+   */
+  manualGames?: ManualGamePayload[];
 }
 
 /**
@@ -218,6 +265,8 @@ export async function buildReplayImportPayload(
     files,
     seriesWarnings,
     contractVersion,
+    demoOverrides,
+    manualGames,
   } = input;
 
   // source filename -> queue entry (hash + original File) for hash resolution.
@@ -291,6 +340,7 @@ export async function buildReplayImportPayload(
         return true;
       };
 
+      const gameDemoOverrides = demoOverrides?.[g.game_number];
       const player_statistics: PlayerStatRow[] = g.players
         .filter(isParticipantRow)
         .map((p): PlayerStatRow => {
@@ -309,8 +359,39 @@ export async function buildReplayImportPayload(
                 ? orange
                 : "";
           const demos = normalizePlayerDemolitions(p);
+          const playerId = ps?.mappedPlayerId ?? "";
+          const overrides = gameDemoOverrides?.[p.replay_name];
+          // If the admin chose an explicit override for one/both demo fields,
+          // serialize it into demolition_overrides and OMIT the ordinary
+          // effective field for that field (the server resolves the action).
+          // The original parser value stays visible separately and is never
+          // mutated.
+          let demolition_overrides: DemoOverrideEntry[] | undefined;
+          let inf = demos.demolitions_inflicted;
+          let taken = demos.demolitions_taken;
+          if (overrides && playerId) {
+            demolition_overrides = serializeDemoOverrides(
+              playerId,
+              overrides,
+              inf,
+              taken,
+            );
+            const withOmits = applyDemoOverridesToStatRow(
+              {
+                demolitions_inflicted: inf,
+                demolitions_taken: taken,
+              },
+              overrides,
+              inf,
+              taken,
+            );
+            inf = withOmits.demolitions_inflicted ?? null;
+            taken = withOmits.demolitions_taken ?? null;
+            if (demolition_overrides.length === 0)
+              demolition_overrides = undefined;
+          }
           return {
-            player_id: ps?.mappedPlayerId ?? "",
+            player_id: playerId,
             season_team_id: seasonTeamId,
             score: edited.score,
             goals: edited.goals,
@@ -318,8 +399,9 @@ export async function buildReplayImportPayload(
             saves: edited.saves,
             shots: edited.shots,
             is_mvp: winnerColor ? p.replay_name === mvpName : false,
-            demolitions_inflicted: demos.demolitions_inflicted,
-            demolitions_taken: demos.demolitions_taken,
+            demolitions_inflicted: inf,
+            demolitions_taken: taken,
+            demolition_overrides,
           };
         });
 
@@ -532,9 +614,20 @@ export async function buildReplayImportPayload(
     exclusions,
   };
 
+  // Manual games are merged into the ordered games array. The caller has
+  // already assigned the final consecutive game numbers and built the manual
+  // payloads (which omit every replay-only key). They are appended after the
+  // replay games; the backend re-orders by game_number. No replay evidence is
+  // fabricated for manual games. The mixed array is typed as unknown[] because
+  // manual games intentionally omit the replay-only keys of ImportGamePayload.
+  const allGames: unknown[] =
+    manualGames && manualGames.length > 0
+      ? [...games, ...manualGames]
+      : games;
+
   return {
     match_id: matchId,
-    games,
+    games: allGames as ImportGamePayload[],
     warnings: response.series_warnings,
     acknowledgements,
     mappings,

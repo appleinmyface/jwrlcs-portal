@@ -110,6 +110,14 @@ export interface PubGame {
   duration_seconds: number | null;
   overtime_seconds: number | null;
   publication_state: string;
+  /**
+   * How this game's result was recorded (migration
+   * 20261021173607_mixed_series_and_demolition_corrections). "replay" =
+   * parsed replay, "manual" = administrator-entered from a scoreboard, "import"
+   * = legacy import, "corrected" = admin-corrected. Absent (undefined) for
+   * pre-migration rows — rendered as "Recorded — legacy source unspecified".
+   */
+  result_source?: string | null;
 }
 
 export interface PubStat {
@@ -132,6 +140,14 @@ export interface PubStat {
   demolitions_inflicted?: number | null;
   /** Verified demolitions taken (0.3.0 / migration 004). Same semantics. */
   demolitions_taken?: number | null;
+  /**
+   * Per-field provenance (migration
+   * 20261021173607_mixed_series_and_demolition_corrections). "parser_verified",
+   * "manual", "admin_corrected", "unknown", or null. Used to show small source
+   * labels; never administrator identities, reasons, or raw parser data.
+   */
+  demolitions_inflicted_source?: string | null;
+  demolitions_taken_source?: string | null;
 }
 
 export interface PubTransaction {
