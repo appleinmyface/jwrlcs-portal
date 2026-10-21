@@ -56,6 +56,7 @@ import {
   TeamStatsTable,
   type TeamStatsRow,
 } from "@/components/public/StatsTables";
+import { AwardRaceSection } from "@/components/public/AwardRaceSection";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -70,7 +71,7 @@ import {
 } from "@/components/ui/select";
 import { Trophy, BarChart3, X, SlidersHorizontal } from "lucide-react";
 
-type Entity = "players" | "teams";
+type Entity = "players" | "teams" | "awards";
 
 function playerValue(row: PlayerLeaderRow, key: string): number | null {
   const v = (row as unknown as Record<string, number | null>)[key];
@@ -295,6 +296,7 @@ export default function Stats() {
             options={[
               { value: "players", label: "Players" },
               { value: "teams", label: "Teams" },
+              { value: "awards", label: "Awards Race" },
             ]}
           />
         </div>
@@ -407,7 +409,9 @@ export default function Stats() {
         )}
       </div>
 
-      {!hasData ? (
+      {entity === "awards" ? (
+        <AwardRaceSection snapshot={snapshot} indexes={indexes} />
+      ) : !hasData ? (
         <EmptyState
           title="Season 8 statistics will appear after completed game data is uploaded."
           message="Player and team leaderboards will populate here once match results are recorded."
