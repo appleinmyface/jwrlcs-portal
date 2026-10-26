@@ -400,15 +400,9 @@ export function PlayerStatsTable({
                 <Stat label="Saves" value={fmtNum(p.saves)} />
                 <Stat label="Shots" value={fmtNum(p.shots)} />
                 <Stat label="DEM" value={fmtDemo(p.demolitionsInflicted)} />
-                <Stat
-                  label="DEM/G"
-                  value={fmtDemoAvg(p.avgDemosInflicted)}
-                />
+                <Stat label="DEM/G" value={fmtDemoAvg(p.avgDemosInflicted)} />
                 <Stat label="TAKEN" value={fmtDemo(p.demolitionsTaken)} />
-                <Stat
-                  label="TAKEN/G"
-                  value={fmtDemoAvg(p.avgDemosTaken)}
-                />
+                <Stat label="TAKEN/G" value={fmtDemoAvg(p.avgDemosTaken)} />
                 <Stat label="Shot %" value={fmtPct(p.shootingPercentage)} />
                 <Stat label="MVP" value={String(p.mvps)} />
               </div>

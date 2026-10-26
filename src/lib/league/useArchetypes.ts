@@ -133,11 +133,16 @@ export function useArchetypes(
       if (cached) return cached;
       const ps = playerStats.find((s) => s.playerId === playerId);
       const result = ps
-        ? assignPlayerArchetype(ps, playerDistributions, {}, {
-            benchmarks: buildPlayerBenchmarks(playerId, playerStats, ps),
-            teammate: buildTeammateContext(playerId, snapshot, indexes),
-            mmr: buildMmrContext(playerId, snapshot, indexes),
-          })
+        ? assignPlayerArchetype(
+            ps,
+            playerDistributions,
+            {},
+            {
+              benchmarks: buildPlayerBenchmarks(playerId, playerStats, ps),
+              teammate: buildTeammateContext(playerId, snapshot, indexes),
+              mmr: buildMmrContext(playerId, snapshot, indexes),
+            },
+          )
         : EMPTY_PLAYER;
       playerCache.set(playerId, result);
       return result;

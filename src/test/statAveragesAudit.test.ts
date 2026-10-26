@@ -58,7 +58,9 @@ function mkGame(id: string, status = "completed"): PubGame {
 
 function snapshotWith(games: PubGame[], stats: PubStat[]): PublicSnapshot {
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams: [
       {
@@ -280,10 +282,34 @@ describe("team demolition — complete participant coverage required", () => {
     // Two participants per game; g1 complete, g2 partial for p-2.
     const games = [mkGame("g1"), { ...mkGame("g2"), id: "g2", game_number: 2 }];
     const stats = [
-      st({ id: "1", game_id: "g1", player_id: "p-1", demolitions_inflicted: 4, demolitions_taken: 1 }),
-      st({ id: "2", game_id: "g1", player_id: "p-2", demolitions_inflicted: 5, demolitions_taken: 0 }),
-      st({ id: "3", game_id: "g2", player_id: "p-1", demolitions_inflicted: 3, demolitions_taken: 2 }),
-      st({ id: "4", game_id: "g2", player_id: "p-2", demolitions_inflicted: null, demolitions_taken: null }),
+      st({
+        id: "1",
+        game_id: "g1",
+        player_id: "p-1",
+        demolitions_inflicted: 4,
+        demolitions_taken: 1,
+      }),
+      st({
+        id: "2",
+        game_id: "g1",
+        player_id: "p-2",
+        demolitions_inflicted: 5,
+        demolitions_taken: 0,
+      }),
+      st({
+        id: "3",
+        game_id: "g2",
+        player_id: "p-1",
+        demolitions_inflicted: 3,
+        demolitions_taken: 2,
+      }),
+      st({
+        id: "4",
+        game_id: "g2",
+        player_id: "p-2",
+        demolitions_inflicted: null,
+        demolitions_taken: null,
+      }),
     ];
     const snap = snapshotWith(games, stats);
     const idx = buildIndexes(snap);

@@ -25,7 +25,6 @@ import { percentileRank } from "./archetypes";
 import type {
   PublicSnapshot,
   SnapshotIndexes,
-  PubStat,
   PubPlayer,
 } from "@/lib/supabase/publicSnapshotTypes";
 import { isCompletedGame } from "./publicStatsHelpers";
@@ -78,9 +77,7 @@ export function buildPlayerBenchmarks(
       valueSum += v;
       sampleCount++;
     }
-    const subjectVal = (subjectStats as unknown as Record<string, number>)[
-      key
-    ];
+    const subjectVal = (subjectStats as unknown as Record<string, number>)[key];
     if (typeof subjectVal !== "number" || !Number.isFinite(subjectVal))
       continue;
     const leagueAverage = sampleCount > 0 ? valueSum / sampleCount : 0;
@@ -145,9 +142,9 @@ export function buildPlayerBenchmarks(
         sampleCount += verified;
       }
     }
-    const subjectVal = (subjectStats as unknown as Record<string, number | null>)[
-      key
-    ];
+    const subjectVal = (
+      subjectStats as unknown as Record<string, number | null>
+    )[key];
     if (subjectVal == null || !Number.isFinite(subjectVal)) continue;
     const leagueAverage = sampleCount > 0 ? totalSum / sampleCount : 0;
     out.push({
@@ -225,12 +222,12 @@ export function buildTeammateContext(
   for (const [gameId, teamId] of playerGameTeam) {
     if (!teamId) continue;
     const gameRows = indexes.statisticsByGameId.get(gameId) ?? [];
-    const teammates = gameRows.filter(
-      (r) =>
-        r.player_id !== playerId &&
-        r.season_team_id === teamId &&
-        isCompletedGame(gameById.get(r.game_id) as PubStat | undefined),
-    );
+    const teammates = gameRows.filter((r) => {
+      if (r.player_id === playerId) return false;
+      if (r.season_team_id !== teamId) return false;
+      const game = gameById.get(r.game_id);
+      return game != null && isCompletedGame(game);
+    });
     if (teammates.length === 0) continue;
     sharedGames++;
 
@@ -292,7 +289,9 @@ export function buildTeammateContext(
   const maxTeammateSaves =
     teammateSaveTotals.size > 0 ? Math.max(...teammateSaveTotals.values()) : -1;
   const maxTeammateDemoInf =
-    teammateDemoInfTotals.size > 0 ? Math.max(...teammateDemoInfTotals.values()) : -1;
+    teammateDemoInfTotals.size > 0
+      ? Math.max(...teammateDemoInfTotals.values())
+      : -1;
 
   return {
     sharedGames,
@@ -304,12 +303,19 @@ export function buildTeammateContext(
     leadsOffense: pGoals > 0 && pGoals > maxTeammateGoals,
     leadsDefense: pSaves > 0 && pSaves > maxTeammateSaves,
     leadsPhysical:
-      pDemosInfGames > 0 && pDemosInf > maxTeammateDemoInf && maxTeammateDemoInf >= 0,
+      pDemosInfGames > 0 &&
+      pDemosInf > maxTeammateDemoInf &&
+      maxTeammateDemoInf >= 0,
   };
 }
 
 function verifiedDemo(v: number | null | undefined): number | null {
-  if (typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && v >= 0)
+  if (
+    typeof v === "number" &&
+    Number.isFinite(v) &&
+    Number.isInteger(v) &&
+    v >= 0
+  )
     return v;
   return null;
 }

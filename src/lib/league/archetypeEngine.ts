@@ -453,9 +453,7 @@ export function assignPlayerArchetype(
     stats.gamesPlayed,
     unavailablePlayer(stats),
     ctx,
-    qualifying.length === 0
-      ? noQualifyReason(stats, distributions)
-      : undefined,
+    qualifying.length === 0 ? noQualifyReason(stats, distributions) : undefined,
   );
 }
 
@@ -505,7 +503,9 @@ export function assignTeamPlayStyle(
     stats.gamesPlayed,
     unavailableTeam(stats, perf),
     {},
-    qualifying.length === 0 ? teamNoQualifyReason(stats, distributions) : undefined,
+    qualifying.length === 0
+      ? teamNoQualifyReason(stats, distributions)
+      : undefined,
   );
 }
 

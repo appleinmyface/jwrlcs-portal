@@ -14,7 +14,11 @@
  *    is labelled partial.
  */
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
-import { buildTeamDemoPerfCards, fmtDemo, fmtDemoAvg } from "@/lib/league/statDisplay";
+import {
+  buildTeamDemoPerfCards,
+  fmtDemo,
+  fmtDemoAvg,
+} from "@/lib/league/statDisplay";
 import type { TeamPerformanceStats, TeamLeader } from "@/lib/league/teamStats";
 import { playerDisplayName } from "@/lib/league/publicStats";
 import { Hammer } from "lucide-react";
