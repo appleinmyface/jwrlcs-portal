@@ -37,10 +37,10 @@ function fmtCount(v: number | null): string {
   return v.toLocaleString();
 }
 
-/** Format a nullable average to one decimal; null → "—". */
+/** Format a nullable average to two decimals; null → "—". */
 function fmtAvg(v: number | null): string {
   if (v == null) return "—";
-  return v.toFixed(1);
+  return v.toFixed(2);
 }
 
 /** Coverage label: "N of M games" — N is verified-sample count, M is eligible. */

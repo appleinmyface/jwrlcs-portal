@@ -35,7 +35,7 @@ import type {
   PubTeam,
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
-import { fmtDemo } from "@/lib/league/statDisplay";
+import { fmtDemo, fmtDemoAvg } from "@/lib/league/statDisplay";
 
 export interface CategoryDef {
   key: string;
@@ -75,10 +75,10 @@ function fmtValue(
   perGame?: boolean,
   demo?: boolean,
 ): string {
-  if (demo) return fmtDemo(v);
+  if (demo) return perGame ? fmtDemoAvg(v) : fmtDemo(v);
   if (v == null) return "—";
   if (isPct) return v === 0 ? "—" : fmtPct(v);
-  if (perGame) return fmtNum(v, 1);
+  if (perGame) return fmtNum(v, 2);
   return fmtNum(v);
 }
 

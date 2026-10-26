@@ -34,7 +34,7 @@ import {
   fmtPct,
   fmtNum,
 } from "@/lib/league/publicStats";
-import { fmtDemo } from "@/lib/league/statDisplay";
+import { fmtDemo, fmtDemoAvg } from "@/lib/league/statDisplay";
 import {
   paginateRows,
   paginationLabel,
@@ -231,7 +231,7 @@ function playerDemoValue(row: PlayerLeaderRow, key: string): number | null {
 
 function fmtValue(v: number, isPct?: boolean, perGame?: boolean): string {
   if (isPct) return fmtPct(v);
-  if (perGame) return fmtNum(v, 1);
+  if (perGame) return fmtNum(v, 2);
   return fmtNum(v);
 }
 
@@ -394,15 +394,21 @@ export function PlayerStatsTable({
               <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
                 <Stat label="GP" value={String(p.gamesPlayed)} />
                 <Stat label="Score" value={fmtNum(p.totalScore)} />
-                <Stat label="PPG" value={fmtNum(p.avgScore, 1)} />
+                <Stat label="PPG" value={fmtNum(p.avgScore, 2)} />
                 <Stat label="Goals" value={fmtNum(p.goals)} />
                 <Stat label="Assists" value={fmtNum(p.assists)} />
                 <Stat label="Saves" value={fmtNum(p.saves)} />
                 <Stat label="Shots" value={fmtNum(p.shots)} />
                 <Stat label="DEM" value={fmtDemo(p.demolitionsInflicted)} />
-                <Stat label="DEM/G" value={fmtDemo(p.avgDemosInflicted)} />
+                <Stat
+                  label="DEM/G"
+                  value={fmtDemoAvg(p.avgDemosInflicted)}
+                />
                 <Stat label="TAKEN" value={fmtDemo(p.demolitionsTaken)} />
-                <Stat label="TAKEN/G" value={fmtDemo(p.avgDemosTaken)} />
+                <Stat
+                  label="TAKEN/G"
+                  value={fmtDemoAvg(p.avgDemosTaken)}
+                />
                 <Stat label="Shot %" value={fmtPct(p.shootingPercentage)} />
                 <Stat label="MVP" value={String(p.mvps)} />
               </div>

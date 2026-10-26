@@ -523,7 +523,7 @@ export default function TeamProfile() {
                       mode === "perGame"
                         ? fmtNum(
                             l.gamesPlayed > 0 ? l.score / l.gamesPlayed : 0,
-                            1,
+                            2,
                           )
                         : fmtNum(l.score)
                     }
@@ -539,7 +539,7 @@ export default function TeamProfile() {
                       mode === "perGame"
                         ? fmtNum(
                             l.gamesPlayed > 0 ? l.goals / l.gamesPlayed : 0,
-                            1,
+                            2,
                           )
                         : fmtNum(l.goals)
                     }
@@ -555,7 +555,7 @@ export default function TeamProfile() {
                       mode === "perGame"
                         ? fmtNum(
                             l.gamesPlayed > 0 ? l.assists / l.gamesPlayed : 0,
-                            1,
+                            2,
                           )
                         : fmtNum(l.assists)
                     }
@@ -571,7 +571,7 @@ export default function TeamProfile() {
                       mode === "perGame"
                         ? fmtNum(
                             l.gamesPlayed > 0 ? l.saves / l.gamesPlayed : 0,
-                            1,
+                            2,
                           )
                         : fmtNum(l.saves)
                     }
@@ -587,7 +587,7 @@ export default function TeamProfile() {
                       mode === "perGame"
                         ? fmtNum(
                             l.gamesPlayed > 0 ? l.shots / l.gamesPlayed : 0,
-                            1,
+                            2,
                           )
                         : fmtNum(l.shots)
                     }

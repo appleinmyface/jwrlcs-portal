@@ -65,27 +65,27 @@ export function buildPerfCards(
       {
         key: "score",
         label: "Score / Game",
-        value: fmtNum(gp > 0 ? stats.totalScore / gp : 0, 1),
+        value: fmtNum(gp > 0 ? stats.totalScore / gp : 0, 2),
       },
       {
         key: "goals",
         label: "Goals / Game",
-        value: fmtNum(gp > 0 ? stats.goals / gp : 0, 1),
+        value: fmtNum(gp > 0 ? stats.goals / gp : 0, 2),
       },
       {
         key: "assists",
         label: "Assists / Game",
-        value: fmtNum(gp > 0 ? stats.assists / gp : 0, 1),
+        value: fmtNum(gp > 0 ? stats.assists / gp : 0, 2),
       },
       {
         key: "saves",
         label: "Saves / Game",
-        value: fmtNum(gp > 0 ? stats.saves / gp : 0, 1),
+        value: fmtNum(gp > 0 ? stats.saves / gp : 0, 2),
       },
       {
         key: "shots",
         label: "Shots / Game",
-        value: fmtNum(gp > 0 ? stats.shots / gp : 0, 1),
+        value: fmtNum(gp > 0 ? stats.shots / gp : 0, 2),
       },
       {
         key: "shootingPercentage",
@@ -129,7 +129,7 @@ export function buildSeriesPerfSummary(
   const { score, goals, assists, saves, shots, gamesPlayed: gp } = totals;
   const pct = fmtPct(shootingPercentage(goals, shots));
   if (mode === "perGame") {
-    const div = (n: number) => fmtNum(gp > 0 ? n / gp : 0, 1);
+    const div = (n: number) => fmtNum(gp > 0 ? n / gp : 0, 2);
     return [
       `${div(score)} Score/G`,
       `${div(goals)} G/G`,
@@ -150,12 +150,24 @@ export function buildSeriesPerfSummary(
 }
 
 /**
- * Format a verified demolition value: null → "—" (unavailable); 0 → "0";
- * n → string. Never manufactures a value.
+ * Format a verified demolition COUNT (total): null → "—" (unavailable); 0 → "0";
+ * n → integer string. Never manufactures a value. Use fmtDemoAvg for per-game
+ * averages, which display to two decimals.
  */
 export function fmtDemo(v: number | null | undefined): string {
   if (v == null) return "—";
   return fmtNum(v);
+}
+
+/**
+ * Format a verified demolition per-game AVERAGE: null → "—" (unavailable);
+ * 0 → "0.00"; n → two-decimal string. Distinct from fmtDemo (a count) because
+ * per-game averages must display to two decimals, not be truncated to an
+ * integer (20/14 = 1.43, not "1").
+ */
+export function fmtDemoAvg(v: number | null | undefined): string {
+  if (v == null) return "—";
+  return fmtNum(v, 2);
 }
 
 /**
@@ -178,12 +190,12 @@ export function buildDemoPerfCards(
       {
         key: "demosInflicted",
         label: "Demos / Game",
-        value: fmtDemo(demos.avgDemosInflicted),
+        value: fmtDemoAvg(demos.avgDemosInflicted),
       },
       {
         key: "demosTaken",
         label: "Demos Taken / Game",
-        value: fmtDemo(demos.avgDemosTaken),
+        value: fmtDemoAvg(demos.avgDemosTaken),
       },
     ];
   }
@@ -233,7 +245,7 @@ export function buildTeamPerfCards(
   const gp = t.gamesPlayed;
   const pct = fmtPct(shootingPercentage(t.playerGoals, t.shots));
   if (mode === "perGame") {
-    const div = (n: number) => fmtNum(gp > 0 ? n / gp : 0, 1);
+    const div = (n: number) => fmtNum(gp > 0 ? n / gp : 0, 2);
     return [
       { key: "score", label: "Score / Game", value: div(t.playerScore) },
       { key: "goals", label: "Goals For / Game", value: div(t.goalsFor) },

@@ -48,7 +48,7 @@ const CATS: CatDef[] = [
     accent: "blue",
     value: (l, m) =>
       m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.totalScore / l.gamesPlayed : 0, 1)
+        ? fmtNum(l.gamesPlayed > 0 ? l.totalScore / l.gamesPlayed : 0, 2)
         : fmtNum(l.totalScore),
     raw: (l, m) =>
       m === "perGame"
@@ -64,7 +64,7 @@ const CATS: CatDef[] = [
     accent: "cyan",
     value: (l, m) =>
       m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.goals / l.gamesPlayed : 0, 1)
+        ? fmtNum(l.gamesPlayed > 0 ? l.goals / l.gamesPlayed : 0, 2)
         : fmtNum(l.goals),
     raw: (l, m) =>
       m === "perGame"
@@ -80,7 +80,7 @@ const CATS: CatDef[] = [
     accent: "purple",
     value: (l, m) =>
       m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.assists / l.gamesPlayed : 0, 1)
+        ? fmtNum(l.gamesPlayed > 0 ? l.assists / l.gamesPlayed : 0, 2)
         : fmtNum(l.assists),
     raw: (l, m) =>
       m === "perGame"
@@ -96,7 +96,7 @@ const CATS: CatDef[] = [
     accent: "blue2",
     value: (l, m) =>
       m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.saves / l.gamesPlayed : 0, 1)
+        ? fmtNum(l.gamesPlayed > 0 ? l.saves / l.gamesPlayed : 0, 2)
         : fmtNum(l.saves),
     raw: (l, m) =>
       m === "perGame"
@@ -112,7 +112,7 @@ const CATS: CatDef[] = [
     accent: "magenta",
     value: (l, m) =>
       m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.shots / l.gamesPlayed : 0, 1)
+        ? fmtNum(l.gamesPlayed > 0 ? l.shots / l.gamesPlayed : 0, 2)
         : fmtNum(l.shots),
     raw: (l, m) =>
       m === "perGame"

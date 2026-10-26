@@ -63,7 +63,7 @@ function fmtValue(
 ): string {
   if (v == null) return "—";
   if (isPct) return v === 0 ? "—" : fmtPct(v);
-  if (perGame) return fmtNum(v, 1);
+  if (perGame) return fmtNum(v, 2);
   return fmtNum(v);
 }
 
