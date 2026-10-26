@@ -17,12 +17,7 @@
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Star,
-  Gamepad2,
-  ChevronRight,
-  ChevronDown,
-} from "lucide-react";
+import { Star, Gamepad2, ChevronRight, ChevronDown } from "lucide-react";
 import TeamLogo from "@/components/common/TeamLogo";
 import { FormStrip } from "@/components/common/FormStrip";
 import { ArchetypeBadge } from "@/components/public/ArchetypePanel";
@@ -80,22 +75,34 @@ export function PlayerCard({
     {
       key: "goals",
       label: mode === "perGame" ? "Goals / Game" : "Goals",
-      value: mode === "perGame" ? fmtNum(gp > 0 ? player.goals / gp : 0, 2) : fmtNum(player.goals),
+      value:
+        mode === "perGame"
+          ? fmtNum(gp > 0 ? player.goals / gp : 0, 2)
+          : fmtNum(player.goals),
     },
     {
       key: "assists",
       label: mode === "perGame" ? "Assists / Game" : "Assists",
-      value: mode === "perGame" ? fmtNum(gp > 0 ? player.assists / gp : 0, 2) : fmtNum(player.assists),
+      value:
+        mode === "perGame"
+          ? fmtNum(gp > 0 ? player.assists / gp : 0, 2)
+          : fmtNum(player.assists),
     },
     {
       key: "saves",
       label: mode === "perGame" ? "Saves / Game" : "Saves",
-      value: mode === "perGame" ? fmtNum(gp > 0 ? player.saves / gp : 0, 2) : fmtNum(player.saves),
+      value:
+        mode === "perGame"
+          ? fmtNum(gp > 0 ? player.saves / gp : 0, 2)
+          : fmtNum(player.saves),
     },
     {
       key: "demos",
       label: mode === "perGame" ? "Demos / Game" : "Demos",
-      value: mode === "perGame" ? fmtDemoAvg(player.avgDemosInflicted) : fmtDemo(player.demolitionsInflicted),
+      value:
+        mode === "perGame"
+          ? fmtDemoAvg(player.avgDemosInflicted)
+          : fmtDemo(player.demolitionsInflicted),
     },
   ];
 
@@ -104,12 +111,18 @@ export function PlayerCard({
     {
       key: "score",
       label: mode === "perGame" ? "Score / Game" : "Score",
-      value: mode === "perGame" ? fmtNum(gp > 0 ? player.totalScore / gp : 0, 2) : fmtNum(player.totalScore),
+      value:
+        mode === "perGame"
+          ? fmtNum(gp > 0 ? player.totalScore / gp : 0, 2)
+          : fmtNum(player.totalScore),
     },
     {
       key: "shots",
       label: mode === "perGame" ? "Shots / Game" : "Shots",
-      value: mode === "perGame" ? fmtNum(gp > 0 ? player.shots / gp : 0, 2) : fmtNum(player.shots),
+      value:
+        mode === "perGame"
+          ? fmtNum(gp > 0 ? player.shots / gp : 0, 2)
+          : fmtNum(player.shots),
     },
     {
       key: "pct",
@@ -119,13 +132,18 @@ export function PlayerCard({
     {
       key: "taken",
       label: mode === "perGame" ? "Demos Taken / Game" : "Demos Taken",
-      value: mode === "perGame" ? fmtDemoAvg(player.avgDemosTaken) : fmtDemo(player.demolitionsTaken),
+      value:
+        mode === "perGame"
+          ? fmtDemoAvg(player.avgDemosTaken)
+          : fmtDemo(player.demolitionsTaken),
     },
   ];
 
   // Demo coverage note when it differs from games played.
   const demoCoverage =
-    hasGames && player.demosGamesWithVerified > 0 && player.demosGamesWithVerified !== player.gamesPlayed
+    hasGames &&
+    player.demosGamesWithVerified > 0 &&
+    player.demosGamesWithVerified !== player.gamesPlayed
       ? `Recorded in ${player.demosGamesWithVerified} of ${player.gamesPlayed} game${player.gamesPlayed === 1 ? "" : "s"}`
       : null;
 
@@ -143,7 +161,9 @@ export function PlayerCard({
       {hasTeam && (
         <span
           className="absolute left-0 top-0 h-full w-1 transition-opacity group-hover:opacity-100"
-          style={{ backgroundColor: teamColorForSeasonTeam(player.teamId, indexes) }}
+          style={{
+            backgroundColor: teamColorForSeasonTeam(player.teamId, indexes),
+          }}
           aria-hidden="true"
         />
       )}
@@ -181,7 +201,10 @@ export function PlayerCard({
               </span>
             )}
             {player.mvps > 0 && (
-              <Star className="h-3 w-3 shrink-0 text-gold/70" aria-hidden="true" />
+              <Star
+                className="h-3 w-3 shrink-0 text-gold/70"
+                aria-hidden="true"
+              />
             )}
           </div>
         </div>
@@ -190,7 +213,9 @@ export function PlayerCard({
           className="shrink-0 rounded-md border border-primary/30 bg-gradient-to-br from-primary/15 to-purple/10 px-2.5 py-1 text-center"
           title="Official JWRL league rating (tournament MMR)"
         >
-          <p className="text-[8px] uppercase tracking-wide text-primary">JWRL</p>
+          <p className="text-[8px] uppercase tracking-wide text-primary">
+            JWRL
+          </p>
           <p className="text-display text-sm font-bold tnum text-cyan-bright">
             {fmtMmr(mmr)}
           </p>
@@ -269,7 +294,10 @@ export function PlayerCard({
             className="inline-flex items-center gap-1 rounded text-[11px] font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronDown
-              className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")}
+              className={cn(
+                "h-3.5 w-3.5 transition-transform",
+                open && "rotate-180",
+              )}
               aria-hidden="true"
             />
             {open ? "Hide stats" : "More stats"}

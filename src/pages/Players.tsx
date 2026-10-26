@@ -27,8 +27,13 @@ import {
 } from "@/lib/league/playerStatusFilter";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import { SegmentedToggle } from "@/components/common/SegmentedToggle";
-import type { StatDisplayMode } from "@/lib/league/statDisplay";
-import { fmtNum, fmtPct, fmtDemo, fmtDemoAvg, fmtMmr } from "@/lib/league/statDisplay";
+import {
+  fmtDemo,
+  fmtDemoAvg,
+  fmtMmr,
+  type StatDisplayMode,
+} from "@/lib/league/statDisplay";
+import { fmtNum, fmtPct } from "@/lib/league/publicStatsHelpers";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -51,21 +56,21 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Search, X, SlidersHorizontal, ArrowUpDown, LayoutGrid, Table as TableIcon } from "lucide-react";
+import {
+  Search,
+  X,
+  SlidersHorizontal,
+  ArrowUpDown,
+  LayoutGrid,
+  Table as TableIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import type { PlayerLeaderRow } from "@/lib/league/matchAndDisplay";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 
 type SortKey =
-  | "name"
-  | "mmr"
-  | "score"
-  | "goals"
-  | "assists"
-  | "saves"
-  | "shots"
-  | "pct";
+  "name" | "mmr" | "score" | "goals" | "assists" | "saves" | "shots" | "pct";
 type ViewMode = "cards" | "table";
 
 export default function Players() {
@@ -259,10 +264,7 @@ export default function Players() {
   );
 
   const statusSelect = (
-    <Select
-      value={status}
-      onValueChange={(v) => setStatus(v as PlayerStatus)}
-    >
+    <Select value={status} onValueChange={(v) => setStatus(v as PlayerStatus)}>
       <SelectTrigger
         className="h-9 w-full sm:w-[180px]"
         aria-label="Filter by player status"
@@ -281,7 +283,10 @@ export default function Players() {
 
   const platformSelect = (
     <Select value={platform} onValueChange={setPlatform}>
-      <SelectTrigger className="h-9 w-full sm:w-36" aria-label="Filter by platform">
+      <SelectTrigger
+        className="h-9 w-full sm:w-36"
+        aria-label="Filter by platform"
+      >
         <SelectValue placeholder="Platform" />
       </SelectTrigger>
       <SelectContent>
@@ -489,15 +494,41 @@ function PlayersTable({
   mmrByPlayer: Map<string, number | null>;
 }) {
   const gp = (p: PlayerLeaderRow) => p.gamesPlayed;
-  const goals = mode === "perGame" ? (p: PlayerLeaderRow) => (gp(p) > 0 ? p.goals / gp(p) : 0) : (p: PlayerLeaderRow) => p.goals;
-  const assists = mode === "perGame" ? (p: PlayerLeaderRow) => (gp(p) > 0 ? p.assists / gp(p) : 0) : (p: PlayerLeaderRow) => p.assists;
-  const saves = mode === "perGame" ? (p: PlayerLeaderRow) => (gp(p) > 0 ? p.saves / gp(p) : 0) : (p: PlayerLeaderRow) => p.saves;
-  const demos = mode === "perGame" ? (p: PlayerLeaderRow) => p.avgDemosInflicted ?? null : (p: PlayerLeaderRow) => p.demolitionsInflicted;
+  const goals =
+    mode === "perGame"
+      ? (p: PlayerLeaderRow) => (gp(p) > 0 ? p.goals / gp(p) : 0)
+      : (p: PlayerLeaderRow) => p.goals;
+  const assists =
+    mode === "perGame"
+      ? (p: PlayerLeaderRow) => (gp(p) > 0 ? p.assists / gp(p) : 0)
+      : (p: PlayerLeaderRow) => p.assists;
+  const saves =
+    mode === "perGame"
+      ? (p: PlayerLeaderRow) => (gp(p) > 0 ? p.saves / gp(p) : 0)
+      : (p: PlayerLeaderRow) => p.saves;
+  const demos =
+    mode === "perGame"
+      ? (p: PlayerLeaderRow) => p.avgDemosInflicted ?? null
+      : (p: PlayerLeaderRow) => p.demolitionsInflicted;
 
-  const SortHeader = ({ k, label, align = "right" }: { k: SortKey; label: string; align?: "left" | "right" | "center" }) => (
+  const SortHeader = ({
+    k,
+    label,
+    align = "right",
+  }: {
+    k: SortKey;
+    label: string;
+    align?: "left" | "right" | "center";
+  }) => (
     <th
       scope="col"
-      className={align === "left" ? "px-3 py-2.5 font-semibold" : align === "center" ? "px-3 py-2.5 text-center font-semibold" : "px-3 py-2.5 text-right font-semibold"}
+      className={
+        align === "left"
+          ? "px-3 py-2.5 font-semibold"
+          : align === "center"
+            ? "px-3 py-2.5 text-center font-semibold"
+            : "px-3 py-2.5 text-right font-semibold"
+      }
     >
       <button
         type="button"
@@ -515,14 +546,30 @@ function PlayersTable({
       <table className="w-full min-w-[760px] text-sm">
         <thead className="bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
           <tr>
-            <th scope="col" className="px-3 py-2.5 font-semibold">Player</th>
-            <th scope="col" className="px-3 py-2.5 font-semibold">Team</th>
+            <th scope="col" className="px-3 py-2.5 font-semibold">
+              Player
+            </th>
+            <th scope="col" className="px-3 py-2.5 font-semibold">
+              Team
+            </th>
             <SortHeader k="mmr" label="JWRL" align="right" />
             <SortHeader k="score" label="GP" align="center" />
-            <SortHeader k="goals" label={mode === "perGame" ? "G/G" : "Goals"} />
-            <SortHeader k="assists" label={mode === "perGame" ? "A/G" : "Assists"} />
-            <SortHeader k="saves" label={mode === "perGame" ? "Sv/G" : "Saves"} />
-            <SortHeader k="shots" label={mode === "perGame" ? "Demos/G" : "Demos"} />
+            <SortHeader
+              k="goals"
+              label={mode === "perGame" ? "G/G" : "Goals"}
+            />
+            <SortHeader
+              k="assists"
+              label={mode === "perGame" ? "A/G" : "Assists"}
+            />
+            <SortHeader
+              k="saves"
+              label={mode === "perGame" ? "Sv/G" : "Saves"}
+            />
+            <SortHeader
+              k="shots"
+              label={mode === "perGame" ? "Demos/G" : "Demos"}
+            />
           </tr>
         </thead>
         <tbody className="divide-y divide-border/50">
@@ -552,13 +599,17 @@ function PlayersTable({
                   {mode === "perGame" ? fmtNum(goals(p), 2) : fmtNum(goals(p))}
                 </td>
                 <td className="px-3 py-2 text-right tnum text-secondary">
-                  {mode === "perGame" ? fmtNum(assists(p), 2) : fmtNum(assists(p))}
+                  {mode === "perGame"
+                    ? fmtNum(assists(p), 2)
+                    : fmtNum(assists(p))}
                 </td>
                 <td className="px-3 py-2 text-right tnum text-secondary">
                   {mode === "perGame" ? fmtNum(saves(p), 2) : fmtNum(saves(p))}
                 </td>
                 <td className="px-3 py-2 text-right tnum text-secondary">
-                  {mode === "perGame" ? fmtDemoAvg(demos(p)) : fmtDemo(demos(p))}
+                  {mode === "perGame"
+                    ? fmtDemoAvg(demos(p))
+                    : fmtDemo(demos(p))}
                 </td>
               </tr>
             );
