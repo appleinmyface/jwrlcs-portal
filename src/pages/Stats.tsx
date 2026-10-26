@@ -339,10 +339,20 @@ export default function Stats() {
         description="Explore player and team leaders, totals, and per-game performance."
       />
 
-      {/* Control panel */}
+      {/* Control panel. Awards Race is full-season regular-season only, so the
+          Per Game / Totals mode, minimum-games, sort-direction, and week
+          controls are hidden while that tab is active — their state is
+          preserved for the other tabs. */}
       <div className="mb-5 rounded-lg border border-border bg-card-grad card-edge p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <StatModeToggle value={mode} onChange={setMode} />
+          {entity === "awards" ? (
+            <div className="flex items-center gap-2 text-xs font-medium text-muted">
+              <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tnum">{scopeLabel} · Full Season</span>
+            </div>
+          ) : (
+            <StatModeToggle value={mode} onChange={setMode} />
+          )}
           <SegmentedEntityControl
             value={entity}
             onChange={(v) => setEntity(v)}
@@ -389,112 +399,115 @@ export default function Stats() {
         )}
       </div>
 
-      {/* Filters */}
-      <div className="mb-5 space-y-3">
-        <div className="flex items-center justify-between lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileFiltersOpen((v) => !v)}
-            className="touch-target inline-flex items-center gap-2 rounded-md border border-border bg-card-2 px-3 text-sm font-medium text-foreground hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-expanded={mobileFiltersOpen}
-          >
-            <SlidersHorizontal className="h-4 w-4" /> Filters
-            {activeCount > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground">
-                {activeCount}
-              </span>
-            )}
-          </button>
-          {activeCount > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={clearAll}
-              className="h-9"
+      {/* Filters — hidden on the Awards Race tab (full-season, no per-game
+          filters). State is preserved for the Players/Teams tabs. */}
+      {entity !== "awards" && (
+        <div className="mb-5 space-y-3">
+          <div className="flex items-center justify-between lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className="touch-target inline-flex items-center gap-2 rounded-md border border-border bg-card-2 px-3 text-sm font-medium text-foreground hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-expanded={mobileFiltersOpen}
             >
-              <X className="mr-1.5 h-3.5 w-3.5" /> Clear
-            </Button>
-          )}
-        </div>
+              <SlidersHorizontal className="h-4 w-4" /> Filters
+              {activeCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground">
+                  {activeCount}
+                </span>
+              )}
+            </button>
+            {activeCount > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={clearAll}
+                className="h-9"
+              >
+                <X className="mr-1.5 h-3.5 w-3.5" /> Clear
+              </Button>
+            )}
+          </div>
 
-        <div
-          className={cn(
-            "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3",
-            !mobileFiltersOpen && "hidden lg:grid",
-          )}
-        >
-          {entity === "players" && (
-            <FilterField label="Team">
-              <Select value={teamFilter} onValueChange={setTeamFilter}>
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3",
+              !mobileFiltersOpen && "hidden lg:grid",
+            )}
+          >
+            {entity === "players" && (
+              <FilterField label="Team">
+                <Select value={teamFilter} onValueChange={setTeamFilter}>
+                  <SelectTrigger
+                    className="h-11 w-full text-base md:text-sm"
+                    aria-label="Filter by team"
+                  >
+                    <SelectValue placeholder="All teams" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All teams</SelectItem>
+                    {teamOptions.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+            )}
+
+            <FilterField label="Min Games">
+              <Select value={minGames} onValueChange={setMinGames}>
                 <SelectTrigger
                   className="h-11 w-full text-base md:text-sm"
-                  aria-label="Filter by team"
+                  aria-label="Minimum games played"
                 >
-                  <SelectValue placeholder="All teams" />
+                  <SelectValue placeholder="Any" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All teams</SelectItem>
-                  {teamOptions.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.name}
+                  <SelectItem value="any">Any</SelectItem>
+                  {[1, 2, 3, 5, 10, 15, 20].map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n}+ games
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </FilterField>
-          )}
 
-          <FilterField label="Min Games">
-            <Select value={minGames} onValueChange={setMinGames}>
-              <SelectTrigger
-                className="h-11 w-full text-base md:text-sm"
-                aria-label="Minimum games played"
+            <FilterField label="Sort Direction">
+              <Select
+                value={sortDir}
+                onValueChange={(v) => setSortDir(v as "desc" | "asc")}
               >
-                <SelectValue placeholder="Any" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any</SelectItem>
-                {[1, 2, 3, 5, 10, 15, 20].map((n) => (
-                  <SelectItem key={n} value={String(n)}>
-                    {n}+ games
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FilterField>
-
-          <FilterField label="Sort Direction">
-            <Select
-              value={sortDir}
-              onValueChange={(v) => setSortDir(v as "desc" | "asc")}
-            >
-              <SelectTrigger
-                className="h-11 w-full text-base md:text-sm"
-                aria-label="Sort direction"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="desc">Descending</SelectItem>
-                <SelectItem value="asc">Ascending</SelectItem>
-              </SelectContent>
-            </Select>
-          </FilterField>
-        </div>
-
-        {activeCount > 0 && (
-          <div className="hidden justify-end lg:flex">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={clearAll}
-              className="h-9"
-            >
-              <X className="mr-1.5 h-3.5 w-3.5" /> Clear Filters
-            </Button>
+                <SelectTrigger
+                  className="h-11 w-full text-base md:text-sm"
+                  aria-label="Sort direction"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="desc">Descending</SelectItem>
+                  <SelectItem value="asc">Ascending</SelectItem>
+                </SelectContent>
+              </Select>
+            </FilterField>
           </div>
-        )}
-      </div>
+
+          {activeCount > 0 && (
+            <div className="hidden justify-end lg:flex">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={clearAll}
+                className="h-9"
+              >
+                <X className="mr-1.5 h-3.5 w-3.5" /> Clear Filters
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {entity === "awards" ? (
         <AwardRaceSection snapshot={snapshot} indexes={indexes} />
