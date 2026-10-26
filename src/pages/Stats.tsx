@@ -69,7 +69,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Trophy, BarChart3, X, SlidersHorizontal } from "lucide-react";
+import {
+  Trophy,
+  BarChart3,
+  X,
+  SlidersHorizontal,
+  CalendarRange,
+} from "lucide-react";
+import {
+  buildWeekOptions,
+  buildScopeLabel,
+  resolveWeekValue,
+  scopeSnapshotByWeek,
+  weekScopeHasCompletedGames,
+  type WeekOption,
+} from "@/lib/league/weekScope";
 
 type Entity = "players" | "teams" | "awards";
 
@@ -99,6 +113,36 @@ export default function Stats() {
     page: 0,
     pageSize: 25,
   });
+  // Competition-week scope. "all" = All Weeks (season-wide). Derived from the
+  // selected season's regular-season matches' authoritative round_number.
+  const [weekValue, setWeekValue] = useState("all");
+
+  // Week options come from the season's regular-season matches only (playoff
+  // round_number is a bracket round, not a regular-season week).
+  const weekOptions: WeekOption[] = useMemo(
+    () => (snapshot ? buildWeekOptions(snapshot.matches) : []),
+    [snapshot],
+  );
+
+  // Reset to All Weeks whenever the season changes, and clamp an invalid
+  // selection (e.g. a week that no longer exists) back to "all".
+  useEffect(() => {
+    setWeekValue((v) => resolveWeekValue(v, weekOptions));
+  }, [weekOptions]);
+  useEffect(() => {
+    setWeekValue("all");
+  }, [snapshot?.selectedSeasonId]);
+
+  // The week scope narrows the eligible match/game/stat population BEFORE the
+  // existing selectors run. Awards Race stays season-wide (uses the raw
+  // snapshot), so the scope is only applied to the Players/Teams views.
+  const scoped = useMemo(() => {
+    if (!snapshot || !indexes) return null;
+    if (entity === "awards") {
+      return { snapshot, indexes, isAllWeeks: true };
+    }
+    return scopeSnapshotByWeek(snapshot, indexes, weekValue);
+  }, [snapshot, indexes, entity, weekValue]);
 
   // Clear table search when entity or season changes.
   useEffect(() => {
@@ -108,18 +152,21 @@ export default function Stats() {
 
   const playerLeaders = useMemo(
     () =>
-      snapshot && indexes ? computePlayerLeaderboard(snapshot, indexes) : [],
-    [snapshot, indexes],
+      scoped ? computePlayerLeaderboard(scoped.snapshot, scoped.indexes) : [],
+    [scoped],
   );
 
   const teamLeaders = useMemo(() => {
-    if (!snapshot || !indexes)
-      return [] as { team: PubTeam; stats: TeamLeaderRow }[];
+    if (!scoped) return [] as { team: PubTeam; stats: TeamLeaderRow }[];
     const out: { team: PubTeam; stats: TeamLeaderRow }[] = [];
-    for (const st of snapshot.seasonTeams) {
-      const team = snapshot.teams.find((t) => t.id === st.team_id);
+    for (const st of scoped.snapshot.seasonTeams) {
+      const team = scoped.snapshot.teams.find((t) => t.id === st.team_id);
       if (!team) continue;
-      const stats = computeTeamLeaderRow(st.id, snapshot, indexes);
+      const stats = computeTeamLeaderRow(
+        st.id,
+        scoped.snapshot,
+        scoped.indexes,
+      );
       // Exclude teams with no eligible completed games rather than ranking
       // them as zero-performing teams.
       if (stats.gamesPlayed === 0) continue;
@@ -231,10 +278,17 @@ export default function Stats() {
         onRetry={invalidate}
       />
     );
-  if (!snapshot || !indexes)
+  if (!snapshot || !indexes || !scoped)
     return <EmptyState title="No statistics available." />;
 
   const hasData = playerLeaders.length > 0 || teamLeaders.length > 0;
+  // A week with no eligible published completed results shows an honest empty
+  // state instead of zeroed tables. Awards Race is season-wide (no week scope).
+  const weekHasResults =
+    entity === "awards" || scoped.isAllWeeks
+      ? true
+      : weekScopeHasCompletedGames(scoped);
+  const scopeLabel = buildScopeLabel(snapshot, weekValue);
   // ONE shared category set drives both views; switching Players ↔ Teams
   // changes only the ranked entities and calculations, not the categories.
   const perGame = mode === "perGame";
@@ -300,6 +354,39 @@ export default function Stats() {
             ]}
           />
         </div>
+
+        {/* Active scope + competition-week filter. The week control only applies
+            to the Players/Teams statistic views; Awards Race is season-wide so
+            the control is hidden (and labeled "Full-season rankings" there). */}
+        {entity !== "awards" && (
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted">
+              <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tnum">{scopeLabel}</span>
+            </div>
+            <FilterField label="Week">
+              <Select
+                value={weekValue}
+                onValueChange={setWeekValue}
+                disabled={weekOptions.length <= 1}
+              >
+                <SelectTrigger
+                  className="h-9 w-full sm:w-40 text-base md:text-sm"
+                  aria-label="Filter by competition week"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {weekOptions.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+          </div>
+        )}
       </div>
 
       {/* Filters */}
@@ -411,6 +498,11 @@ export default function Stats() {
 
       {entity === "awards" ? (
         <AwardRaceSection snapshot={snapshot} indexes={indexes} />
+      ) : !weekHasResults ? (
+        <EmptyState
+          title={`No published results for ${scopeLabel.split(" · ").pop()}`}
+          message="This competition week has no eligible completed games yet. Try All Weeks or another week."
+        />
       ) : !hasData ? (
         <EmptyState
           title="Season 8 statistics will appear after completed game data is uploaded."
