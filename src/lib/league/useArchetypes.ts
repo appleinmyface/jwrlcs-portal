@@ -26,6 +26,11 @@ import {
   type TeamDistributions,
   type ArchetypeAssignment,
 } from "@/lib/league/archetypeEngine";
+import {
+  buildPlayerBenchmarks,
+  buildTeammateContext,
+  buildMmrContext,
+} from "@/lib/league/archetypeContext";
 
 export interface ArchetypesApi {
   playerDistributions: PlayerDistributions;
@@ -119,14 +124,20 @@ export function useArchetypes(
       teamEntries.map(({ stats, perf }) => ({ stats, perf })),
     );
 
-    // Memoized per-player assignment cache.
+    // Memoized per-player assignment cache. Context (benchmarks, teammate,
+    // MMR) is built once per player and passed through to the engine; it never
+    // changes which archetype is assigned, only the explanatory context.
     const playerCache = new Map<string, ArchetypeAssignment>();
     const getPlayerArchetype = (playerId: string): ArchetypeAssignment => {
       const cached = playerCache.get(playerId);
       if (cached) return cached;
       const ps = playerStats.find((s) => s.playerId === playerId);
       const result = ps
-        ? assignPlayerArchetype(ps, playerDistributions)
+        ? assignPlayerArchetype(ps, playerDistributions, {}, {
+            benchmarks: buildPlayerBenchmarks(playerId, playerStats, ps),
+            teammate: buildTeammateContext(playerId, snapshot, indexes),
+            mmr: buildMmrContext(playerId, snapshot, indexes),
+          })
         : EMPTY_PLAYER;
       playerCache.set(playerId, result);
       return result;

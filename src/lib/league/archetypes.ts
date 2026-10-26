@@ -17,10 +17,16 @@
  *    redistributed). Non-discriminating metrics get a neutral percentile and
  *    cannot satisfy a defining high/low condition.
  *  - No tactical inferences (positioning, rotations, baiting, evasion).
+ *
+ * The catalog arrays (PLAYER_ARCHETYPES / TEAM_PLAY_STYLES) live in
+ * ./archetypeCatalog so this module stays focused on types, helpers, and the
+ * shared QUAL thresholds. Both are re-exported below for convenience.
  */
 import type { PlayerSeasonStats } from "./playerStats";
 import type { TeamSeasonStats, TeamPerformanceStats } from "./teamStats";
 import { shootingPercentage } from "./publicStatsHelpers";
+
+export { PLAYER_ARCHETYPES, TEAM_PLAY_STYLES } from "./archetypeCatalog";
 
 /* ── metric vocabulary ─────────────────────────────────────────────────── */
 
@@ -98,6 +104,67 @@ export interface ArchetypeAssignment {
   /** Whether any component metric was unavailable (null), so the profile is
    *  only based on the non-null metrics. */
   unavailableMetrics: Metric[];
+  /** Per-metric league benchmarks for the defining-statistics display. */
+  benchmarks?: LeagueBenchmark[];
+  /** Teammate context from shared-game lineups (null when no shared games). */
+  teammate?: TeammateContext | null;
+  /** Official MMR context relative to teammates. */
+  mmr?: MmrContext | null;
+  /** Why no archetype qualified (for the fallback disclosure). */
+  fallbackReason?: string;
+}
+
+/* ── league benchmark context ─────────────────────────────────────────── */
+
+/** Per-metric league benchmark for the "defining statistics" display. */
+export interface LeagueBenchmark {
+  metric: Metric;
+  /** The subject's actual per-game value (or shooting %). */
+  value: number;
+  /** League pooled per-game average (summed values / summed samples). */
+  leagueAverage: number;
+  /** Tie-aware percentile (0-100) of the subject's value. */
+  percentile: number;
+  /** Leaderboard rank (1-based) among qualified players; null when unranked. */
+  rank: number | null;
+  /** Number of qualified players for this metric. */
+  qualifiedCount: number;
+}
+
+/* ── teammate context ────────────────────────────────────────────────── */
+
+/** Historical teammate context from shared-game lineups. */
+export interface TeammateContext {
+  /** Games where the player and at least one teammate both have stat rows. */
+  sharedGames: number;
+  /** Player's share of team goals (0-1); null when team denominator is 0. */
+  goalShare: number | null;
+  /** Player's share of team assists (0-1); null when team denominator is 0. */
+  assistShare: number | null;
+  /** Player's share of team shots (0-1); null when team denominator is 0. */
+  shotShare: number | null;
+  /** Player's share of team saves (0-1); null when team denominator is 0. */
+  saveShare: number | null;
+  /** (player goals + player assists) / team goals; null when team goals = 0. */
+  goalInvolvement: number | null;
+  /** True when the player has the highest goal total among teammates. */
+  leadsOffense: boolean;
+  /** True when the player has the highest save total among teammates. */
+  leadsDefense: boolean;
+  /** True when the player leads team demo totals (requires demo coverage). */
+  leadsPhysical: boolean;
+}
+
+/* ── MMR context ─────────────────────────────────────────────────────── */
+
+/** Official MMR context relative to teammates. */
+export interface MmrContext {
+  /** The player's official JWRL rating. */
+  rating: number | null;
+  /** Position among rated teammates. */
+  position: "highest" | "joint-highest" | "middle" | "lowest" | null;
+  /** Number of rated teammates compared against (including the player). */
+  ratedTeammates: number;
 }
 
 /* ── percentile helpers ────────────────────────────────────────────────── */
@@ -127,356 +194,6 @@ export function lowPercentile(percentile: number): number {
   return 100 - percentile;
 }
 
-/* ── player archetype catalog ──────────────────────────────────────────── */
-
-export const PLAYER_ARCHETYPES: ArchetypeDef[] = [
-  {
-    name: "Clinical Finisher",
-    description: "Combines frequent scoring with efficient finishing.",
-    weights: [
-      { metric: "G", weight: 40, direction: "high" },
-      { metric: "E", weight: 40, direction: "high" },
-      { metric: "H", weight: 20, direction: "high" },
-    ],
-  },
-  {
-    name: "Volume Striker",
-    description: "Produces goals through a high volume of shots.",
-    weights: [
-      { metric: "G", weight: 40, direction: "high" },
-      { metric: "H", weight: 40, direction: "high" },
-      { metric: "E", weight: 20, direction: "low" },
-    ],
-  },
-  {
-    name: "Offensive Engine",
-    description: "Contributes across scoring, setup, and shot production.",
-    weights: [
-      { metric: "G", weight: 35, direction: "high" },
-      { metric: "A", weight: 35, direction: "high" },
-      { metric: "H", weight: 30, direction: "high" },
-    ],
-  },
-  {
-    name: "Field General",
-    description:
-      "Combines assist production with saves and a supporting scoring profile.",
-    weights: [
-      { metric: "A", weight: 45, direction: "high" },
-      { metric: "S", weight: 35, direction: "high" },
-      { metric: "G", weight: 20, direction: "low" },
-    ],
-  },
-  {
-    name: "Creator",
-    description:
-      "Pairs frequent assists with shot production while scoring less often.",
-    weights: [
-      { metric: "A", weight: 50, direction: "high" },
-      { metric: "H", weight: 30, direction: "high" },
-      { metric: "G", weight: 20, direction: "low" },
-    ],
-  },
-  {
-    name: "Precision Partner",
-    description: "Combines efficient finishing with strong assist production.",
-    weights: [
-      { metric: "A", weight: 45, direction: "high" },
-      { metric: "E", weight: 35, direction: "high" },
-      { metric: "G", weight: 20, direction: "high" },
-    ],
-  },
-  {
-    name: "Guardian",
-    description: "Produces saves and assists with less emphasis on goals.",
-    weights: [
-      { metric: "S", weight: 55, direction: "high" },
-      { metric: "A", weight: 30, direction: "high" },
-      { metric: "G", weight: 15, direction: "low" },
-    ],
-  },
-  {
-    name: "Counterpuncher",
-    description: "Combines a high save rate with efficient scoring.",
-    weights: [
-      { metric: "S", weight: 40, direction: "high" },
-      { metric: "E", weight: 35, direction: "high" },
-      { metric: "G", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Two-Way Ace",
-    description: "Produces goals and saves at strong rates.",
-    weights: [
-      { metric: "G", weight: 45, direction: "high" },
-      { metric: "S", weight: 45, direction: "high" },
-      { metric: "A", weight: 10, direction: "high" },
-    ],
-  },
-  {
-    name: "Pressure Valve",
-    description: "Combines save production with frequent shots and assists.",
-    weights: [
-      { metric: "S", weight: 45, direction: "high" },
-      { metric: "H", weight: 35, direction: "high" },
-      { metric: "A", weight: 20, direction: "high" },
-    ],
-  },
-  {
-    name: "Enforcer",
-    description: "Pairs physical disruption with assist production.",
-    weights: [
-      { metric: "D", weight: 50, direction: "high" },
-      { metric: "A", weight: 35, direction: "high" },
-      { metric: "H", weight: 15, direction: "high" },
-    ],
-  },
-  {
-    name: "Siege Breaker",
-    description: "Combines demolitions, shot volume, and scoring.",
-    weights: [
-      { metric: "D", weight: 40, direction: "high" },
-      { metric: "H", weight: 35, direction: "high" },
-      { metric: "G", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Demolition Finisher",
-    description: "Pairs demolitions with frequent, efficient goals.",
-    weights: [
-      { metric: "D", weight: 40, direction: "high" },
-      { metric: "G", weight: 35, direction: "high" },
-      { metric: "E", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Disruptive Guardian",
-    description: "Combines a high demolition rate with save production.",
-    weights: [
-      { metric: "D", weight: 45, direction: "high" },
-      { metric: "S", weight: 40, direction: "high" },
-      { metric: "A", weight: 15, direction: "high" },
-    ],
-  },
-  {
-    name: "Contact Creator",
-    description:
-      "Produces assists and shots while being demolished relatively often.",
-    weights: [
-      { metric: "A", weight: 40, direction: "high" },
-      { metric: "T", weight: 35, direction: "high" },
-      { metric: "H", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Battle-Hardened Scorer",
-    description:
-      "Maintains scoring production while being demolished relatively often.",
-    weights: [
-      { metric: "G", weight: 40, direction: "high" },
-      { metric: "T", weight: 35, direction: "high" },
-      { metric: "E", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Low-Contact Finisher",
-    description:
-      "Combines scoring efficiency with a low recorded demolition-taken rate.",
-    weights: [
-      { metric: "G", weight: 40, direction: "high" },
-      { metric: "E", weight: 35, direction: "high" },
-      { metric: "T", weight: 25, direction: "low" },
-    ],
-  },
-  {
-    name: "Complete Player",
-    description:
-      "Contributes strongly across scoring, assists, saves, and demolitions.",
-    weights: [
-      { metric: "G", weight: 25, direction: "high" },
-      { metric: "A", weight: 25, direction: "high" },
-      { metric: "S", weight: 25, direction: "high" },
-      { metric: "D", weight: 25, direction: "high" },
-    ],
-    requiresAll: true,
-  },
-];
-
-/* ── team play-style catalog ───────────────────────────────────────────── */
-
-export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
-  {
-    name: "Lockdown",
-    description:
-      "Plays low-scoring games while conceding relatively few goals.",
-    weights: [
-      { metric: "C", weight: 60, direction: "low" },
-      { metric: "G", weight: 40, direction: "low" },
-    ],
-  },
-  {
-    name: "Fortress",
-    description:
-      "Combines low concession rates with substantial save production.",
-    weights: [
-      { metric: "C", weight: 55, direction: "low" },
-      { metric: "S", weight: 30, direction: "high" },
-      { metric: "G", weight: 15, direction: "low" },
-    ],
-  },
-  {
-    name: "Counterstrike",
-    description: "Combines limited concessions with efficient scoring.",
-    weights: [
-      { metric: "C", weight: 40, direction: "low" },
-      { metric: "E", weight: 35, direction: "high" },
-      { metric: "G", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Juggernaut",
-    description: "Scores frequently while limiting opposition goals.",
-    weights: [
-      { metric: "G", weight: 45, direction: "high" },
-      { metric: "C", weight: 40, direction: "low" },
-      { metric: "H", weight: 15, direction: "high" },
-    ],
-  },
-  {
-    name: "Clinical Attack",
-    description: "Combines frequent goals with efficient finishing.",
-    weights: [
-      { metric: "G", weight: 40, direction: "high" },
-      { metric: "E", weight: 40, direction: "high" },
-      { metric: "A", weight: 20, direction: "high" },
-    ],
-  },
-  {
-    name: "Shot Storm",
-    description: "Generates heavy shot volume with less efficient conversion.",
-    weights: [
-      { metric: "H", weight: 50, direction: "high" },
-      { metric: "G", weight: 30, direction: "high" },
-      { metric: "E", weight: 20, direction: "low" },
-    ],
-  },
-  {
-    name: "Connected Offense",
-    description:
-      "Combines strong assist totals with scoring and shot production.",
-    weights: [
-      { metric: "A", weight: 45, direction: "high" },
-      { metric: "G", weight: 35, direction: "high" },
-      { metric: "H", weight: 20, direction: "high" },
-    ],
-  },
-  {
-    name: "Precision Collective",
-    description:
-      "Combines assists and efficient finishing without heavy shot volume.",
-    weights: [
-      { metric: "A", weight: 40, direction: "high" },
-      { metric: "E", weight: 40, direction: "high" },
-      { metric: "H", weight: 20, direction: "low" },
-    ],
-  },
-  {
-    name: "Siege Crew",
-    description: "Combines physical disruption with sustained shot production.",
-    weights: [
-      { metric: "D", weight: 40, direction: "high" },
-      { metric: "H", weight: 35, direction: "high" },
-      { metric: "G", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Wrecking Crew",
-    description: "Pairs a high demolition rate with assists and goals.",
-    weights: [
-      { metric: "D", weight: 45, direction: "high" },
-      { metric: "A", weight: 35, direction: "high" },
-      { metric: "G", weight: 20, direction: "high" },
-    ],
-  },
-  {
-    name: "Iron Wall",
-    description: "Combines low concessions, demolitions, and saves.",
-    weights: [
-      { metric: "C", weight: 45, direction: "low" },
-      { metric: "D", weight: 35, direction: "high" },
-      { metric: "S", weight: 20, direction: "high" },
-    ],
-  },
-  {
-    name: "Scrappy Contender",
-    description: "Produces demolitions and saves in a lower-scoring profile.",
-    weights: [
-      { metric: "D", weight: 40, direction: "high" },
-      { metric: "S", weight: 35, direction: "high" },
-      { metric: "G", weight: 25, direction: "low" },
-    ],
-  },
-  {
-    name: "Shootout Squad",
-    description: "Scores frequently in games where opponents also score often.",
-    weights: [
-      { metric: "G", weight: 45, direction: "high" },
-      { metric: "C", weight: 40, direction: "high" },
-      { metric: "H", weight: 15, direction: "high" },
-    ],
-  },
-  {
-    name: "End-to-End",
-    description: "Combines high shot and save rates with frequent concessions.",
-    weights: [
-      { metric: "H", weight: 35, direction: "high" },
-      { metric: "S", weight: 35, direction: "high" },
-      { metric: "C", weight: 30, direction: "high" },
-    ],
-  },
-  {
-    name: "Under Siege",
-    description:
-      "Records many saves and concessions while producing fewer shots.",
-    weights: [
-      { metric: "S", weight: 40, direction: "high" },
-      { metric: "C", weight: 35, direction: "high" },
-      { metric: "H", weight: 25, direction: "low" },
-    ],
-  },
-  {
-    name: "Searching for the Finish",
-    description: "Generates shots but converts them into relatively few goals.",
-    weights: [
-      { metric: "E", weight: 45, direction: "low" },
-      { metric: "G", weight: 30, direction: "low" },
-      { metric: "H", weight: 25, direction: "high" },
-    ],
-  },
-  {
-    name: "Low-Event",
-    description:
-      "Produces relatively few shots and goals while also conceding few goals.",
-    weights: [
-      { metric: "H", weight: 35, direction: "low" },
-      { metric: "G", weight: 30, direction: "low" },
-      { metric: "C", weight: 35, direction: "low" },
-    ],
-  },
-  {
-    name: "Complete Unit",
-    description:
-      "Combines scoring, assists, low concessions, and physical production.",
-    weights: [
-      { metric: "G", weight: 25, direction: "high" },
-      { metric: "A", weight: 25, direction: "high" },
-      { metric: "C", weight: 25, direction: "low" },
-      { metric: "D", weight: 25, direction: "high" },
-    ],
-    requiresAll: true,
-  },
-];
-
 /* ── sample requirement thresholds ────────────────────────────────────── */
 
 export interface SampleStatus {
@@ -491,14 +208,22 @@ export interface SampleStatus {
   demoTakenEligible: boolean;
 }
 
-/** Default qualification thresholds (percentile gates + match floor). */
+/**
+ * Default qualification thresholds (percentile gates + match floor).
+ *
+ * Relaxed from the prior stricter gates to reduce excessive fallbacks while
+ * still requiring above-average evidence: the highest-weight component must
+ * clear the 65th percentile, significant components (weight ≥ 30) must clear
+ * the 55th, and the weighted match score must reach 55. Complete Player /
+ * Complete Unit keep a stronger all-component gate (60th percentile).
+ */
 export const QUAL = {
   /** Components with weight >= 30 must reach this percentile. */
-  componentGate: 60,
+  componentGate: 55,
   /** The highest-weight component must reach this percentile. */
-  highestWeightGate: 70,
+  highestWeightGate: 65,
   /** Weighted match score floor. */
-  matchFloor: 65,
+  matchFloor: 55,
   /** Complete Player / Complete Unit: all four components must reach. */
   completeGate: 60,
 } as const;

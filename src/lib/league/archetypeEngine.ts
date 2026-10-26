@@ -20,7 +20,10 @@ import type {
   ArchetypeAssignment,
   ArchetypeDef,
   ArchetypeScore,
+  LeagueBenchmark,
   Metric,
+  MmrContext,
+  TeammateContext,
   WeightComponent,
 } from "./archetypes";
 // Re-export the shared configuration types so this module is the public API for
@@ -29,7 +32,10 @@ export type {
   ArchetypeAssignment,
   ArchetypeDef,
   ArchetypeScore,
+  LeagueBenchmark,
   Metric,
+  MmrContext,
+  TeammateContext,
   WeightComponent,
 } from "./archetypes";
 import {
@@ -398,10 +404,23 @@ export interface AssignOptions {
 
 const PROVISIONAL_GAMES = 10;
 
+/**
+ * Optional context attached to a player archetype assignment: league
+ * benchmarks, shared-game teammate context, and official-MMR context. The
+ * engine itself only computes the pure statistical classification; these are
+ * supplied by the hook (useArchetypes) which has the full snapshot.
+ */
+export interface PlayerAssignContext {
+  benchmarks?: LeagueBenchmark[];
+  teammate?: TeammateContext | null;
+  mmr?: MmrContext | null;
+}
+
 export function assignPlayerArchetype(
   stats: PlayerSeasonStats,
   distributions: PlayerDistributions,
   opts: AssignOptions = {},
+  ctx: PlayerAssignContext = {},
 ): ArchetypeAssignment {
   const minGames = opts.minGames ?? 5;
   const vec = playerMetricVector(stats);
@@ -415,6 +434,10 @@ export function assignPlayerArchetype(
       status: "developing",
       components: [],
       unavailableMetrics: unavailablePlayer(stats),
+      benchmarks: ctx.benchmarks,
+      teammate: ctx.teammate ?? null,
+      mmr: ctx.mmr ?? null,
+      fallbackReason: developingReason(stats, distributions, minGames),
     };
   }
 
@@ -425,7 +448,15 @@ export function assignPlayerArchetype(
     .filter((s) => archetypeQualifies(s, vec.values, distributions))
     .sort((a, b) => b.match - a.match);
 
-  return finalize(qualifying, stats.gamesPlayed, unavailablePlayer(stats));
+  return finalize(
+    qualifying,
+    stats.gamesPlayed,
+    unavailablePlayer(stats),
+    ctx,
+    qualifying.length === 0
+      ? noQualifyReason(stats, distributions)
+      : undefined,
+  );
 }
 
 export function assignTeamPlayStyle(
@@ -458,6 +489,7 @@ export function assignTeamPlayStyle(
       status: "developing",
       components: [],
       unavailableMetrics: unavailableTeam(stats, perf),
+      fallbackReason: teamDevelopingReason(stats, distributions, minGames),
     };
   }
 
@@ -468,13 +500,21 @@ export function assignTeamPlayStyle(
     .filter((s) => archetypeQualifies(s, vec.values, distributions))
     .sort((a, b) => b.match - a.match);
 
-  return finalize(qualifying, stats.gamesPlayed, unavailableTeam(stats, perf));
+  return finalize(
+    qualifying,
+    stats.gamesPlayed,
+    unavailableTeam(stats, perf),
+    {},
+    qualifying.length === 0 ? teamNoQualifyReason(stats, distributions) : undefined,
+  );
 }
 
 function finalize(
   qualifying: ArchetypeScore[],
   gamesPlayed: number,
   unavailable: Metric[],
+  ctx: PlayerAssignContext = {},
+  fallbackReason?: string,
 ): ArchetypeAssignment {
   if (qualifying.length === 0) {
     return {
@@ -485,6 +525,10 @@ function finalize(
       status: gamesPlayed < PROVISIONAL_GAMES ? "provisional" : "assigned",
       components: [],
       unavailableMetrics: unavailable,
+      benchmarks: ctx.benchmarks,
+      teammate: ctx.teammate ?? null,
+      mmr: ctx.mmr ?? null,
+      fallbackReason,
     };
   }
   const primary = qualifying[0];
@@ -502,7 +546,71 @@ function finalize(
     status: gamesPlayed < PROVISIONAL_GAMES ? "provisional" : "assigned",
     components: primary.componentPercentiles,
     unavailableMetrics: unavailable,
+    benchmarks: ctx.benchmarks,
+    teammate: ctx.teammate ?? null,
+    mmr: ctx.mmr ?? null,
   };
+}
+
+/* ── fallback reason helpers ──────────────────────────────────────────── */
+
+function developingReason(
+  stats: PlayerSeasonStats,
+  dist: PlayerDistributions,
+  minGames: number,
+): string {
+  if (stats.gamesPlayed < minGames) {
+    return `Style developing — ${stats.gamesPlayed}/${minGames} games played.`;
+  }
+  if (dist.eligibleCount < 6) {
+    return `Style developing — only ${dist.eligibleCount} eligible players for comparison.`;
+  }
+  return "Style developing — more match data needed.";
+}
+
+function noQualifyReason(
+  stats: PlayerSeasonStats,
+  dist: PlayerDistributions,
+): string {
+  // Distinguish "qualified but fits no specialty" from missing-data cases.
+  if (dist.eligibleCount < 6) {
+    return "Not enough eligible players to establish a league-relative tendency.";
+  }
+  const hasVariation =
+    dist.G.some((v, _, arr) => arr.some((w) => w !== v)) ||
+    dist.A.some((v, _, arr) => arr.some((w) => w !== v)) ||
+    dist.S.some((v, _, arr) => arr.some((w) => w !== v));
+  if (!hasVariation) {
+    return "No statistical separation across the league population this season.";
+  }
+  return `Eligible (${stats.gamesPlayed} games) but no tendency cleared the qualification gates.`;
+}
+
+function teamDevelopingReason(
+  stats: TeamSeasonStats,
+  dist: TeamDistributions,
+  minGames: number,
+): string {
+  if (stats.gamesPlayed < minGames) {
+    return `Style developing — ${stats.gamesPlayed}/${minGames} games played.`;
+  }
+  if (stats.seriesPlayed < 2) {
+    return `Style developing — ${stats.seriesPlayed}/2 series played.`;
+  }
+  if (dist.eligibleCount < 4) {
+    return `Style developing — only ${dist.eligibleCount} eligible teams for comparison.`;
+  }
+  return "Style developing — more match data needed.";
+}
+
+function teamNoQualifyReason(
+  stats: TeamSeasonStats,
+  dist: TeamDistributions,
+): string {
+  if (dist.eligibleCount < 4) {
+    return "Not enough eligible teams to establish a league-relative tendency.";
+  }
+  return `Eligible (${stats.gamesPlayed} games) but no tendency cleared the qualification gates.`;
 }
 
 function unavailablePlayer(stats: PlayerSeasonStats): Metric[] {
