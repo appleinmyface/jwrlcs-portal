@@ -86,7 +86,7 @@ type ViewMode = "cards" | "table";
 export default function Players() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv } =
     usePublicSnapshot();
-const [mode, setMode] = useState<StatDisplayMode>("perGame");
+  const [mode, setMode] = useState<StatDisplayMode>("perGame");
   const [view, setView] = useState<ViewMode>("cards");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("overall");
@@ -517,7 +517,9 @@ function PlayersTable({
   onSort: (k: SortKey) => void;
   indexes: SnapshotIndexes;
   mmrByPlayer: Map<string, number | null>;
-  getOverall: (playerId: string) => import("@/lib/league/overallRatingConfig").OverallRating | null;
+  getOverall: (
+    playerId: string,
+  ) => import("@/lib/league/overallRatingConfig").OverallRating | null;
 }) {
   const gp = (p: PlayerLeaderRow) => p.gamesPlayed;
   const goals =

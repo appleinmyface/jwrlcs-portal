@@ -79,7 +79,11 @@ export const OVERALL_CONFIG = {
   /** Within-profile weights for the individual-performance category. */
   individualProfiles: {
     attack: { goalsPerGame: 50, shotsPerGame: 20, shootingPct: 30 },
-    creation: { assistsPerGame: 40, adjustedAssistShare: 35, goalInvolvement: 25 },
+    creation: {
+      assistsPerGame: 40,
+      adjustedAssistShare: 35,
+      goalInvolvement: 25,
+    },
     defensive: { savesPerGame: 70, demosInflictedPerGame: 30 },
   } as const,
 

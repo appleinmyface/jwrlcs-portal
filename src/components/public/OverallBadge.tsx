@@ -27,7 +27,11 @@ export interface OverallBadgeProps {
 }
 
 /** Compact "82 OVR" badge. Unrated → muted "Unrated". Provisional → small tag. */
-export function OverallBadge({ rating, size = "sm", className }: OverallBadgeProps) {
+export function OverallBadge({
+  rating,
+  size = "sm",
+  className,
+}: OverallBadgeProps) {
   if (!rating || rating.status === "unrated") {
     return (
       <span
@@ -35,11 +39,7 @@ export function OverallBadge({ rating, size = "sm", className }: OverallBadgePro
           "inline-flex items-center gap-1 rounded-md border border-border bg-muted/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted",
           className,
         )}
-        title={
-          rating
-            ? rating.eligibilityNote
-            : "Unrated — 4 games required"
-        }
+        title={rating ? rating.eligibilityNote : "Unrated — 4 games required"}
       >
         Unrated
       </span>
@@ -122,7 +122,10 @@ export function OverallPanel({ rating }: OverallPanelProps) {
           className="inline-flex items-center gap-1 rounded text-[11px] font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown
-            className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")}
+            className={cn(
+              "h-3.5 w-3.5 transition-transform",
+              open && "rotate-180",
+            )}
             aria-hidden="true"
           />
           {open ? "Hide breakdown" : "How this is determined"}
@@ -131,8 +134,8 @@ export function OverallPanel({ rating }: OverallPanelProps) {
 
       <div className="px-4 pb-3 text-xs text-secondary">
         <p className="leading-relaxed">
-          A transparent weighted rating of season performance on a 50–100
-          scale. League-average play is around 75. It is a{" "}
+          A transparent weighted rating of season performance on a 50–100 scale.
+          League-average play is around 75. It is a{" "}
           <strong className="text-foreground">Profile match</strong>, not a
           skill rating or probability.
           {rating.poolLimited && (
@@ -263,9 +266,12 @@ export function OverallPanel({ rating }: OverallPanelProps) {
               <p className="text-xs text-secondary">
                 {rating.mmr.rating != null ? (
                   <>
-                    Rating <strong className="text-foreground">{rating.mmr.rating}</strong>{" "}
-                    · {fmtNum(rating.mmr.percentile, 0)}pct of {rating.mmr.qualifiedCount}{" "}
-                    rated players.
+                    Rating{" "}
+                    <strong className="text-foreground">
+                      {rating.mmr.rating}
+                    </strong>{" "}
+                    · {fmtNum(rating.mmr.percentile, 0)}pct of{" "}
+                    {rating.mmr.qualifiedCount} rated players.
                   </>
                 ) : (
                   "No official JWRL rating on record."
@@ -273,11 +279,14 @@ export function OverallPanel({ rating }: OverallPanelProps) {
                 {rating.mmr.ratedTeammates > 0 && rating.mmr.position && (
                   <>
                     {" "}
-                    {rating.mmr.position === "highest" && "Highest-rated teammate."}
+                    {rating.mmr.position === "highest" &&
+                      "Highest-rated teammate."}
                     {rating.mmr.position === "joint-highest" &&
                       "Joint highest-rated teammate."}
-                    {rating.mmr.position === "middle" && "Middle-rated teammate."}
-                    {rating.mmr.position === "lowest" && "Lowest-rated teammate."}
+                    {rating.mmr.position === "middle" &&
+                      "Middle-rated teammate."}
+                    {rating.mmr.position === "lowest" &&
+                      "Lowest-rated teammate."}
                   </>
                 )}
                 <span className="block text-[10px] text-muted">
@@ -304,7 +313,8 @@ export function OverallPanel({ rating }: OverallPanelProps) {
               </span>
               {rating.coverage.demoInflictedCoverage != null && (
                 <span>
-                  Demos inflicted: {rating.coverage.demoInflictedKnownGames} games
+                  Demos inflicted: {rating.coverage.demoInflictedKnownGames}{" "}
+                  games
                   {rating.coverage.demoInflictedCoverage < 1
                     ? ` (${Math.round(rating.coverage.demoInflictedCoverage * 100)}% coverage)`
                     : ""}

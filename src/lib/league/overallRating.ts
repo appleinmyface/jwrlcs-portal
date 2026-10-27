@@ -12,8 +12,8 @@ export {
 export {
   computeOverallRating,
   overallFromComposite,
-  mmrPercentile,
 } from "./overallRatingCompute";
+export { mmrPercentile } from "./overallMmr";
 export type {
   OverallRating,
   OverallCategoryScore,

@@ -41,7 +41,10 @@ import {
   percentileRank,
   NEUTRAL,
 } from "./overallCreation";
-import type { OverallLeagueContext, PlayerInputs } from "./overallRatingContext";
+import type {
+  OverallLeagueContext,
+  PlayerInputs,
+} from "./overallRatingContext";
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
@@ -93,10 +96,34 @@ function metricComparisons(
     });
   };
   if (gp > 0) {
-    push("Goals / Game", inp.goals / gp, ctx.rates.goalsPerGame, ctx.goalsPerGame, true);
-    push("Assists / Game", inp.assists / gp, ctx.rates.assistsPerGame, ctx.assistsPerGame, true);
-    push("Saves / Game", inp.saves / gp, ctx.rates.savesPerGame, ctx.savesPerGame, true);
-    push("Shots / Game", inp.shots / gp, ctx.rates.shotsPerGame, ctx.shotsPerGame, true);
+    push(
+      "Goals / Game",
+      inp.goals / gp,
+      ctx.rates.goalsPerGame,
+      ctx.goalsPerGame,
+      true,
+    );
+    push(
+      "Assists / Game",
+      inp.assists / gp,
+      ctx.rates.assistsPerGame,
+      ctx.assistsPerGame,
+      true,
+    );
+    push(
+      "Saves / Game",
+      inp.saves / gp,
+      ctx.rates.savesPerGame,
+      ctx.savesPerGame,
+      true,
+    );
+    push(
+      "Shots / Game",
+      inp.shots / gp,
+      ctx.rates.shotsPerGame,
+      ctx.shotsPerGame,
+      true,
+    );
   }
   push(
     "Shooting %",
@@ -153,7 +180,8 @@ function individualScore(
   adjustedShare: number | null,
 ): { score: number; available: boolean; note: string } {
   const gp = inp.gamesPlayed;
-  if (gp <= 0) return { score: NEUTRAL, available: false, note: "No games played." };
+  if (gp <= 0)
+    return { score: NEUTRAL, available: false, note: "No games played." };
 
   const gpg = gp > 0 ? inp.goals / gp : 0;
   const spg = gp > 0 ? inp.shots / gp : 0;
@@ -239,15 +267,23 @@ function contributionScore(
     .filter((v): v is number => v != null && Number.isFinite(v));
 
   const giPct =
-    c.goalInvolvement != null ? percentileRank(c.goalInvolvement, giPop) : NEUTRAL;
+    c.goalInvolvement != null
+      ? percentileRank(c.goalInvolvement, giPop)
+      : NEUTRAL;
   const shares: { pct: number }[] = [];
-  if (c.goalShare != null) shares.push({ pct: percentileRank(c.goalShare, goalSharePop) });
-  if (c.assistShare != null) shares.push({ pct: percentileRank(c.assistShare, assistSharePop) });
-  if (c.saveShare != null) shares.push({ pct: percentileRank(c.saveShare, saveSharePop) });
+  if (c.goalShare != null)
+    shares.push({ pct: percentileRank(c.goalShare, goalSharePop) });
+  if (c.assistShare != null)
+    shares.push({ pct: percentileRank(c.assistShare, assistSharePop) });
+  if (c.saveShare != null)
+    shares.push({ pct: percentileRank(c.saveShare, saveSharePop) });
   shares.sort((a, b) => b.pct - a.pct);
 
-  const { goalInvolvement: wGI, strongestShare: w1, secondShare: w2 } =
-    OVERALL_CONFIG.contributionWeights;
+  const {
+    goalInvolvement: wGI,
+    strongestShare: w1,
+    secondShare: w2,
+  } = OVERALL_CONFIG.contributionWeights;
   const firstShare = shares[0]?.pct ?? NEUTRAL;
   const secondShare = shares[1]?.pct ?? NEUTRAL;
   const score = (giPct * wGI + firstShare * w1 + secondShare * w2) / 100;
@@ -277,7 +313,8 @@ function teamSuccessScore(
   const swr = inp.seriesPlayed > 0 ? inp.seriesWins / inp.seriesPlayed : 0;
   const swrPct =
     inp.seriesPlayed > 0 ? percentileRank(swr, ctx.seriesWinRates) : NEUTRAL;
-  const { gameWinRate: wG, seriesWinRate: wS } = OVERALL_CONFIG.teamSuccessWeights;
+  const { gameWinRate: wG, seriesWinRate: wS } =
+    OVERALL_CONFIG.teamSuccessWeights;
   const score = (gwrPct * wG + swrPct * wS) / 100;
   const note =
     `Games ${inp.gameWins}-${inp.gameLosses}` +

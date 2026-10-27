@@ -160,7 +160,9 @@ export function buildContributionContext(
     leadsOffense: pGoals > 0 && pGoals > maxTeammateGoals,
     leadsDefense: pSaves > 0 && pSaves > maxTeammateSaves,
     leadsPhysical:
-      pDemosInfGames > 0 && pDemosInf > maxTeammateDemoInf && maxTeammateDemoInf >= 0,
+      pDemosInfGames > 0 &&
+      pDemosInf > maxTeammateDemoInf &&
+      maxTeammateDemoInf >= 0,
     sharedGames,
   };
 }

@@ -68,9 +68,7 @@ export function adjustedAssistShare(
  * teammate-goal denominator. Returns 0 when no eligible player has a usable
  * denominator (the prior then pulls every adjusted share toward 0).
  */
-export function leagueAssistedTeammateRate(
-  ctx: OverallLeagueContext,
-): number {
+export function leagueAssistedTeammateRate(ctx: OverallLeagueContext): number {
   let sumAssists = 0;
   let sumTeammateGoals = 0;
   for (const inp of ctx.inputsByPlayer.values()) {
@@ -103,15 +101,12 @@ export function creationProfileScore(
       : 0,
     ctx.assistsPerGame,
   );
+  const giPop = Array.from(ctx.inputsByPlayer.values())
+    .map((i) => i.contribution?.goalInvolvement)
+    .filter((v): v is number => v != null && Number.isFinite(v));
   const giPct =
     contribution?.goalInvolvement != null
-      ? percentileRank(
-          contribution.goalInvolvement,
-          ctx.inputsByPlayer
-            .values()
-            .map((i) => i.contribution?.goalInvolvement)
-            .filter((v): v is number => v != null && Number.isFinite(v)),
-        )
+      ? percentileRank(contribution.goalInvolvement, giPop)
       : NEUTRAL;
   const aasPct =
     adjustedShare != null
