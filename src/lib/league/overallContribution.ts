@@ -22,6 +22,14 @@ export interface ContributionContext {
   assistShare: number | null;
   saveShare: number | null;
   demoShare: number | null;
+  /**
+   * Teammate goals across the player's shared games = team goals − player
+   * goals. Zero means an unavailable assist opportunity (null), not 0%
+   * playmaking. Used as the denominator for the sample-adjusted assist share.
+   */
+  teammateGoals: number | null;
+  /** Player assists across shared games (raw count). */
+  playerAssists: number;
   leadsOffense: boolean;
   leadsDefense: boolean;
   leadsPhysical: boolean;
@@ -126,6 +134,7 @@ export function buildContributionContext(
   const teamGoals = pGoals + tGoals;
   const teamAssists = pAssists + tAssists;
   const teamSaves = pSaves + tSaves;
+  const teammateGoals = tGoals; // team goals − player goals
   const maxTeammateGoals =
     teammateGoalTotals.size > 0 ? Math.max(...teammateGoalTotals.values()) : -1;
   const maxTeammateSaves =
@@ -144,6 +153,10 @@ export function buildContributionContext(
       pDemosInfGames > 0 && pDemosInf + tDemosInf > 0
         ? pDemosInf / (pDemosInf + tDemosInf)
         : null,
+    // Teammate goals = team goals − player goals. Zero teammate goals means an
+    // unavailable assist opportunity (null), not 0% playmaking.
+    teammateGoals,
+    playerAssists: pAssists,
     leadsOffense: pGoals > 0 && pGoals > maxTeammateGoals,
     leadsDefense: pSaves > 0 && pSaves > maxTeammateSaves,
     leadsPhysical:

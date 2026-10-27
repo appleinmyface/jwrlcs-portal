@@ -7,10 +7,15 @@
  * the model is auditable in one place.
  *
  * Category weights (sum = 100):
- *  - Individual performance: 40%
- *  - Team contribution:      25%
- *  - Team success:            15%
- *  - Authoritative JWRL MMR: 20%
+ *  - Individual performance:        50%
+ *  - Contextual team contribution:  25%
+ *  - Authoritative JWRL MMR:        20%
+ *  - Team success during appearances:  5%
+ *
+ * Team success is intentionally a small weight so a strong individual on a
+ * weaker team is not penalised for losing, and a winning team does not lift
+ * every player to an elite rating. At 5%, the team-success category can move
+ * the displayed Overall by at most 2.5 points across its entire range.
  *
  * Display mapping:
  *   Overall = round(clamp(50 + 0.5 × composite, 50, 100))
@@ -36,6 +41,13 @@
  *                    (playerShots + priorShots), with priorShots = 40.
  *  - Win rate uses a sample-aware prior:
  *      adjustedWinRate = (wins + 3 × 0.5) / (games + 3).
+ *  - Assisted-teammate-goal share uses a 10-game league-average prior:
+ *      adjustedShare = (playerAssists + 10 × leagueAssistedTeammateRate) /
+ *                      (teammateGoals + 10)
+ *    Zero teammate goals means an unavailable assist opportunity (null), not
+ *    0% playmaking. One assist on one teammate goal is 100% observed coverage
+ *    with a tiny sample — the prior pulls it toward the league rather than
+ *    treating it as elite playmaking.
  *
  * League comparisons use tie-aware percentiles over the full eligible
  * population. A non-discriminating metric (no variation) yields a neutral 50.
@@ -58,16 +70,16 @@ export const OVERALL_CONFIG = {
   limitedPoolThreshold: 6,
 
   categoryWeights: {
-    individual: 40,
+    individual: 50,
     contribution: 25,
-    teamSuccess: 15,
+    teamSuccess: 5,
     mmr: 20,
   } as const,
 
   /** Within-profile weights for the individual-performance category. */
   individualProfiles: {
     attack: { goalsPerGame: 50, shotsPerGame: 20, shootingPct: 30 },
-    creation: { assistsPerGame: 60, goalInvolvement: 40 },
+    creation: { assistsPerGame: 40, adjustedAssistShare: 35, goalInvolvement: 25 },
     defensive: { savesPerGame: 70, demosInflictedPerGame: 30 },
   } as const,
 
@@ -95,6 +107,8 @@ export const OVERALL_CONFIG = {
     /** Games of 0.5 win rate blended into win rate. */
     winRatePriorGames: 3,
     winRatePriorRate: 0.5,
+    /** Teammate-goal games blended into the assisted-teammate-goal share. */
+    assistSharePriorGames: 10,
   } as const,
 
   /** Demolition coverage requirements before demos may distinguish a player. */
@@ -180,6 +194,10 @@ export interface OverallRating {
     assistShare: number | null;
     saveShare: number | null;
     demoShare: number | null;
+    /** Teammate goals across the player's shared games (team goals − player goals). */
+    teammateGoals: number | null;
+    /** Sample-adjusted assisted-teammate-goal share (assist-share with a 10-game prior). */
+    adjustedAssistShare: number | null;
     leadsOffense: boolean;
     leadsDefense: boolean;
     leadsPhysical: boolean;
