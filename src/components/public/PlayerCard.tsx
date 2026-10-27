@@ -21,6 +21,7 @@ import { Star, Gamepad2, ChevronRight, ChevronDown } from "lucide-react";
 import TeamLogo from "@/components/common/TeamLogo";
 import { FormStrip } from "@/components/common/FormStrip";
 import { ArchetypeBadge } from "@/components/public/ArchetypePanel";
+import { OverallBadge } from "@/components/public/OverallBadge";
 import { cn } from "@/lib/utils";
 import {
   teamNameForSeasonTeam,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/league/statDisplay";
 import { fmtNum, fmtPct } from "@/lib/league/publicStatsHelpers";
 import type { ArchetypeAssignment } from "@/lib/league/archetypes";
+import type { OverallRating } from "@/lib/league/overallRatingConfig";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 
 export interface PlayerCardProps {
@@ -50,6 +52,8 @@ export interface PlayerCardProps {
   mmr: number | null;
   /** Season-wide archetype assignment (primary badge only on listings). */
   archetype?: ArchetypeAssignment;
+  /** Season-wide JWRL Overall rating (separate from archetype). */
+  overall?: OverallRating | null;
 }
 
 export function PlayerCard({
@@ -59,6 +63,7 @@ export function PlayerCard({
   mode,
   mmr,
   archetype,
+  overall,
 }: PlayerCardProps) {
   const [open, setOpen] = useState(false);
   const teamName = teamNameForSeasonTeam(player.teamId, indexes);
@@ -208,17 +213,23 @@ export function PlayerCard({
             )}
           </div>
         </div>
-        {/* Official MMR — labelled as the league rating, not current ranked MMR */}
-        <div
-          className="shrink-0 rounded-md border border-primary/30 bg-gradient-to-br from-primary/15 to-purple/10 px-2.5 py-1 text-center"
-          title="Official JWRL league rating (tournament MMR)"
-        >
-          <p className="text-[8px] uppercase tracking-wide text-primary">
-            JWRL
-          </p>
-          <p className="text-display text-sm font-bold tnum text-cyan-bright">
-            {fmtMmr(mmr)}
-          </p>
+        {/* Official MMR + JWRL Overall — MMR is the league rating, not current
+            ranked MMR. Overall is a separate season-performance rating. */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div
+            className="rounded-md border border-primary/30 bg-gradient-to-br from-primary/15 to-purple/10 px-2.5 py-1 text-center"
+            title="Official JWRL league rating (tournament MMR)"
+          >
+            <p className="text-[8px] uppercase tracking-wide text-primary">
+              JWRL
+            </p>
+            <p className="text-display text-sm font-bold tnum text-cyan-bright">
+              {fmtMmr(mmr)}
+            </p>
+          </div>
+          {overall && (
+            <OverallBadge rating={overall} size="sm" className="px-1.5 py-1" />
+          )}
         </div>
       </div>
 

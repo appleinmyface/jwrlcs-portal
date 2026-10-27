@@ -40,7 +40,9 @@ import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
 import { PlayerCard } from "@/components/public/PlayerCard";
 import { DemolitionStatsSection } from "@/components/public/DemolitionStats";
+import { OverallBadge } from "@/components/public/OverallBadge";
 import { useArchetypes } from "@/lib/league/useArchetypes";
+import { useOverallRatings } from "@/lib/league/useOverallRatings";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -70,16 +72,24 @@ import type { PlayerLeaderRow } from "@/lib/league/matchAndDisplay";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 
 type SortKey =
-  "name" | "mmr" | "score" | "goals" | "assists" | "saves" | "shots" | "pct";
+  | "name"
+  | "mmr"
+  | "overall"
+  | "score"
+  | "goals"
+  | "assists"
+  | "saves"
+  | "shots"
+  | "pct";
 type ViewMode = "cards" | "table";
 
 export default function Players() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv } =
     usePublicSnapshot();
-  const [mode, setMode] = useState<StatDisplayMode>("perGame");
+const [mode, setMode] = useState<StatDisplayMode>("perGame");
   const [view, setView] = useState<ViewMode>("cards");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("mmr");
+  const [sort, setSort] = useState<SortKey>("overall");
   const [platform, setPlatform] = useState("all");
   const [team, setTeam] = useState("all");
   const [status, setStatus] = useState<PlayerStatus>(DEFAULT_PLAYER_STATUS);
@@ -91,6 +101,7 @@ export default function Players() {
   );
 
   const { getPlayerArchetype } = useArchetypes(snapshot, indexes);
+  const { getOverall } = useOverallRatings(snapshot, indexes);
 
   const platforms = useMemo(
     () =>
@@ -159,6 +170,15 @@ export default function Players() {
       switch (sort) {
         case "name":
           return a.displayName.localeCompare(b.displayName);
+        case "overall": {
+          // Sort by the unrounded composite; unrated players sort last.
+          const ao = getOverall(a.playerId);
+          const bo = getOverall(b.playerId);
+          const av = ao && ao.status !== "unrated" ? ao.composite : -Infinity;
+          const bv = bo && bo.status !== "unrated" ? bo.composite : -Infinity;
+          if (bv !== av) return bv - av;
+          return a.displayName.localeCompare(b.displayName);
+        }
         case "mmr": {
           const am = mmrByPlayer.get(a.playerId) ?? -Infinity;
           const bm = mmrByPlayer.get(b.playerId) ?? -Infinity;
@@ -202,6 +222,7 @@ export default function Players() {
     statusByPlayer,
     mmrByPlayer,
     mode,
+    getOverall,
   ]);
 
   const hasFilters =
@@ -241,6 +262,7 @@ export default function Players() {
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
+        <SelectItem value="overall">Overall (High–Low)</SelectItem>
         <SelectItem value="mmr">MMR (High–Low)</SelectItem>
         <SelectItem value="name">Name (A–Z)</SelectItem>
         <SelectItem value="score">
@@ -437,6 +459,7 @@ export default function Players() {
                 mode={mode}
                 mmr={mmr}
                 archetype={getPlayerArchetype(p.playerId)}
+                overall={getOverall(p.playerId)}
               />
             );
           })}
@@ -449,6 +472,7 @@ export default function Players() {
           onSort={setSort}
           indexes={indexes}
           mmrByPlayer={mmrByPlayer}
+          getOverall={getOverall}
         />
       )}
 
@@ -485,6 +509,7 @@ function PlayersTable({
   onSort,
   indexes,
   mmrByPlayer,
+  getOverall,
 }: {
   rows: PlayerLeaderRow[];
   mode: StatDisplayMode;
@@ -492,6 +517,7 @@ function PlayersTable({
   onSort: (k: SortKey) => void;
   indexes: SnapshotIndexes;
   mmrByPlayer: Map<string, number | null>;
+  getOverall: (playerId: string) => import("@/lib/league/overallRatingConfig").OverallRating | null;
 }) {
   const gp = (p: PlayerLeaderRow) => p.gamesPlayed;
   const goals =
@@ -553,6 +579,7 @@ function PlayersTable({
               Team
             </th>
             <SortHeader k="mmr" label="JWRL" align="right" />
+            <SortHeader k="overall" label="OVR" align="right" />
             <SortHeader k="score" label="GP" align="center" />
             <SortHeader
               k="goals"
@@ -591,6 +618,9 @@ function PlayersTable({
                 </td>
                 <td className="px-3 py-2 text-right tnum text-cyan-bright">
                   {fmtMmr(mmr)}
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <OverallBadge rating={getOverall(p.playerId)} />
                 </td>
                 <td className="px-3 py-2 text-center tnum text-secondary">
                   {p.gamesPlayed}

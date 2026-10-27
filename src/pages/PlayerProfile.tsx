@@ -37,6 +37,8 @@ import {
   ArchetypeBadge,
   ArchetypePanel,
 } from "@/components/public/ArchetypePanel";
+import { OverallBadge, OverallPanel } from "@/components/public/OverallBadge";
+import { useOverallRatings } from "@/lib/league/useOverallRatings";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -114,6 +116,9 @@ export default function PlayerProfile() {
   // Player Archetype — season-wide classification (computed once per snapshot).
   const { getPlayerArchetype } = useArchetypes(snapshot, indexes);
   const archetype = getPlayerArchetype(player.id);
+  // JWRL Overall — season-wide performance rating (separate from archetype).
+  const { getOverall } = useOverallRatings(snapshot, indexes);
+  const overall = getOverall(player.id);
   // Per-game metric values for the "defining statistics" display.
   const archetypeValues: Record<string, number> = {
     G: view.avgGoals,
