@@ -20,26 +20,33 @@ import type { ContributionContext } from "@/lib/league/overallContribution";
 function stubStats(playerId: string): PlayerSeasonStats {
   return {
     playerId,
-    seasonTeamId: "team-a",
     gamesPlayed: 12,
     seriesPlayed: 6,
     gameWins: 0,
     gameLosses: 0,
     seriesWins: 0,
     seriesLosses: 0,
+    totalScore: 2400,
+    avgScore: 200,
     goals: 18,
+    avgGoals: 1.5,
     assists: 10,
+    avgAssists: 0.83,
     saves: 20,
+    avgSaves: 1.67,
     shots: 60,
+    avgShots: 5,
+    shootingPercentage: 30,
+    mvps: 2,
     demolitionsInflicted: 8,
     demolitionsTaken: 5,
+    avgDemosInflicted: 0.67,
+    avgDemosTaken: 0.42,
     demosGamesWithVerified: 12,
-    score: 240,
-    goalsAgainst: 30,
-    shotsAgainst: 80,
-    savesMade: 20,
-    shootingPct: 30,
-  } as PlayerSeasonStats;
+    currentSeasonTeamId: "team-a",
+    role: null,
+    isCaptain: false,
+  };
 }
 
 function stubContribution(): ContributionContext {
