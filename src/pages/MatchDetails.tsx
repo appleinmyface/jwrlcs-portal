@@ -1,44 +1,74 @@
 /**
  * MatchDetails — public match details page at /matches/:matchId.
  *
- * Built entirely on the normalized Supabase snapshot. For a completed
- * replay-imported match, shows teams, final series score, winner, completion
- * date, individual game scores, blue/orange mapping per game, overtime
- * indicator, duration, game winner, per-game player statistics, and
- * series-total player statistics. Team game scores are authoritative (from
- * games.blue_score / games.orange_score). Parser warnings and replay-import
- * metadata are never exposed. Direct-load (refresh) works.
+ * Three states:
+ *  - Upcoming: team identities, logos, official week, best-of, scheduled
+ *    date/time or "Not scheduled", and a full pre-match comparison + estimated
+ *    series win chance. Shows "Upcoming" — never a played 0–0 score. No large
+ *    empty-state panel.
+ *  - In progress / partially published: only the actual available published
+ *    scores and games, clearly labelled as partial. Does not infer a match is
+ *    live merely because its scheduled time passed.
+ *  - Completed: final series score, winner, series summary (recap), and the
+ *    per-game scoreboards + player statistics. "Series Stats" comparison is
+ *    shown by default; "Season Comparison" is available separately. Completed
+ *    matches never present a prediction derived from results that include the
+ *    match (no historical snapshot infrastructure exists).
+ *
+ * Built entirely on the normalized Supabase snapshot + published power-ranking
+ * editions. Reuses existing team-stat selectors, match records, logos, and
+ * game-stat components. Direct-load (refresh) works. Parser warnings and
+ * replay-import metadata are never exposed. Never exposes draft results.
  */
 import { useParams, Link } from "react-router-dom";
 import { useMemo, useEffect } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
+import { usePowerRankings } from "@/lib/usePowerRankings";
+import { useSelectedSeason } from "@/lib/SeasonContext";
 import {
   resolveMatch,
   teamNameForSeasonTeam,
   teamAbbrevForSeasonTeam,
-  teamLogoForSeasonTeam,
-  teamColorForSeasonTeam,
-  playerDisplayName,
-  playerSlug,
-  fmtNum,
-  fmtPct,
-  shootingPercentage,
-  type MatchGameStatRow,
 } from "@/lib/league/publicStats";
-import type { ResolvedMatchGame } from "@/lib/league/publicStats";
+import type { MatchGameStatRow, ResolvedMatchGame } from "@/lib/league/publicStats";
+import { buildTeamComparison } from "@/lib/league/matchComparison";
+import {
+  estimateSeriesWinChance,
+  buildMatchupNotes,
+} from "@/lib/league/matchPredictor";
+import { isCompletedMatch } from "@/lib/league/publicStatsHelpers";
+import { matchWeekNumber } from "@/lib/league/scheduleWeeks";
+import { formatMatchDate } from "@/lib/league/scheduleSelectors";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
-import TeamLogo from "@/components/common/TeamLogo";
+import MatchComparisonView from "@/components/public/MatchComparisonView";
+import MatchSeriesRecap from "@/components/public/MatchSeriesRecap";
+import {
+  SeriesScoreboardTable,
+  GameTabContent,
+  aggregateSeriesTotals,
+} from "@/components/public/MatchDetailsScoreboard";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ArrowLeft, Clock, Trophy, Swords } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ArrowLeft, Trophy, Swords, CalendarClock } from "lucide-react";
+import type {
+  PublicSnapshot,
+  SnapshotIndexes,
+  PubMatch,
+} from "@/lib/supabase/publicSnapshotTypes";
+import type {
+  PowerRankingEditionWithEntries,
+} from "@/lib/supabase/powerRankingTypes";
+
+type MatchState = "upcoming" | "in_progress" | "completed";
 
 export default function MatchDetails() {
   const { matchId = "" } = useParams<{ matchId: string }>();
   const { snapshot, indexes, isLoading, isError, error, usingCsv, invalidate } =
     usePublicSnapshot();
+  const { selectedSeasonId } = useSelectedSeason();
+  const powerRankings = usePowerRankings(selectedSeasonId ?? undefined);
 
   const resolved = useMemo(
     () =>
@@ -48,7 +78,7 @@ export default function MatchDetails() {
 
   useEffect(() => {
     const match = resolved?.match;
-    if (match) {
+    if (match && indexes) {
       const home = teamNameForSeasonTeam(match.home_season_team_id, indexes);
       const away = teamNameForSeasonTeam(match.away_season_team_id, indexes);
       document.title = `${home} vs ${away} — JWRLCS Match`;
@@ -84,75 +114,60 @@ export default function MatchDetails() {
           message="The match may have been removed or is not yet public."
         />
         <div className="mt-4">
-          <Link
-            to="/schedule"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card-2 px-3 py-2 text-sm text-secondary hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to Schedule
-          </Link>
+          <BackToSchedule />
         </div>
       </div>
     );
 
   const { match, games } = resolved;
-  const homeId = match.home_season_team_id;
-  const awayId = match.away_season_team_id;
+  const homeId = match.home_season_team_id ?? "";
+  const awayId = match.away_season_team_id ?? "";
   const homeName = teamNameForSeasonTeam(homeId, indexes);
   const awayName = teamNameForSeasonTeam(awayId, indexes);
+
+  const completed = isCompletedMatch(match);
+  const hasGames = games.length > 0;
+  const matchState: MatchState = completed
+    ? "completed"
+    : hasGames
+      ? "in_progress"
+      : "upcoming";
+
+  const comparison = useMemo(() => {
+    if (matchState === "completed") return null;
+    return buildTeamComparison(
+      match,
+      snapshot,
+      indexes,
+      powerRankings.editions,
+    );
+  }, [matchState, match, snapshot, indexes, powerRankings.editions]);
+
+  const winChance = useMemo(() => {
+    if (matchState !== "upcoming") return null;
+    return estimateSeriesWinChance(
+      match,
+      snapshot,
+      indexes,
+      powerRankings.editions,
+    );
+  }, [matchState, match, snapshot, indexes, powerRankings.editions]);
+
+  const matchupNotes = useMemo(
+    () => (comparison ? buildMatchupNotes(comparison) : []),
+    [comparison],
+  );
+
   const homeWins = match.home_series_wins ?? 0;
   const awayWins = match.away_series_wins ?? 0;
   const winnerId = match.winner_season_team_id;
-  const completedDate = match.completed_at
-    ? new Date(match.completed_at).toLocaleDateString()
-    : match.scheduled_at
-      ? new Date(match.scheduled_at).toLocaleDateString()
-      : "—";
-
-  // Series-total player statistics (aggregate across all games).
-  const seriesTotals = useMemo(() => {
-    const byPlayerTeam = new Map<
-      string,
-      { row: MatchGameStatRow; teamId: string | null }
-    >();
-    for (const g of games) {
-      for (const s of [...g.blueStats, ...g.orangeStats]) {
-        const key = `${s.playerId}:${s.seasonTeamId ?? ""}`;
-        const existing = byPlayerTeam.get(key);
-        if (existing) {
-          existing.row.score += s.score;
-          existing.row.goals += s.goals;
-          existing.row.assists += s.assists;
-          existing.row.saves += s.saves;
-          existing.row.shots += s.shots;
-          existing.row.isMvp = existing.row.isMvp || s.isMvp;
-        } else {
-          byPlayerTeam.set(key, {
-            row: { ...s },
-            teamId: s.seasonTeamId,
-          });
-        }
-      }
-    }
-    const home: MatchGameStatRow[] = [];
-    const away: MatchGameStatRow[] = [];
-    for (const { row, teamId } of byPlayerTeam.values()) {
-      if (teamId === homeId) home.push(row);
-      else if (teamId === awayId) away.push(row);
-    }
-    home.sort((a, b) => b.score - a.score);
-    away.sort((a, b) => b.score - a.score);
-    return { home, away };
-  }, [games, homeId, awayId]);
+  const weekLabel =
+    matchWeekNumber(match) != null ? `Week ${matchWeekNumber(match)}` : null;
 
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link
-          to="/schedule"
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card-2 px-3 py-2 text-sm text-secondary hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowLeft className="h-4 w-4" /> Back to Schedule
-        </Link>
+        <BackToSchedule />
         {(match.phase ?? "").toLowerCase() === "playoff" && (
           <Link
             to="/playoffs"
@@ -165,387 +180,269 @@ export default function MatchDetails() {
 
       <PageHeader
         title={`${homeName} vs ${awayName}`}
-        description={`${match.phase}${match.round_name ? ` · ${match.round_name}` : ""}${match.group_code ? ` · Group ${match.group_code}` : ""} · Best-of-${match.best_of} · ${completedDate}`}
+        description={`${match.phase}${match.round_name ? ` · ${match.round_name}` : ""}${match.group_code ? ` · Group ${match.group_code}` : ""}${weekLabel ? ` · ${weekLabel}` : ""} · Best-of-${match.best_of}`}
       />
 
-      {/* Series score banner */}
-      <div className="mb-6 rounded-lg border border-border bg-card-grad card-edge p-5">
-        <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center sm:gap-8">
-          <div className="flex items-center gap-3">
-            <TeamLogo
-              name={homeName}
-              abbreviation={teamAbbrevForSeasonTeam(homeId, indexes)}
-              logoUrl={teamLogoForSeasonTeam(homeId, indexes)}
-              color={teamColorForSeasonTeam(homeId, indexes)}
-              size="lg"
-            />
-            <div className="text-left">
-              <p className="text-display text-base font-bold text-foreground">
-                {homeName}
-              </p>
-              <p className="text-xs text-muted">
-                {teamAbbrevForSeasonTeam(homeId, indexes)}
-              </p>
-            </div>
-          </div>
+      <MatchStatusBanner state={matchState} match={match} />
 
-          <div className="flex items-center gap-3">
-            <span className="text-display text-4xl font-bold tnum text-foreground">
-              {homeWins}
-            </span>
-            <span className="text-display text-2xl font-bold text-muted">
-              –
-            </span>
-            <span className="text-display text-4xl font-bold tnum text-foreground">
-              {awayWins}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <p className="text-display text-base font-bold text-foreground">
-                {awayName}
-              </p>
-              <p className="text-xs text-muted">
-                {teamAbbrevForSeasonTeam(awayId, indexes)}
-              </p>
-            </div>
-            <TeamLogo
-              name={awayName}
-              abbreviation={teamAbbrevForSeasonTeam(awayId, indexes)}
-              logoUrl={teamLogoForSeasonTeam(awayId, indexes)}
-              color={teamColorForSeasonTeam(awayId, indexes)}
-              size="lg"
-            />
-          </div>
-        </div>
-        {winnerId && (
-          <p className="mt-3 text-center text-sm font-medium text-success">
-            <Trophy className="mr-1.5 inline h-4 w-4" />
-            Winner: {winnerId === homeId ? homeName : awayName}
+      {matchState === "completed" ? (
+        <CompletedMatchContent
+          games={games}
+          homeId={homeId}
+          awayId={awayId}
+          homeName={homeName}
+          awayName={awayName}
+          homeWins={homeWins}
+          awayWins={awayWins}
+          winnerId={winnerId}
+          indexes={indexes}
+          snapshot={snapshot}
+          match={match}
+          editions={powerRankings.editions}
+        />
+      ) : matchState === "in_progress" ? (
+        <div className="space-y-4">
+          <p className="text-xs text-warning">
+            {games.length} of the series' games have published results. Final
+            totals will update as remaining games are published.
           </p>
-        )}
-        <p className="mt-2 text-center text-xs text-muted">
-          {games.length} {games.length === 1 ? "game" : "games"} played
-        </p>
-      </div>
-
-      {games.length === 0 ? (
-        <EmptyState
-          title="This match has no published game data yet."
-          message="Detailed statistics will appear here once game results are uploaded for this match."
-        />
+          {comparison && (
+            <MatchComparisonView
+              comparison={comparison}
+              winChance={null}
+              matchupNotes={matchupNotes}
+              indexes={indexes}
+              matchState={matchState}
+              showWinChance={false}
+            />
+          )}
+          <ExistingGameStats games={games} indexes={indexes} />
+        </div>
       ) : (
-        <Tabs defaultValue="summary">
-          <div className="scroll-x mb-4">
-            <TabsList className="inline-flex w-max">
-              <TabsTrigger value="summary" className="text-base md:text-sm">
-                Series Summary
-              </TabsTrigger>
-              {games.map((g) => (
-                <TabsTrigger
-                  key={g.gameNumber}
-                  value={`game-${g.gameNumber}`}
-                  className="text-base md:text-sm"
-                >
-                  Game {g.gameNumber}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-
-          {/* Series summary */}
-          <TabsContent value="summary" className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <ScoreboardTable
-                title={homeName}
-                rows={seriesTotals.home}
-                indexes={indexes}
-                isWinner={winnerId === homeId}
-              />
-              <ScoreboardTable
-                title={awayName}
-                rows={seriesTotals.away}
-                indexes={indexes}
-                isWinner={winnerId === awayId}
-              />
-            </div>
-            <p className="text-center text-xs text-muted">
-              Series totals aggregate all individual games in this match.
-            </p>
-          </TabsContent>
-
-          {/* Individual games */}
-          {games.map((g) => (
-            <TabsContent key={g.gameNumber} value={`game-${g.gameNumber}`}>
-              <GameTabContent game={g} indexes={indexes} />
-            </TabsContent>
-          ))}
-        </Tabs>
+        <div className="space-y-4">
+          {comparison && (
+            <MatchComparisonView
+              comparison={comparison}
+              winChance={winChance}
+              matchupNotes={matchupNotes}
+              indexes={indexes}
+              matchState={matchState}
+              showWinChance={true}
+            />
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-/* ── ScoreboardTable ── */
+/* ── helpers ───────────────────────────────────────────────────────────── */
 
-function ScoreboardTable({
-  title,
-  rows,
-  indexes,
-  isWinner,
-}: {
-  title: string;
-  rows: MatchGameStatRow[];
-  indexes: import("@/lib/supabase/publicSnapshotTypes").SnapshotIndexes;
-  isWinner: boolean;
-}) {
-  const totals: MatchGameStatRow = {
-    playerId: "",
-    seasonTeamId: null,
-    score: rows.reduce((s, r) => s + r.score, 0),
-    goals: rows.reduce((s, r) => s + r.goals, 0),
-    assists: rows.reduce((s, r) => s + r.assists, 0),
-    saves: rows.reduce((s, r) => s + r.saves, 0),
-    shots: rows.reduce((s, r) => s + r.shots, 0),
-    isMvp: false,
-    demolitionsInflicted: null,
-    demolitionsTaken: null,
-  };
-
+function BackToSchedule() {
   return (
-    <div
-      className={cn(
-        "rounded-lg border bg-card-grad card-edge",
-        isWinner ? "border-success/30" : "border-border",
-      )}
+    <Link
+      to="/schedule"
+      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card-2 px-3 py-2 text-sm text-secondary hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <h4 className="text-display text-sm font-bold text-foreground">
-          {title}
-        </h4>
-        {isWinner && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2 py-0.5 text-[10px] font-bold uppercase text-success">
-            <Trophy className="h-3 w-3" /> Win
+      <ArrowLeft className="h-4 w-4" /> Back to Schedule
+    </Link>
+  );
+}
+
+function MatchStatusBanner({
+  state,
+  match,
+}: {
+  state: MatchState;
+  match: PubMatch;
+}) {
+  if (state === "completed") {
+    const completedDate = match.completed_at
+      ? new Date(match.completed_at).toLocaleDateString()
+      : match.scheduled_at
+        ? new Date(match.scheduled_at).toLocaleDateString()
+        : null;
+    return (
+      <div className="mb-6 rounded-lg border border-success/30 bg-success/10 p-4">
+        <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
+          <span className="inline-flex items-center gap-1.5 font-bold text-success">
+            <Trophy className="h-4 w-4" /> Completed
           </span>
-        )}
-      </div>
-      {rows.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted">
-          No statistics recorded.
-        </p>
-      ) : (
-        <div className="scroll-x">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead className="bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
-              <tr>
-                <th className="px-3 py-2 font-semibold">Player</th>
-                <th className="px-3 py-2 text-right font-semibold">Score</th>
-                <th className="px-3 py-2 text-right font-semibold">G</th>
-                <th className="px-3 py-2 text-right font-semibold">A</th>
-                <th className="px-3 py-2 text-right font-semibold">Sv</th>
-                <th className="px-3 py-2 text-right font-semibold">Sh</th>
-                <th
-                  className="px-3 py-2 text-right font-semibold"
-                  title="Demolitions inflicted"
-                >
-                  DEM
-                </th>
-                <th
-                  className="px-3 py-2 text-right font-semibold"
-                  title="Demolitions taken"
-                >
-                  TAKEN
-                </th>
-                <th className="px-3 py-2 text-right font-semibold">Shot %</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
-              {rows.map((r) => {
-                const pslug = playerSlug(r.playerId, indexes);
-                return (
-                  <tr key={r.playerId} className="hover:bg-muted/20">
-                    <td className="whitespace-nowrap px-3 py-2 font-medium text-foreground">
-                      {pslug ? (
-                        <Link
-                          to={`/players/${pslug}`}
-                          className="hover:text-primary"
-                        >
-                          {playerDisplayName(r.playerId, indexes)}
-                        </Link>
-                      ) : (
-                        playerDisplayName(r.playerId, indexes)
-                      )}
-                      {r.isMvp && (
-                        <span className="ml-1.5 text-[10px] font-bold text-gold">
-                          MVP
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {fmtNum(r.score)}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {r.goals}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {r.assists}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {r.saves}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {r.shots}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {fmtDemo(r.demolitionsInflicted)}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {fmtDemo(r.demolitionsTaken)}
-                    </td>
-                    <td className="px-3 py-2 text-right tnum text-secondary">
-                      {fmtPct(shootingPercentage(r.goals, r.shots))}
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr className="border-t-2 border-border bg-card-2/50 font-semibold">
-                <td className="whitespace-nowrap px-3 py-2.5 text-foreground">
-                  Team Total
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {fmtNum(totals.score)}
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {totals.goals}
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {totals.assists}
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {totals.saves}
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {totals.shots}
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {fmtDemo(totals.demolitionsInflicted)}
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {fmtDemo(totals.demolitionsTaken)}
-                </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
-                  {fmtPct(shootingPercentage(totals.goals, totals.shots))}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          {completedDate && (
+            <span className="text-muted">· {completedDate}</span>
+          )}
         </div>
-      )}
+      </div>
+    );
+  }
+  if (state === "in_progress") {
+    return (
+      <div className="mb-6 rounded-lg border border-warning/30 bg-warning/10 p-4">
+        <p className="text-center text-sm font-medium text-warning">
+          Partial results published — more games may be added.
+        </p>
+      </div>
+    );
+  }
+  const scheduledAt = match.scheduled_at;
+  return (
+    <div className="mb-6 rounded-lg border border-primary/20 bg-primary/5 p-4">
+      <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
+        <span className="inline-flex items-center gap-1.5 font-bold text-primary">
+          <CalendarClock className="h-4 w-4" /> Upcoming
+        </span>
+        <span className="text-muted">
+          · {scheduledAt ? formatMatchDate(scheduledAt) : "Not scheduled"}
+        </span>
+      </div>
     </div>
   );
 }
 
-/** Format a nullable demolition count: null → "—"; 0 → "0"; n → string. */
-function fmtDemo(v: number | null): string {
-  if (v == null) return "—";
-  return String(v);
-}
-
-/* ── GameTabContent ── */
-
-function GameTabContent({
-  game,
+function ExistingGameStats({
+  games,
   indexes,
 }: {
-  game: ResolvedMatchGame;
-  indexes: import("@/lib/supabase/publicSnapshotTypes").SnapshotIndexes;
+  games: ResolvedMatchGame[];
+  indexes: SnapshotIndexes;
 }) {
-  const blueName = teamNameForSeasonTeam(game.blueSeasonTeamId, indexes);
-  const orangeName = teamNameForSeasonTeam(game.orangeSeasonTeamId, indexes);
-  const blueWon = game.winnerSeasonTeamId === game.blueSeasonTeamId;
-  const orangeWon = game.winnerSeasonTeamId === game.orangeSeasonTeamId;
-
   return (
-    <div className="space-y-4">
-      {/* Game score header */}
-      <div className="flex items-center justify-center gap-4 rounded-lg border border-border bg-card-2 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <TeamLogo
-            name={blueName}
-            abbreviation={teamAbbrevForSeasonTeam(
-              game.blueSeasonTeamId,
-              indexes,
-            )}
-            logoUrl={teamLogoForSeasonTeam(game.blueSeasonTeamId, indexes)}
-            color={teamColorForSeasonTeam(game.blueSeasonTeamId, indexes)}
-            size="sm"
-          />
-          <span className="text-sm font-semibold text-cyan-bright">
-            {teamAbbrevForSeasonTeam(game.blueSeasonTeamId, indexes)}
-          </span>
-        </div>
-        <span className="text-display text-2xl font-bold tnum text-foreground">
-          {game.blueScore ?? 0} <span className="text-muted">–</span>{" "}
-          {game.orangeScore ?? 0}
-        </span>
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-warning">
-            {teamAbbrevForSeasonTeam(game.orangeSeasonTeamId, indexes)}
-          </span>
-          <TeamLogo
-            name={orangeName}
-            abbreviation={teamAbbrevForSeasonTeam(
-              game.orangeSeasonTeamId,
-              indexes,
-            )}
-            logoUrl={teamLogoForSeasonTeam(game.orangeSeasonTeamId, indexes)}
-            color={teamColorForSeasonTeam(game.orangeSeasonTeamId, indexes)}
-            size="sm"
-          />
-        </div>
+    <Tabs defaultValue={`game-${games[0]?.gameNumber ?? 1}`}>
+      <div className="scroll-x mb-4">
+        <TabsList className="inline-flex w-max">
+          {games.map((g) => (
+            <TabsTrigger
+              key={g.gameNumber}
+              value={`game-${g.gameNumber}`}
+              className="text-base md:text-sm"
+            >
+              Game {g.gameNumber}
+            </TabsTrigger>
+          ))}
+        </TabsList>
       </div>
-
-      {/* Overtime / duration indicators */}
-      <div className="flex flex-wrap justify-center gap-2">
-        {game.overtime && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-[11px] font-bold uppercase text-warning">
-            <Clock className="h-3 w-3" /> Overtime
-          </span>
-        )}
-        {game.durationSeconds != null && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/30 px-2.5 py-0.5 text-[11px] font-medium text-muted">
-            <Clock className="h-3 w-3" /> {formatDuration(game.durationSeconds)}
-          </span>
-        )}
-        {game.playedAt && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/30 px-2.5 py-0.5 text-[11px] font-medium text-muted">
-            {new Date(game.playedAt).toLocaleDateString()}
-          </span>
-        )}
-      </div>
-
-      {/* Scoreboards */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <ScoreboardTable
-          title={`${blueName} (Blue)`}
-          rows={game.blueStats}
-          indexes={indexes}
-          isWinner={blueWon}
-        />
-        <ScoreboardTable
-          title={`${orangeName} (Orange)`}
-          rows={game.orangeStats}
-          indexes={indexes}
-          isWinner={orangeWon}
-        />
-      </div>
-    </div>
+      {games.map((g) => (
+        <TabsContent key={g.gameNumber} value={`game-${g.gameNumber}`}>
+          <GameTabContent game={g} indexes={indexes} />
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }
 
-function formatDuration(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
+/* ── completed match content ──────────────────────────────────────────── */
+
+function CompletedMatchContent({
+  games,
+  homeId,
+  awayId,
+  homeName,
+  awayName,
+  homeWins,
+  awayWins,
+  winnerId,
+  indexes,
+  snapshot,
+  match,
+  editions,
+}: {
+  games: ResolvedMatchGame[];
+  homeId: string;
+  awayId: string;
+  homeName: string;
+  awayName: string;
+  homeWins: number;
+  awayWins: number;
+  winnerId: string | null;
+  indexes: SnapshotIndexes;
+  snapshot: PublicSnapshot;
+  match: PubMatch;
+  editions: PowerRankingEditionWithEntries[];
+}) {
+  const recap = (
+    <MatchSeriesRecap
+      games={games}
+      homeSeasonTeamId={homeId}
+      awaySeasonTeamId={awayId}
+      homeSeriesWins={homeWins}
+      awaySeriesWins={awayWins}
+      winnerSeasonTeamId={winnerId}
+      indexes={indexes}
+    />
+  );
+
+  const seriesTotals = useMemo(
+    () => aggregateSeriesTotals(games, homeId, awayId),
+    [games, homeId, awayId],
+  );
+
+  // Season comparison is a season-wide baseline (not a pre-match prediction),
+  // so it is explicitly labelled "Season Comparison" and never claims to be
+  // historical odds. Built from the full snapshot's team season totals.
+  const seasonComparison = useMemo(
+    () => buildTeamComparison(match, snapshot, indexes, editions),
+    [match, snapshot, indexes, editions],
+  );
+
+  return (
+    <Tabs defaultValue="recap">
+      <div className="scroll-x mb-4">
+        <TabsList className="inline-flex w-max">
+          <TabsTrigger value="recap" className="text-base md:text-sm">
+            Series Stats
+          </TabsTrigger>
+          <TabsTrigger value="season" className="text-base md:text-sm">
+            Season Comparison
+          </TabsTrigger>
+          {games.map((g) => (
+            <TabsTrigger
+              key={g.gameNumber}
+              value={`game-${g.gameNumber}`}
+              className="text-base md:text-sm"
+            >
+              Game {g.gameNumber}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+
+      <TabsContent value="recap" className="space-y-4">
+        {recap}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <SeriesScoreboardTable
+            title={homeName}
+            rows={seriesTotals.home}
+            indexes={indexes}
+            isWinner={winnerId === homeId}
+          />
+          <SeriesScoreboardTable
+            title={awayName}
+            rows={seriesTotals.away}
+            indexes={indexes}
+            isWinner={winnerId === awayId}
+          />
+        </div>
+        <p className="text-center text-xs text-muted">
+          Series totals aggregate all individual games in this match.
+        </p>
+      </TabsContent>
+
+      <TabsContent value="season">
+        <MatchComparisonView
+          comparison={seasonComparison}
+          winChance={null}
+          matchupNotes={buildMatchupNotes(seasonComparison)}
+          indexes={indexes}
+          matchState="completed"
+          showWinChance={false}
+        />
+      </TabsContent>
+
+      {games.map((g) => (
+        <TabsContent key={g.gameNumber} value={`game-${g.gameNumber}`}>
+          <GameTabContent game={g} indexes={indexes} />
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
 }
