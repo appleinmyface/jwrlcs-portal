@@ -7,15 +7,22 @@
  * the model is auditable in one place.
  *
  * Category weights (sum = 100):
- *  - Individual performance:        50%
- *  - Contextual team contribution:  25%
+ *  - Individual performance:        55%
+ *  - Contextual individual contribution: 25%
  *  - Authoritative JWRL MMR:        20%
- *  - Team success during appearances:  5%
  *
- * Team success is intentionally a small weight so a strong individual on a
- * weaker team is not penalised for losing, and a winning team does not lift
- * every player to an elite rating. At 5%, the team-success category can move
- * the displayed Overall by at most 2.5 points across its entire range.
+ * Team success is EXCLUDED from the player Overall. A player is not rewarded or
+ * penalised for their team's wins/losses, standings position, recent form, power
+ * score, or championships. Team results remain visible as ordinary statistics but
+ * never enter the Overall calculation or its explanation. Only the player's own
+ * production, contribution in their actual appearances, and authoritative MMR
+ * baseline matter.
+ *
+ * Contextual contribution measures the player's OWN contribution in their actual
+ * appearances (goal involvement, individual shares of team production, assists
+ * relative to teammate goals with a small-sample prior, historical teammate
+ * context). These are individual contribution measures, not team-success rewards;
+ * a player is not rewarded merely because their teammates perform poorly.
  *
  * Display mapping:
  *   Overall = round(clamp(50 + 0.5 × composite, 50, 100))
@@ -39,8 +46,6 @@
  *  - Shooting percentage uses an attempt-based prior:
  *      adjustedPct = (playerGoals + 4 × leaguePct/100 × priorShots) /
  *                    (playerShots + priorShots), with priorShots = 40.
- *  - Win rate uses a sample-aware prior:
- *      adjustedWinRate = (wins + 3 × 0.5) / (games + 3).
  *  - Assisted-teammate-goal share uses a 10-game league-average prior:
  *      adjustedShare = (playerAssists + 10 × leagueAssistedTeammateRate) /
  *                      (teammateGoals + 10)
@@ -70,9 +75,8 @@ export const OVERALL_CONFIG = {
   limitedPoolThreshold: 6,
 
   categoryWeights: {
-    individual: 50,
+    individual: 55,
     contribution: 25,
-    teamSuccess: 5,
     mmr: 20,
   } as const,
 
@@ -97,9 +101,6 @@ export const OVERALL_CONFIG = {
     secondShare: 25,
   } as const,
 
-  /** Team-success sub-weights (sum = 100). */
-  teamSuccessWeights: { gameWinRate: 70, seriesWinRate: 30 } as const,
-
   /** Small-sample priors. */
   priors: {
     /** Games of league-average rate blended into per-game counting rates. */
@@ -108,9 +109,6 @@ export const OVERALL_CONFIG = {
     shootingPriorShots: 40,
     /** League shooting % weight (as a fraction of priorShots). */
     shootingPriorLeagueWeight: 4,
-    /** Games of 0.5 win rate blended into win rate. */
-    winRatePriorGames: 3,
-    winRatePriorRate: 0.5,
     /** Teammate-goal games blended into the assisted-teammate-goal share. */
     assistSharePriorGames: 10,
   } as const,
@@ -145,7 +143,7 @@ export type MmrBaseline =
 /** A single category score with its weight and supporting detail. */
 export interface OverallCategoryScore {
   /** Category key. */
-  key: "individual" | "contribution" | "teamSuccess" | "mmr";
+  key: "individual" | "contribution" | "mmr";
   /** Display label. */
   label: string;
   /** 0–100 component score (neutral 50 when unavailable). */

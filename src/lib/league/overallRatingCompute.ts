@@ -1,14 +1,15 @@
 /**
  * JWRL Overall rating — per-player category computation.
  *
- * Computes the four category scores (individual 50%, contribution 25%, team
- * success 5%, MMR 20%) and the weighted composite, mapped to a 50–100 display
- * scale. Pure functions over the prebuilt league context. No network requests.
+ * Computes the three category scores (individual 55%, contribution 25%, MMR
+ * 20%) and the weighted composite, mapped to a 50–100 display scale. Pure
+ * functions over the prebuilt league context. No network requests.
  *
- * Team success is a small weight so a strong individual on a weaker team is not
- * penalised for losing, and a winning team does not lift every player to an
- * elite rating. At 5% the team-success category can move the displayed Overall
- * by at most 2.5 points across its entire range.
+ * Team success is EXCLUDED. A player is not rewarded or penalised for their
+ * team's wins/losses, standings, form, power score, or championships. Only the
+ * player's own production, contribution in their actual appearances, and
+ * authoritative MMR baseline matter. Team results stay visible as ordinary
+ * statistics but never enter the Overall calculation or its explanation.
  *
  * The creation profile (inside individual) uses a sample-adjusted
  * assisted-teammate-goal share so one assist on one teammate goal is not
@@ -63,12 +64,6 @@ export function overallFromComposite(composite: number): number {
   return Math.round(clamp(base + scale * composite, min, max));
 }
 
-/** Win rate with a 3-game 0.5 prior. */
-function priorWinRate(wins: number, games: number): number {
-  const k = OVERALL_CONFIG.priors.winRatePriorGames;
-  const r = OVERALL_CONFIG.priors.winRatePriorRate;
-  return (wins + k * r) / (games + k);
-}
 
 /* ── metric comparisons for the breakdown display ────────────────────── */
 
@@ -297,30 +292,6 @@ function contributionScore(
     `Goal involvement ${c.goalInvolvement != null ? round(c.goalInvolvement * 100, 1) + "%" : "—"}. ` +
     (leadBits.length ? `Player ${leadBits.join(", ")} in shared games. ` : "") +
     "Shares are contribution proxies, not causal estimates.";
-  return { score, available: true, note };
-}
-
-/** Team-success category (5%): game win rate (70%) + series win rate (30%). */
-function teamSuccessScore(
-  inp: PlayerInputs,
-  ctx: OverallLeagueContext,
-): { score: number; available: boolean; note: string } {
-  if (inp.gamesPlayed <= 0)
-    return { score: NEUTRAL, available: false, note: "No games played." };
-  const gp = inp.gameWins + inp.gameLosses;
-  const gwr = priorWinRate(inp.gameWins, gp);
-  const gwrPct = percentileRank(gwr, ctx.gameWinRates);
-  const swr = inp.seriesPlayed > 0 ? inp.seriesWins / inp.seriesPlayed : 0;
-  const swrPct =
-    inp.seriesPlayed > 0 ? percentileRank(swr, ctx.seriesWinRates) : NEUTRAL;
-  const { gameWinRate: wG, seriesWinRate: wS } =
-    OVERALL_CONFIG.teamSuccessWeights;
-  const score = (gwrPct * wG + swrPct * wS) / 100;
-  const note =
-    `Games ${inp.gameWins}-${inp.gameLosses}` +
-    (inp.seriesPlayed > 0
-      ? `, series ${inp.seriesWins}-${inp.seriesLosses}.`
-      : ".");
   return { score, available: true, note };
 }
 
