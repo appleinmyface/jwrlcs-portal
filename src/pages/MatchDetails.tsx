@@ -5,7 +5,8 @@
  *  - Upcoming: team identities, logos, official week, best-of, scheduled
  *    date/time or "Not scheduled", and a full pre-match comparison + estimated
  *    series win chance. Shows "Upcoming" — never a played 0–0 score. No large
- *    empty-state panel.
+ *    empty-state panel. The hero, status, and metadata live in one polished
+ *    hero inside MatchComparisonView; win chance sits directly below it.
  *  - In progress / partially published: only the actual available published
  *    scores and games, clearly labelled as partial. Does not infer a match is
  *    live merely because its scheduled time passed.
@@ -25,12 +26,8 @@ import { useMemo, useEffect } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { usePowerRankings } from "@/lib/usePowerRankings";
 import { useSelectedSeason } from "@/lib/SeasonContext";
-import {
-  resolveMatch,
-  teamNameForSeasonTeam,
-  teamAbbrevForSeasonTeam,
-} from "@/lib/league/publicStats";
-import type { MatchGameStatRow, ResolvedMatchGame } from "@/lib/league/publicStats";
+import { resolveMatch, teamNameForSeasonTeam } from "@/lib/league/publicStats";
+import type { ResolvedMatchGame } from "@/lib/league/publicStats";
 import { buildTeamComparison } from "@/lib/league/matchComparison";
 import {
   estimateSeriesWinChance,
@@ -39,11 +36,11 @@ import {
 import { isCompletedMatch } from "@/lib/league/publicStatsHelpers";
 import { matchWeekNumber } from "@/lib/league/scheduleWeeks";
 import { formatMatchDate } from "@/lib/league/scheduleSelectors";
-import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
 import MatchComparisonView from "@/components/public/MatchComparisonView";
+import type { MatchHeroMeta } from "@/components/public/MatchComparisonView";
 import MatchSeriesRecap from "@/components/public/MatchSeriesRecap";
 import {
   SeriesScoreboardTable,
@@ -51,15 +48,13 @@ import {
   aggregateSeriesTotals,
 } from "@/components/public/MatchDetailsScoreboard";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ArrowLeft, Trophy, Swords, CalendarClock } from "lucide-react";
+import { ArrowLeft, Swords } from "lucide-react";
 import type {
   PublicSnapshot,
   SnapshotIndexes,
   PubMatch,
 } from "@/lib/supabase/publicSnapshotTypes";
-import type {
-  PowerRankingEditionWithEntries,
-} from "@/lib/supabase/powerRankingTypes";
+import type { PowerRankingEditionWithEntries } from "@/lib/supabase/powerRankingTypes";
 
 type MatchState = "upcoming" | "in_progress" | "completed";
 
@@ -90,7 +85,6 @@ export default function MatchDetails() {
   if (usingCsv)
     return (
       <div>
-        <PageHeader title="Match Details" />
         <EmptyState
           title="Match Details"
           message="Live data will appear once the database is connected."
@@ -107,15 +101,12 @@ export default function MatchDetails() {
     );
   if (!snapshot || !indexes || !resolved || !resolved.match)
     return (
-      <div>
-        <PageHeader title="Match Details" />
+      <div className="space-y-4">
+        <BackToSchedule />
         <EmptyState
           title="This match does not exist or is not published."
           message="The match may have been removed or is not yet public."
         />
-        <div className="mt-4">
-          <BackToSchedule />
-        </div>
       </div>
     );
 
@@ -163,10 +154,30 @@ export default function MatchDetails() {
   const winnerId = match.winner_season_team_id;
   const weekLabel =
     matchWeekNumber(match) != null ? `Week ${matchWeekNumber(match)}` : null;
+  const phaseLabel =
+    (match.phase ?? "").toLowerCase() === "playoff"
+      ? "Playoffs"
+      : "Regular Season";
+  const groupLabel = match.group_code ? ` · Group ${match.group_code}` : "";
+  const roundLabel = match.round_name ? ` · ${match.round_name}` : "";
+  const metaLine = `${phaseLabel}${groupLabel}${weekLabel ? ` · ${weekLabel}` : ""}${roundLabel} · Best of ${match.best_of}`;
+
+  const heroMeta = buildHeroMeta({
+    match,
+    matchState,
+    homeName,
+    awayName,
+    homeWins,
+    awayWins,
+    winnerId,
+    homeId,
+    awayId,
+    metaLine,
+  });
 
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
         <BackToSchedule />
         {(match.phase ?? "").toLowerCase() === "playoff" && (
           <Link
@@ -177,13 +188,6 @@ export default function MatchDetails() {
           </Link>
         )}
       </div>
-
-      <PageHeader
-        title={`${homeName} vs ${awayName}`}
-        description={`${match.phase}${match.round_name ? ` · ${match.round_name}` : ""}${match.group_code ? ` · Group ${match.group_code}` : ""}${weekLabel ? ` · ${weekLabel}` : ""} · Best-of-${match.best_of}`}
-      />
-
-      <MatchStatusBanner state={matchState} match={match} />
 
       {matchState === "completed" ? (
         <CompletedMatchContent
@@ -199,12 +203,13 @@ export default function MatchDetails() {
           snapshot={snapshot}
           match={match}
           editions={powerRankings.editions}
+          heroMeta={heroMeta}
         />
       ) : matchState === "in_progress" ? (
         <div className="space-y-4">
-          <p className="text-xs text-warning">
-            {games.length} of the series' games have published results. Final
-            totals will update as remaining games are published.
+          <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+            {games.length} of the series&apos; games have published results.
+            Final totals will update as remaining games are published.
           </p>
           {comparison && (
             <MatchComparisonView
@@ -214,6 +219,7 @@ export default function MatchDetails() {
               indexes={indexes}
               matchState={matchState}
               showWinChance={false}
+              heroMeta={heroMeta}
             />
           )}
           <ExistingGameStats games={games} indexes={indexes} />
@@ -228,6 +234,7 @@ export default function MatchDetails() {
               indexes={indexes}
               matchState={matchState}
               showWinChance={true}
+              heroMeta={heroMeta}
             />
           )}
         </div>
@@ -249,54 +256,61 @@ function BackToSchedule() {
   );
 }
 
-function MatchStatusBanner({
-  state,
-  match,
-}: {
-  state: MatchState;
+function buildHeroMeta(args: {
   match: PubMatch;
-}) {
-  if (state === "completed") {
-    const completedDate = match.completed_at
-      ? new Date(match.completed_at).toLocaleDateString()
+  matchState: MatchState;
+  homeName: string;
+  awayName: string;
+  homeWins: number;
+  awayWins: number;
+  winnerId: string | null;
+  homeId: string;
+  awayId: string;
+  metaLine: string;
+}): MatchHeroMeta {
+  const {
+    match,
+    matchState,
+    homeName,
+    awayName,
+    homeWins,
+    awayWins,
+    winnerId,
+    homeId,
+    awayId,
+    metaLine,
+  } = args;
+
+  let statusLine: string;
+  let centerLabel: string;
+  let centerIsScore: boolean;
+  let winnerName: string | null = null;
+
+  if (matchState === "completed") {
+    const dateStr = match.completed_at
+      ? formatMatchDate(match.completed_at)
       : match.scheduled_at
-        ? new Date(match.scheduled_at).toLocaleDateString()
+        ? formatMatchDate(match.scheduled_at)
         : null;
-    return (
-      <div className="mb-6 rounded-lg border border-success/30 bg-success/10 p-4">
-        <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
-          <span className="inline-flex items-center gap-1.5 font-bold text-success">
-            <Trophy className="h-4 w-4" /> Completed
-          </span>
-          {completedDate && (
-            <span className="text-muted">· {completedDate}</span>
-          )}
-        </div>
-      </div>
-    );
+    statusLine = `Completed${dateStr ? ` · ${dateStr}` : ""}`;
+    centerLabel = `${homeWins}–${awayWins}`;
+    centerIsScore = true;
+    winnerName =
+      winnerId === homeId ? homeName : winnerId === awayId ? awayName : null;
+  } else if (matchState === "in_progress") {
+    statusLine = "Partial results published — more games may be added";
+    centerLabel = `${homeWins}–${awayWins}`;
+    centerIsScore = true;
+  } else {
+    const scheduled = match.scheduled_at
+      ? formatMatchDate(match.scheduled_at)
+      : "Not scheduled";
+    statusLine = `Upcoming · ${scheduled}`;
+    centerLabel = "VS";
+    centerIsScore = false;
   }
-  if (state === "in_progress") {
-    return (
-      <div className="mb-6 rounded-lg border border-warning/30 bg-warning/10 p-4">
-        <p className="text-center text-sm font-medium text-warning">
-          Partial results published — more games may be added.
-        </p>
-      </div>
-    );
-  }
-  const scheduledAt = match.scheduled_at;
-  return (
-    <div className="mb-6 rounded-lg border border-primary/20 bg-primary/5 p-4">
-      <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
-        <span className="inline-flex items-center gap-1.5 font-bold text-primary">
-          <CalendarClock className="h-4 w-4" /> Upcoming
-        </span>
-        <span className="text-muted">
-          · {scheduledAt ? formatMatchDate(scheduledAt) : "Not scheduled"}
-        </span>
-      </div>
-    </div>
-  );
+
+  return { metaLine, statusLine, centerLabel, centerIsScore, winnerName };
 }
 
 function ExistingGameStats({
@@ -345,6 +359,7 @@ function CompletedMatchContent({
   snapshot,
   match,
   editions,
+  heroMeta,
 }: {
   games: ResolvedMatchGame[];
   homeId: string;
@@ -358,6 +373,7 @@ function CompletedMatchContent({
   snapshot: PublicSnapshot;
   match: PubMatch;
   editions: PowerRankingEditionWithEntries[];
+  heroMeta: MatchHeroMeta;
 }) {
   const recap = (
     <MatchSeriesRecap
@@ -407,6 +423,15 @@ function CompletedMatchContent({
       </div>
 
       <TabsContent value="recap" className="space-y-4">
+        <MatchComparisonView
+          comparison={seasonComparison}
+          winChance={null}
+          matchupNotes={buildMatchupNotes(seasonComparison)}
+          indexes={indexes}
+          matchState="completed"
+          showWinChance={false}
+          heroMeta={heroMeta}
+        />
         {recap}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SeriesScoreboardTable
@@ -435,6 +460,7 @@ function CompletedMatchContent({
           indexes={indexes}
           matchState="completed"
           showWinChance={false}
+          heroMeta={heroMeta}
         />
       </TabsContent>
 

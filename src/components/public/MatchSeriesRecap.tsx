@@ -12,7 +12,10 @@
  * presentation over data already resolved by resolveMatch. No network requests.
  */
 import { useMemo } from "react";
-import type { ResolvedMatchGame, MatchGameStatRow } from "@/lib/league/publicStats";
+import type {
+  ResolvedMatchGame,
+  MatchGameStatRow,
+} from "@/lib/league/publicStats";
 import {
   teamNameForSeasonTeam,
   teamAbbrevForSeasonTeam,
@@ -125,9 +128,7 @@ function computeSeriesTotals(
     if (r.demolitionsTaken != null) takenVals.push(r.demolitionsTaken);
   }
   t.demosInflicted = infVals.length ? infVals.reduce((a, b) => a + b, 0) : null;
-  t.demosTaken = takenVals.length
-    ? takenVals.reduce((a, b) => a + b, 0)
-    : null;
+  t.demosTaken = takenVals.length ? takenVals.reduce((a, b) => a + b, 0) : null;
   return t;
 }
 
@@ -173,9 +174,7 @@ function seriesLeaders(
       (r) => r.demolitionsInflicted != null && r.demolitionsInflicted > 0,
     );
     if (arr.length === 0) return [];
-    const max = Math.max(
-      ...arr.map((r) => r.demolitionsInflicted as number),
-    );
+    const max = Math.max(...arr.map((r) => r.demolitionsInflicted as number));
     return arr
       .filter((r) => r.demolitionsInflicted === max)
       .map((r) => ({ playerId: r.playerId, value: max }));
@@ -237,9 +236,7 @@ export default function MatchSeriesRecap({
     const totalGoals = homeTotals.goals + awayTotals.goals;
     const allScorers = [...homeLeaders.scorer, ...awayLeaders.scorer];
     if (allScorers.length > 0) {
-      const top = allScorers.reduce((a, b) =>
-        a.value >= b.value ? a : b,
-      );
+      const top = allScorers.reduce((a, b) => (a.value >= b.value ? a : b));
       const pName = playerDisplayName(top.playerId, indexes);
       return `${winnerName} won ${winnerSeasonTeamId === homeSeasonTeamId ? homeSeriesWins : awaySeriesWins}-${winnerSeasonTeamId === homeSeasonTeamId ? awaySeriesWins : homeSeriesWins}, scoring ${totalGoals} goals across ${games.length} games. ${pName} led the series with ${top.value} goals.`;
     }
@@ -331,8 +328,12 @@ export default function MatchSeriesRecap({
             <thead className="bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-3 py-2 font-semibold">{homeName}</th>
-                <th className="px-3 py-2 text-center font-semibold">Statistic</th>
-                <th className="px-3 py-2 text-right font-semibold">{awayName}</th>
+                <th className="px-3 py-2 text-center font-semibold">
+                  Statistic
+                </th>
+                <th className="px-3 py-2 text-right font-semibold">
+                  {awayName}
+                </th>
                 <th className="px-3 py-2 text-right font-semibold">/ Game</th>
               </tr>
             </thead>
@@ -433,8 +434,8 @@ export default function MatchSeriesRecap({
           </table>
         </div>
         <p className="px-4 py-2 text-[10px] text-muted">
-          Goals scored/conceded from authoritative final game scores. Shooting
-          % = team goals / team shots. Demos shown only when verified coverage
+          Goals scored/conceded from authoritative final game scores. Shooting %
+          = team goals / team shots. Demos shown only when verified coverage
           exists; missing demos remain unavailable (—), never zero.
         </p>
       </div>
@@ -533,11 +534,7 @@ function LeaderCard({
   leaders: ReturnType<typeof seriesLeaders>;
   indexes: SnapshotIndexes;
 }) {
-  const renderLeaders = (
-    label: string,
-    info: LeaderInfo[],
-    suffix = "",
-  ) => {
+  const renderLeaders = (label: string, info: LeaderInfo[], suffix = "") => {
     if (info.length === 0) return null;
     // All leaders in a tied group share the same value.
     const value = info[0].value;

@@ -6,7 +6,7 @@ interface TeamLogoProps {
   abbreviation: string;
   logoUrl?: string;
   color?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   className?: string;
 }
 
@@ -14,6 +14,7 @@ const SIZES = {
   sm: "h-7 w-7 text-[10px]",
   md: "h-10 w-10 text-xs",
   lg: "h-14 w-14 text-sm",
+  xl: "h-20 w-20 text-base",
 };
 
 /**

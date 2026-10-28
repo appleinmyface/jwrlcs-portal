@@ -25,9 +25,7 @@ import type {
   PubGame,
   PubStat,
 } from "@/lib/supabase/publicSnapshotTypes";
-import type {
-  PowerRankingEditionWithEntries,
-} from "@/lib/supabase/powerRankingTypes";
+import type { PowerRankingEditionWithEntries } from "@/lib/supabase/powerRankingTypes";
 
 /* ── minimal snapshot builders ────────────────────────────────────────── */
 
@@ -64,7 +62,12 @@ function mkGame(
   blueScore: number,
   orangeScore: number,
 ): PubGame {
-  const winner = blueScore > orangeScore ? blueId : orangeScore > blueScore ? orangeId : null;
+  const winner =
+    blueScore > orangeScore
+      ? blueId
+      : orangeScore > blueScore
+        ? orangeId
+        : null;
   return {
     id,
     match_id: matchId,
@@ -159,7 +162,9 @@ function buildSnapshot(teams: TeamSpec[]): {
     })),
   );
   const snapshot: PublicSnapshot = {
-    seasons: [{ id: "s1", name: "Season 1", season_number: 1, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 1", season_number: 1, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams: teamRows,
     seasonTeams,
@@ -189,9 +194,30 @@ function addTeamGames(
     const isWin = i < wins;
     const teamScore = isWin ? 3 : 1;
     const oppScore = isWin ? 1 : 3;
-    games.push(mkGame(gid, `${matchIdPrefix}_m${i}`, i + 1, team.stId, opp, teamScore, oppScore));
+    games.push(
+      mkGame(
+        gid,
+        `${matchIdPrefix}_m${i}`,
+        i + 1,
+        team.stId,
+        opp,
+        teamScore,
+        oppScore,
+      ),
+    );
     // One player stat row per game so the team has covered games.
-    stats.push(mkStat(gid, `p_${team.stId}`, team.stId, teamScore, 1, 1, teamScore + 1, 100));
+    stats.push(
+      mkStat(
+        gid,
+        `p_${team.stId}`,
+        team.stId,
+        teamScore,
+        1,
+        1,
+        teamScore + 1,
+        100,
+      ),
+    );
   }
   return { games, stats };
 }
@@ -202,7 +228,7 @@ function mkEdition(
 ): PowerRankingEditionWithEntries {
   const ranked = [...teams]
     .filter((t) => scores[t.stId] != null)
-    .sort((a, b) => (scores[b.stId]! - scores[a.stId]!));
+    .sort((a, b) => scores[b.stId]! - scores[a.stId]!);
   return {
     id: "ed1",
     season_id: "s1",
@@ -338,7 +364,9 @@ describe("estimateSeriesWinChance", () => {
   it("percentages sum to 100 and remain finite", () => {
     const { snap, indexes, teams } = setupEqual();
     const edition = mkEdition(teams, { A: 90, B: 10, C: 50, D: 50 });
-    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, indexes, [edition]);
+    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, indexes, [
+      edition,
+    ]);
     expect(Number.isFinite(r.homeChance)).toBe(true);
     expect(Number.isFinite(r.awayChance)).toBe(true);
     expect(r.homePct + r.awayPct).toBe(100);
@@ -355,7 +383,12 @@ describe("estimateSeriesWinChance", () => {
     const { games, stats } = addTeamGames(teams[0], 6, 3, "A");
     const snap: PublicSnapshot = { ...snapshot, games, stats };
     const edition = mkEdition(teams, { A: 50, B: 50 });
-    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, buildIndexes(snap), [edition]);
+    const r = estimateSeriesWinChance(
+      mkMatch("m1", "A", "B"),
+      snap,
+      buildIndexes(snap),
+      [edition],
+    );
     expect(r.available).toBe(false);
     expect(r.unavailableReason).toBeTruthy();
   });
@@ -376,9 +409,18 @@ describe("estimateSeriesWinChance", () => {
       allGames.push(...games);
       allStats.push(...stats);
     }
-    const snap: PublicSnapshot = { ...snapshot, games: allGames, stats: allStats };
+    const snap: PublicSnapshot = {
+      ...snapshot,
+      games: allGames,
+      stats: allStats,
+    };
     const edition = mkEdition(teams, { A: 50, B: 50, C: 50, D: 50 });
-    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, buildIndexes(snap), [edition]);
+    const r = estimateSeriesWinChance(
+      mkMatch("m1", "A", "B"),
+      snap,
+      buildIndexes(snap),
+      [edition],
+    );
     expect(r.available).toBe(false);
   });
 
@@ -388,7 +430,9 @@ describe("estimateSeriesWinChance", () => {
       ...mkEdition(teams, { A: 50, B: 50, C: 50, D: 50 }),
       ranking_type: "preseason",
     };
-    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, indexes, [preseasonEdition]);
+    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, indexes, [
+      preseasonEdition,
+    ]);
     expect(r.available).toBe(false);
   });
 
@@ -396,7 +440,9 @@ describe("estimateSeriesWinChance", () => {
     const { snap, indexes, teams } = setupEqual();
     // Extreme power-score gap.
     const edition = mkEdition(teams, { A: 9999, B: 1, C: 50, D: 50 });
-    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, indexes, [edition]);
+    const r = estimateSeriesWinChance(mkMatch("m1", "A", "B"), snap, indexes, [
+      edition,
+    ]);
     if (r.available) {
       expect(r.homePct).toBeGreaterThan(0);
       expect(r.homePct).toBeLessThan(100);
@@ -421,7 +467,12 @@ describe("buildTeamComparison", () => {
     stats.push(mkStat("g1", "pA", "A", 3, 0, 0, 4, 100));
     stats.push(mkStat("g2", "pA", "A", 2, 0, 0, 3, 100));
     const snap: PublicSnapshot = { ...snapshot, games, stats };
-    const comp = buildTeamComparison(mkMatch("m1", "A", "B"), snap, buildIndexes(snap), []);
+    const comp = buildTeamComparison(
+      mkMatch("m1", "A", "B"),
+      snap,
+      buildIndexes(snap),
+      [],
+    );
     const goalsRow = comp.rows.find((r) => r.key === "goalsPerGame")!;
     // Goals/game uses authoritative game scores / team games (not player coverage).
     expect(goalsRow.left).toBe(2.5); // A: 5 goals / 2 games
@@ -437,7 +488,12 @@ describe("buildTeamComparison", () => {
     const games: PubGame[] = [mkGame("g1", "m1", 1, "A", "B", 3, 1)];
     const stats: PubStat[] = [mkStat("g1", "pA", "A", 3, 0, 0, 4, 100)];
     const snap: PublicSnapshot = { ...snapshot, games, stats };
-    const comp = buildTeamComparison(mkMatch("m1", "A", "B"), snap, buildIndexes(snap), []);
+    const comp = buildTeamComparison(
+      mkMatch("m1", "A", "B"),
+      snap,
+      buildIndexes(snap),
+      [],
+    );
     const demosRow = comp.rows.find((r) => r.key === "demosInflictedPerGame")!;
     expect(demosRow.left).toBeNull();
   });
@@ -453,8 +509,35 @@ describe("buildMatchupNotes", () => {
     const games: PubGame[] = [mkGame("g1", "m1", 1, "A", "B", 5, 1)];
     const stats: PubStat[] = [mkStat("g1", "pA", "A", 5, 0, 0, 6, 100)];
     const snap: PublicSnapshot = { ...snapshot, games, stats };
-    const comp = buildTeamComparison(mkMatch("m1", "A", "B"), snap, buildIndexes(snap), []);
+    const comp = buildTeamComparison(
+      mkMatch("m1", "A", "B"),
+      snap,
+      buildIndexes(snap),
+      [],
+    );
     const notes = buildMatchupNotes(comp);
     expect(notes.length).toBeLessThanOrEqual(3);
+  });
+
+  it("uses actual team names, not Home/Away", () => {
+    const teams: TeamSpec[] = [
+      { stId: "A", teamId: "tA", name: "Catalyst", powerScore: null },
+      { stId: "B", teamId: "tB", name: "Tormented", powerScore: null },
+    ];
+    const { snapshot } = buildSnapshot(teams);
+    const games: PubGame[] = [mkGame("g1", "m1", 1, "A", "B", 5, 1)];
+    const stats: PubStat[] = [mkStat("g1", "pA", "A", 5, 0, 0, 6, 100)];
+    const snap: PublicSnapshot = { ...snapshot, games, stats };
+    const comp = buildTeamComparison(
+      mkMatch("m1", "A", "B"),
+      snap,
+      buildIndexes(snap),
+      [],
+    );
+    const notes = buildMatchupNotes(comp);
+    const joined = notes.map((n) => `${n.lead}: ${n.text}`).join(" ");
+    expect(joined).not.toContain("Home");
+    expect(joined).not.toContain("Away");
+    expect(joined).toContain("Catalyst");
   });
 });

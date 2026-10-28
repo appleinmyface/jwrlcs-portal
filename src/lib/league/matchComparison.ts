@@ -11,6 +11,11 @@
  * per metric; missing demos are never zero. Historical season_team_id
  * attribution is preserved.
  *
+ * Records are exposed as authoritative wins–losses (e.g. 0–1, 3–4); sample
+ * counts (series/games played) travel separately so the UI never shows a
+ * count where a W–L record belongs. Stat rows carry a `group` so the view can
+ * render Attack / Defense & physical activity / Overall production panels.
+ *
  * This module never mutates stored data, power rankings, player Overall,
  * awards, archetypes, parser behavior, or league results.
  */
@@ -25,15 +30,15 @@ import {
   isCompletedGame,
   isCompletedMatch,
 } from "./publicStatsHelpers";
-import {
-  computeTeamSeasonStats,
-  computeTeamPerformance,
-} from "./teamStats";
+import { computeTeamSeasonStats, computeTeamPerformance } from "./teamStats";
+import { teamNameForSeasonTeam } from "./publicStats";
 import type {
   PowerRankingEditionWithEntries,
   PowerRankingEntryRaw,
 } from "@/lib/supabase/powerRankingTypes";
 import { rankingTypeOf } from "@/lib/supabase/powerRankings";
+
+export type StatGroup = "attack" | "defense" | "overall";
 
 export interface TeamComparisonStat {
   key: string;
@@ -41,7 +46,14 @@ export interface TeamComparisonStat {
   left: number | null;
   right: number | null;
   format: "count2" | "pct1" | "record" | "int" | "rank";
+  /**
+   * Direction of favor for subtle highlighting. `true` = higher is favorable,
+   * `false` = lower is favorable (e.g. goals conceded, demos taken), `null` =
+   * contextual activity with no favor direction (saves, demos taken are
+   * recorded activity, not proof of better play).
+   */
   higherIsBetter: boolean | null;
+  group: StatGroup;
   note?: string;
 }
 
@@ -57,10 +69,24 @@ export interface TeamComparisonData {
   rows: TeamComparisonStat[];
   homeSeasonTeamId: string;
   awaySeasonTeamId: string;
+  homeName: string;
+  awayName: string;
+  /** Eligible completed team games (sample count). */
   homeGames: number;
   awayGames: number;
+  /** Completed series played (sample count). */
   homeSeries: number;
   awaySeries: number;
+  /** Authoritative series wins–losses. */
+  homeSeriesWins: number;
+  homeSeriesLosses: number;
+  awaySeriesWins: number;
+  awaySeriesLosses: number;
+  /** Authoritative game wins–losses. */
+  homeGameWins: number;
+  homeGameLosses: number;
+  awayGameWins: number;
+  awayGameLosses: number;
   scopeLabel: string;
   homeForm: FormEntry[];
   awayForm: FormEntry[];
@@ -72,7 +98,10 @@ export interface TeamComparisonData {
   powerRankingIsPreseason: boolean;
 }
 
-function coveredGameCount(seasonTeamId: string, indexes: SnapshotIndexes): number {
+function coveredGameCount(
+  seasonTeamId: string,
+  indexes: SnapshotIndexes,
+): number {
   const teamStats = indexes.statisticsBySeasonTeamId.get(seasonTeamId) ?? [];
   const gameById = indexes.gamesById;
   const ids = new Set<string>();
@@ -115,9 +144,7 @@ function teamRecentForm(
       const oppWins = isHome
         ? (m.away_series_wins ?? 0)
         : (m.home_series_wins ?? 0);
-      const oppId = isHome
-        ? m.away_season_team_id
-        : m.home_season_team_id;
+      const oppId = isHome ? m.away_season_team_id : m.home_season_team_id;
       const won = m.winner_season_team_id === seasonTeamId;
       return {
         matchId: m.id,
@@ -141,9 +168,7 @@ function buildPowerRankLookup(
   seasonTeamId: string,
   editions: PowerRankingEditionWithEntries[],
 ): PowerRankLookup {
-  const regular = editions.filter(
-    (e) => rankingTypeOf(e) === "regular_season",
-  );
+  const regular = editions.filter((e) => rankingTypeOf(e) === "regular_season");
   const pool = regular.length > 0 ? regular : editions;
   if (pool.length === 0) {
     return {
@@ -209,40 +234,7 @@ export function buildTeamComparison(
   const awayCovered = coveredGameCount(awayId, indexes);
 
   const rows: TeamComparisonStat[] = [
-    {
-      key: "seriesRecord",
-      label: "Series Record",
-      left: homeSeason.seriesPlayed,
-      right: awaySeason.seriesPlayed,
-      format: "record",
-      higherIsBetter: null,
-      note: `${homeSeason.seriesWins}-${homeSeason.seriesLosses} · ${homeSeason.seriesWinPct.toFixed(1)}%`,
-    },
-    {
-      key: "seriesWinPct",
-      label: "Series Win %",
-      left: homeSeason.seriesWinPct,
-      right: awaySeason.seriesWinPct,
-      format: "pct1",
-      higherIsBetter: true,
-    },
-    {
-      key: "gameRecord",
-      label: "Game Record",
-      left: homeSeason.gamesPlayed,
-      right: awaySeason.gamesPlayed,
-      format: "record",
-      higherIsBetter: null,
-      note: `${homeSeason.gameWins}-${homeSeason.gameLosses} · ${safeDiv(homeSeason.gameWins, homeSeason.gamesPlayed) * 100}%`,
-    },
-    {
-      key: "gameWinPct",
-      label: "Game Win %",
-      left: safeDiv(homeSeason.gameWins, homeSeason.gamesPlayed) * 100,
-      right: safeDiv(awaySeason.gameWins, awaySeason.gamesPlayed) * 100,
-      format: "pct1",
-      higherIsBetter: true,
-    },
+    // ── Attack ──
     {
       key: "goalsPerGame",
       label: "Goals / Game",
@@ -250,35 +242,8 @@ export function buildTeamComparison(
       right: ag > 0 ? safeDiv(awayPerf.goalsFor, ag) : null,
       format: "count2",
       higherIsBetter: true,
+      group: "attack",
       note: "authoritative game scores",
-    },
-    {
-      key: "goalsAgainstPerGame",
-      label: "Goals Conceded / Game",
-      left: hg > 0 ? safeDiv(homePerf.goalsAgainst, hg) : null,
-      right: ag > 0 ? safeDiv(awayPerf.goalsAgainst, ag) : null,
-      format: "count2",
-      higherIsBetter: false,
-      note: "lower is favorable",
-    },
-    {
-      key: "goalDiffPerGame",
-      label: "Goal Differential / Game",
-      left:
-        hg > 0 ? safeDiv(homePerf.goalsFor - homePerf.goalsAgainst, hg) : null,
-      right:
-        ag > 0 ? safeDiv(awayPerf.goalsFor - awayPerf.goalsAgainst, ag) : null,
-      format: "count2",
-      higherIsBetter: true,
-    },
-    {
-      key: "scorePerGame",
-      label: "Team Score / Game",
-      left: homeCovered > 0 ? safeDiv(homePerf.playerScore, homeCovered) : null,
-      right: awayCovered > 0 ? safeDiv(awayPerf.playerScore, awayCovered) : null,
-      format: "count2",
-      higherIsBetter: true,
-      note: "summed player score",
     },
     {
       key: "assistsPerGame",
@@ -287,14 +252,7 @@ export function buildTeamComparison(
       right: awayCovered > 0 ? safeDiv(awayPerf.assists, awayCovered) : null,
       format: "count2",
       higherIsBetter: true,
-    },
-    {
-      key: "savesPerGame",
-      label: "Saves / Game",
-      left: homeCovered > 0 ? safeDiv(homePerf.saves, homeCovered) : null,
-      right: awayCovered > 0 ? safeDiv(awayPerf.saves, awayCovered) : null,
-      format: "count2",
-      higherIsBetter: true,
+      group: "attack",
     },
     {
       key: "shotsPerGame",
@@ -303,6 +261,7 @@ export function buildTeamComparison(
       right: awayCovered > 0 ? safeDiv(awayPerf.shots, awayCovered) : null,
       format: "count2",
       higherIsBetter: true,
+      group: "attack",
     },
     {
       key: "shootingPct",
@@ -311,7 +270,29 @@ export function buildTeamComparison(
       right: shootingPercentage(awayPerf.playerGoals, awayPerf.shots),
       format: "pct1",
       higherIsBetter: true,
+      group: "attack",
       note: "team goals / team shots",
+    },
+    // ── Defense & physical activity ──
+    {
+      key: "goalsAgainstPerGame",
+      label: "Goals Conceded / Game",
+      left: hg > 0 ? safeDiv(homePerf.goalsAgainst, hg) : null,
+      right: ag > 0 ? safeDiv(awayPerf.goalsAgainst, ag) : null,
+      format: "count2",
+      higherIsBetter: false,
+      group: "defense",
+      note: "lower is favorable",
+    },
+    {
+      key: "savesPerGame",
+      label: "Saves / Game",
+      left: homeCovered > 0 ? safeDiv(homePerf.saves, homeCovered) : null,
+      right: awayCovered > 0 ? safeDiv(awayPerf.saves, awayCovered) : null,
+      format: "count2",
+      higherIsBetter: null,
+      group: "defense",
+      note: "recorded activity",
     },
     {
       key: "demosInflictedPerGame",
@@ -319,7 +300,8 @@ export function buildTeamComparison(
       left: homePerf.avgDemosInflicted,
       right: awayPerf.avgDemosInflicted,
       format: "count2",
-      higherIsBetter: true,
+      higherIsBetter: null,
+      group: "defense",
       note: demoCoverageNote(
         homePerf.demosInflictedCoveredGames,
         homePerf.demosEligibleTeamGames,
@@ -333,20 +315,32 @@ export function buildTeamComparison(
       left: homePerf.avgDemosTaken,
       right: awayPerf.avgDemosTaken,
       format: "count2",
-      higherIsBetter: false,
+      higherIsBetter: null,
+      group: "defense",
       note: "recorded activity, not better play",
     },
+    // ── Overall production ──
     {
-      key: "powerRank",
-      label: "Power Rank",
-      left: homePr.rank,
-      right: awayPr.rank,
-      format: "rank",
-      higherIsBetter: false,
-      note:
-        homePr.isPreseason || awayPr.isPreseason
-          ? "preseason baseline"
-          : undefined,
+      key: "goalDiffPerGame",
+      label: "Goal Differential / Game",
+      left:
+        hg > 0 ? safeDiv(homePerf.goalsFor - homePerf.goalsAgainst, hg) : null,
+      right:
+        ag > 0 ? safeDiv(awayPerf.goalsFor - awayPerf.goalsAgainst, ag) : null,
+      format: "count2",
+      higherIsBetter: true,
+      group: "overall",
+    },
+    {
+      key: "scorePerGame",
+      label: "Team Score / Game",
+      left: homeCovered > 0 ? safeDiv(homePerf.playerScore, homeCovered) : null,
+      right:
+        awayCovered > 0 ? safeDiv(awayPerf.playerScore, awayCovered) : null,
+      format: "count2",
+      higherIsBetter: true,
+      group: "overall",
+      note: "summed player score",
     },
     {
       key: "powerScore",
@@ -355,6 +349,7 @@ export function buildTeamComparison(
       right: awayPr.powerScore,
       format: "count2",
       higherIsBetter: true,
+      group: "overall",
     },
   ];
 
@@ -362,10 +357,20 @@ export function buildTeamComparison(
     rows,
     homeSeasonTeamId: homeId,
     awaySeasonTeamId: awayId,
+    homeName: teamNameForSeasonTeam(homeId, indexes),
+    awayName: teamNameForSeasonTeam(awayId, indexes),
     homeGames: hg,
     awayGames: ag,
     homeSeries: homeSeason.seriesPlayed,
     awaySeries: awaySeason.seriesPlayed,
+    homeSeriesWins: homeSeason.seriesWins,
+    homeSeriesLosses: homeSeason.seriesLosses,
+    awaySeriesWins: awaySeason.seriesWins,
+    awaySeriesLosses: awaySeason.seriesLosses,
+    homeGameWins: homeSeason.gameWins,
+    homeGameLosses: homeSeason.gameLosses,
+    awayGameWins: awaySeason.gameWins,
+    awayGameLosses: awaySeason.gameLosses,
     scopeLabel: scopeLabel,
     homeForm: teamRecentForm(homeId, indexes, match.id),
     awayForm: teamRecentForm(awayId, indexes, match.id),

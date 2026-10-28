@@ -17,10 +17,7 @@ import type {
   PubMatch,
 } from "@/lib/supabase/publicSnapshotTypes";
 import { safeDiv } from "./publicStatsHelpers";
-import {
-  computeTeamSeasonStats,
-  computeTeamPerformance,
-} from "./teamStats";
+import { computeTeamSeasonStats, computeTeamPerformance } from "./teamStats";
 import type {
   PowerRankingEditionWithEntries,
   PowerRankingEntryRaw,
@@ -117,18 +114,28 @@ export function estimateSeriesWinChance(
   const teamRows = snap.seasonTeams.map((st) => {
     const perf = computeTeamPerformance(st.id, snap, indexes);
     const season = computeTeamSeasonStats(st.id, snap, indexes);
-    return { id: st.id, games: season.gamesPlayed, gameWins: season.gameWins, perf };
+    return {
+      id: st.id,
+      games: season.gamesPlayed,
+      gameWins: season.gameWins,
+      perf,
+    };
   });
   const eligible = teamRows.filter((t) => t.games >= cfg.minGamesPerTeam);
 
   if (eligible.length < cfg.minPopulationTeams) {
-    return neutralResult("Not enough comparable data (fewer than 4 eligible teams)");
+    return neutralResult(
+      "Not enough comparable data (fewer than 4 eligible teams)",
+    );
   }
 
   const homeRow = teamRows.find((t) => t.id === homeId);
   const awayRow = teamRows.find((t) => t.id === awayId);
   if (!homeRow || !awayRow) return neutralResult("Not enough comparable data");
-  if (homeRow.games < cfg.minGamesPerTeam || awayRow.games < cfg.minGamesPerTeam) {
+  if (
+    homeRow.games < cfg.minGamesPerTeam ||
+    awayRow.games < cfg.minGamesPerTeam
+  ) {
     return neutralResult("One or both teams have fewer than 5 completed games");
   }
 
@@ -154,7 +161,9 @@ export function estimateSeriesWinChance(
     homeEntry.power_score == null ||
     awayEntry.power_score == null
   ) {
-    return neutralResult("Both teams need a published power score from the same edition");
+    return neutralResult(
+      "Both teams need a published power score from the same edition",
+    );
   }
 
   const powerPop: number[] = [];
@@ -171,7 +180,8 @@ export function estimateSeriesWinChance(
   const leagueGwr = safeDiv(totalGameWins, totalGames);
 
   const adjustedGwr = (wins: number, games: number) =>
-    (wins + cfg.gameWinPriorGames * leagueGwr) / (games + cfg.gameWinPriorGames);
+    (wins + cfg.gameWinPriorGames * leagueGwr) /
+    (games + cfg.gameWinPriorGames);
 
   const homeAdjGwr = adjustedGwr(homeRow.gameWins, homeRow.games);
   const awayAdjGwr = adjustedGwr(awayRow.gameWins, awayRow.games);
@@ -187,11 +197,13 @@ export function estimateSeriesWinChance(
   const awayStrength =
     cfg.powerScoreWeight * awayPowerP + cfg.gameWinWeight * awayGwrP;
 
-  const homeChance = 1 / (1 + Math.exp(-cfg.logisticK * (homeStrength - awayStrength)));
+  const homeChance =
+    1 / (1 + Math.exp(-cfg.logisticK * (homeStrength - awayStrength)));
   const awayChance = 1 - homeChance;
 
   const homePct = Math.round(homeChance * 100);
-  if (homePct === 0 || homePct === 100) return neutralResult("Not enough comparable data");
+  if (homePct === 0 || homePct === 100)
+    return neutralResult("Not enough comparable data");
   let awayPct = 100 - homePct;
   if (awayPct === 0) awayPct = 1;
 
@@ -222,50 +234,75 @@ export function estimateSeriesWinChance(
  * Derive up to three factual matchup observations from the comparison. Uses
  * actual values and sample sizes. Never invents tactical conclusions.
  */
-export function buildMatchupNotes(comp: TeamComparisonData): string[] {
-  const notes: string[] = [];
+export interface MatchupNote {
+  /** Short leading label, e.g. "Scoring edge". */
+  lead: string;
+  /** Factual sentence using actual team names and sample sizes. */
+  text: string;
+}
+
+/**
+ * Derive up to three factual matchup observations from the comparison. Uses
+ * actual team names and sample sizes. Never invents tactical conclusions
+ * about positioning, possession, passing sequences, or rotations.
+ */
+export function buildMatchupNotes(comp: TeamComparisonData): MatchupNote[] {
+  const notes: MatchupNote[] = [];
   const get = (key: string) => comp.rows.find((r) => r.key === key);
+  const home = comp.homeName;
+  const away = comp.awayName;
 
   const goals = get("goalsPerGame");
   if (goals && goals.left != null && goals.right != null) {
     const diff = goals.left - goals.right;
     if (Math.abs(diff) >= 0.1) {
-      notes.push(
-        `${diff > 0 ? "Home" : "Away"} averages ${Math.abs(diff).toFixed(2)} more goals per game.`,
-      );
+      const leader = diff > 0 ? home : away;
+      notes.push({
+        lead: "Scoring edge",
+        text: `${leader} averages ${Math.max(goals.left, goals.right).toFixed(2)} goals per game compared with ${Math.min(goals.left, goals.right).toFixed(2)} for ${diff > 0 ? away : home}.`,
+      });
     }
   }
 
   const conceded = get("goalsAgainstPerGame");
   if (conceded && conceded.left != null && conceded.right != null) {
     if (Math.abs(conceded.left - conceded.right) >= 0.1) {
-      const lower = conceded.left < conceded.right ? "home" : "away";
+      const lower = conceded.left < conceded.right ? home : away;
       const val = Math.min(conceded.left, conceded.right);
-      const games = lower === "home" ? comp.homeGames : comp.awayGames;
-      notes.push(
-        `${lower === "home" ? "Home" : "Away"} has conceded ${val.toFixed(2)} goals per game across ${games} games.`,
-      );
+      const games =
+        conceded.left < conceded.right ? comp.homeGames : comp.awayGames;
+      notes.push({
+        lead: "Defensive record",
+        text: `${lower} has conceded ${val.toFixed(2)} goals per game across ${games} games.`,
+      });
     }
   }
 
   const demos = get("demosInflictedPerGame");
   if (demos && demos.left != null && demos.right != null) {
     if (Math.abs(demos.left - demos.right) >= 0.1) {
-      const higher = demos.left > demos.right ? "home" : "away";
+      const higher = demos.left > demos.right ? home : away;
       const val = Math.max(demos.left, demos.right);
-      notes.push(
-        `${higher === "home" ? "Home" : "Away"}'s verified demolition average is higher, at ${val.toFixed(2)} per game.`,
-      );
+      const covered =
+        demos.left > demos.right ? comp.homeGames : comp.awayGames;
+      notes.push({
+        lead: "Physical activity",
+        text: `${higher}'s verified demolition average is higher, at ${val.toFixed(2)} per game (data available across ${covered} games).`,
+      });
     }
   }
 
   if (notes.length === 0) {
     if (comp.homePowerRank != null && comp.awayPowerRank != null) {
-      notes.push(
-        `Power rankings place Home #${comp.homePowerRank} and Away #${comp.awayPowerRank}.`,
-      );
+      notes.push({
+        lead: "Power rankings",
+        text: `Power rankings place ${home} #${comp.homePowerRank} and ${away} #${comp.awayPowerRank}.`,
+      });
     } else {
-      notes.push("No statistically meaningful separation between these teams.");
+      notes.push({
+        lead: "Even matchup",
+        text: "No statistically meaningful separation between these teams in published season statistics.",
+      });
     }
   }
   return notes.slice(0, 3);
