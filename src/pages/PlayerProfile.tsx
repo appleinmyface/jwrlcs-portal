@@ -78,6 +78,12 @@ export default function PlayerProfile() {
       : "Player Profile — JWRL Championship Series";
   }, [snapshot, indexes, slug]);
 
+  // Hooks must run on every render, before any early return, so the Rules of
+  // Hooks are not violated. Both useArchetypes and useOverallRatings return
+  // safe empty APIs when snapshot/indexes are null.
+  const { getPlayerArchetype } = useArchetypes(snapshot, indexes);
+  const { getOverall } = useOverallRatings(snapshot, indexes);
+
   if (usingCsv) return <Navigate to="/players" replace />;
   if (isLoading) return <LoadingSkeleton rows={8} />;
   if (isError)
@@ -114,10 +120,8 @@ export default function PlayerProfile() {
   const hasTeam = !!teamId && teamName !== "TBD";
 
   // Player Archetype — season-wide classification (computed once per snapshot).
-  const { getPlayerArchetype } = useArchetypes(snapshot, indexes);
   const archetype = getPlayerArchetype(player.id);
   // JWRL Overall — season-wide performance rating (separate from archetype).
-  const { getOverall } = useOverallRatings(snapshot, indexes);
   const overall = getOverall(player.id);
   // Per-game metric values for the "defining statistics" display.
   const archetypeValues: Record<string, number> = {
