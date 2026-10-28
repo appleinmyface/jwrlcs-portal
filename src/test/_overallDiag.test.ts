@@ -217,7 +217,7 @@ describe("OVERALL DIAGNOSIS", () => {
     console.log("\n=== FULL ELIGIBLE DISTRIBUTION (sorted by composite) ===");
     for (const r of ranked) {
       console.log(
-        `  ${r.overall} OVR  composite=${r.composite.toFixed(3)}  ${name(r.playerId)}  [ind=${r.categories[0].score} con=${r.categories[1].score} team=${r.categories[2].score} mmr=${r.categories[3].score}]  g=${r.gamesPlayed}`,
+        `  ${r.overall} OVR  composite=${r.composite.toFixed(3)}  ${name(r.playerId)}  [ind=${r.categories[0].score} con=${r.categories[1].score} mmr=${r.categories[2].score}]  g=${r.gamesPlayed}`,
       );
     }
     console.log(

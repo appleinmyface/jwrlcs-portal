@@ -64,7 +64,6 @@ export function overallFromComposite(composite: number): number {
   return Math.round(clamp(base + scale * composite, min, max));
 }
 
-
 /* ── metric comparisons for the breakdown display ────────────────────── */
 
 function metricComparisons(
@@ -353,7 +352,6 @@ export function computeOverallRating(
   );
   const ind = individualScore(inp, ctx, adjustedShare);
   const con = contributionScore(inp, ctx);
-  const team = teamSuccessScore(inp, ctx);
   const mmrResult = buildMmrResult(
     playerId,
     inp.mmr,
@@ -366,13 +364,11 @@ export function computeOverallRating(
   // population cannot manufacture specialization. MMR uses its own rated pool.
   const indScore = poolLimited ? NEUTRAL : ind.score;
   const conScore = poolLimited ? NEUTRAL : con.score;
-  const teamScoreVal = poolLimited ? NEUTRAL : team.score;
 
   const w = OVERALL_CONFIG.categoryWeights;
   const composite =
     (indScore * w.individual +
       conScore * w.contribution +
-      teamScoreVal * w.teamSuccess +
       mmrResult.percentile * w.mmr) /
     100;
 
@@ -399,16 +395,6 @@ export function computeOverallRating(
       note: poolLimited
         ? "Comparison pool limited; contribution score neutral."
         : con.note,
-    },
-    {
-      key: "teamSuccess",
-      label: "Team Success",
-      score: round(teamScoreVal, 1),
-      weight: w.teamSuccess,
-      available: team.available && !poolLimited,
-      note: poolLimited
-        ? "Comparison pool limited; team-success score neutral."
-        : team.note,
     },
     {
       key: "mmr",
