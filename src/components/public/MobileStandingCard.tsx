@@ -116,9 +116,12 @@ export default function MobileStandingCard({
           />
           <DetailRow label="GF" value={String(standing.goals_for)} />
           <DetailRow label="GA" value={String(standing.goals_against)} />
-          <DetailRow label="GD" value={fmtSigned(standing.goal_differential)} />
           <DetailRow
-            label="Diff"
+            label="Goal Diff"
+            value={fmtSigned(standing.goal_differential)}
+          />
+          <DetailRow
+            label="Game Diff"
             value={fmtSigned(standing.game_differential)}
           />
           <div className="col-span-2 mt-1">

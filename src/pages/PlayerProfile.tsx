@@ -263,17 +263,70 @@ export default function PlayerProfile() {
             </div>
           </div>
 
-          {/* Tournament MMR Block */}
-          <div className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-center sm:text-right">
-            <p className="text-[10px] uppercase tracking-wide text-primary">
-              Tournament MMR
-            </p>
-            <p className="text-display text-2xl font-bold tnum text-cyan-bright sm:text-3xl">
-              {fmtMmr(player.official_jwrl_rating)}
-            </p>
+          {/* Rating panels: JWRL Overall + JWRLCS MMR, distinctly labeled.
+              Wraps on mobile without crowding the player name. */}
+          <div className="flex flex-wrap items-stretch justify-center gap-2 sm:justify-end">
+            <div className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-center">
+              <p className="text-[10px] uppercase tracking-wide text-primary">
+                JWRL Overall
+              </p>
+              <div className="mt-0.5 flex items-center justify-center gap-1.5">
+                {overall && overall.status !== "unrated" ? (
+                  <>
+                    <span className="text-display text-2xl font-bold tnum text-cyan-bright sm:text-3xl">
+                      {overall.overall}
+                    </span>
+                    <span className="text-[10px] font-medium uppercase tracking-wide text-muted">
+                      OVR
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-display text-base font-bold text-muted">
+                    Unrated
+                  </span>
+                )}
+              </div>
+              {overall && overall.status === "provisional" && (
+                <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-wide text-warning">
+                  Provisional
+                </span>
+              )}
+              {overall && overall.status === "unrated" && (
+                <span className="mt-0.5 block text-[10px] text-muted">
+                  4 games required
+                </span>
+              )}
+            </div>
+            <div className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-center sm:text-right">
+              <p className="text-[10px] uppercase tracking-wide text-primary">
+                JWRLCS MMR
+              </p>
+              <p className="text-display text-2xl font-bold tnum text-cyan-bright sm:text-3xl">
+                {fmtMmr(player.official_jwrl_rating)}
+              </p>
+            </div>
           </div>
         </div>
       </section>
+
+      {/* JWRL Overall breakdown — compact, visually separate from the
+          archetype panel. Archetype describes style; Overall is the
+          statistical rating. Shows provisional/unrated states. */}
+      {overall && overall.status !== "unrated" ? (
+        <OverallPanel rating={overall} />
+      ) : (
+        <section className="rounded-lg border border-border bg-card-grad card-edge px-4 py-3">
+          <div className="flex items-center gap-2">
+            <h3 className="text-display text-sm font-bold text-foreground">
+              JWRL Overall
+            </h3>
+            <OverallBadge rating={overall} size="md" />
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {overall ? overall.eligibilityNote : "Unrated — 4 games required."}
+          </p>
+        </section>
+      )}
 
       {/* PLAYER ARCHETYPE — full panel with description, defining stats,
           "Why this fits", games sampled + coverage. Season-wide classification. */}

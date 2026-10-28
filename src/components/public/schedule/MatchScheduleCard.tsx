@@ -1,11 +1,12 @@
 /**
  * MatchScheduleCard — a single matchup card for the regular-season schedule.
  *
- * Shows home/away team logos + names, final score or "vs", a single metadata
- * line ("Week 1 · Group A"), best-of shown once, and a status badge that
- * distinguishes "Awaiting scheduling" (undated) from "Scheduled" (dated).
- * Completed matches highlight the winner and link to Match Details. Long team
- * names truncate safely while the full name remains available via title.
+ * Two stacked team rows give long names room to wrap (Aspect Gaming, Banana
+ * Mancakes) instead of truncating. Completed matches show the actual series
+ * score aligned right with subtle winner emphasis; upcoming matches show a
+ * neutral "VS"; scheduled matches show the date/time; unscheduled matches
+ * show "Awaiting scheduling". Best-of is a small secondary label. The
+ * section already establishes the group/week, so the card does not repeat it.
  */
 import { Link } from "react-router-dom";
 import type { PubMatch } from "@/lib/supabase/publicSnapshotTypes";
@@ -31,11 +32,7 @@ interface Props {
   weekLabel?: string;
 }
 
-export default function MatchScheduleCard({
-  match,
-  indexes,
-  weekLabel,
-}: Props) {
+export default function MatchScheduleCard({ match, indexes }: Props) {
   const completed = isCompletedMatch(match);
   const awaiting = !completed && isAwaitingScheduling(match);
   const homeName = teamNameForSeasonTeam(match.home_season_team_id, indexes);
@@ -54,12 +51,19 @@ export default function MatchScheduleCard({
     completed && match.winner_season_team_id === match.home_season_team_id;
   const awayIsWinner =
     completed && match.winner_season_team_id === match.away_season_team_id;
-  const dateStr = completed
-    ? formatMatchDate(match.completed_at)
-    : formatMatchDate(match.scheduled_at);
   const statusLabel = awaiting
     ? "Awaiting scheduling"
     : friendlyStatus(match.status);
+
+  // Date labelling: completed → "Completed <time>"; scheduled → "Scheduled <time>".
+  let dateLine = "";
+  if (completed && match.completed_at) {
+    dateLine = `Completed ${formatMatchDate(match.completed_at)}`;
+  } else if (!awaiting && match.scheduled_at) {
+    dateLine = `Scheduled ${formatMatchDate(match.scheduled_at)}`;
+  } else {
+    dateLine = "Awaiting scheduling";
+  }
 
   return (
     <Link
@@ -69,78 +73,79 @@ export default function MatchScheduleCard({
         completed ? "border-border" : "border-dashed border-border",
       )}
     >
-      {/* One metadata line: Week 1 · Group A */}
+      {/* Status badge + best-of (small secondary label) */}
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="truncate text-[10px] font-medium uppercase tracking-wide text-muted">
-          {weekLabel}
-          {match.group_code ? ` · Group ${match.group_code}` : ""}
-        </span>
         <StatusBadge
           label={statusLabel}
           status={match.status}
           awaiting={awaiting}
         />
+        <span className="text-[10px] font-medium uppercase tracking-wide text-muted">
+          BO{match.best_of}
+        </span>
       </div>
-      <div className="flex items-center justify-between gap-3">
-        <TeamSide
+
+      {/* Two stacked team rows with right-aligned scores. */}
+      <div className="space-y-1.5">
+        <TeamRow
           name={homeName}
           abbrev={homeAbbrev}
           logoUrl={teamLogoForSeasonTeam(match.home_season_team_id, indexes)}
           color={teamColorForSeasonTeam(match.home_season_team_id, indexes)}
+          score={completed ? homeWins : null}
           winner={homeIsWinner}
         />
-        <div className="flex shrink-0 items-center gap-2">
-          {completed ? (
-            <span className="text-display text-xl font-bold tnum text-foreground">
-              {homeWins} <span className="text-muted">–</span> {awayWins}
-            </span>
-          ) : (
-            <span className="text-xs font-medium text-muted">vs</span>
-          )}
-        </div>
-        <TeamSide
+        <TeamRow
           name={awayName}
           abbrev={awayAbbrev}
           logoUrl={teamLogoForSeasonTeam(match.away_season_team_id, indexes)}
           color={teamColorForSeasonTeam(match.away_season_team_id, indexes)}
+          score={completed ? awayWins : null}
           winner={awayIsWinner}
-          rightAlign
         />
       </div>
-      {/* Best-of shown once + date/time */}
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-medium uppercase tracking-wide text-muted">
-          BO{match.best_of}
-        </span>
-        <p className="text-xs text-muted tnum">{dateStr}</p>
-      </div>
+
+      {/* Neutral VS for upcoming matches, no fake 0–0. */}
+      {!completed && (
+        <div className="mt-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
+          VS
+        </div>
+      )}
+
+      {/* Date/time line — labelled as scheduled or completed. */}
+      <p
+        className={cn(
+          "mt-2 text-xs tnum",
+          awaiting ? "text-muted" : "text-secondary",
+        )}
+      >
+        {dateLine}
+      </p>
     </Link>
   );
 }
 
-function TeamSide({
+function TeamRow({
   name,
   abbrev,
   logoUrl,
   color,
+  score,
   winner,
-  rightAlign,
 }: {
   name: string;
   abbrev: string;
   logoUrl?: string;
   color: string;
+  score: number | null;
   winner?: boolean;
-  rightAlign?: boolean;
 }) {
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-2",
-        rightAlign && "flex-row-reverse text-right",
-        winner && "opacity-100",
+        "flex items-center gap-2 rounded-md px-1.5 py-1",
+        winner && "bg-success/[0.07]",
       )}
-      title={name}
     >
       <TeamLogo
         name={name}
@@ -151,12 +156,23 @@ function TeamSide({
       />
       <span
         className={cn(
-          "truncate text-sm font-semibold",
+          "min-w-0 flex-1 break-words text-sm font-semibold",
           winner ? "text-foreground" : "text-foreground/90",
         )}
+        title={name}
       >
         {name}
       </span>
+      {score != null && (
+        <span
+          className={cn(
+            "shrink-0 text-display text-lg font-bold tnum",
+            winner ? "text-foreground" : "text-secondary",
+          )}
+        >
+          {score}
+        </span>
+      )}
     </div>
   );
 }
@@ -172,14 +188,14 @@ function StatusBadge({
 }) {
   const s = (status ?? "").toLowerCase();
   const cls = awaiting
-    ? "border-warning/30 bg-warning/15 text-warning"
+    ? "border-border bg-muted/20 text-muted"
     : s === "completed"
       ? "border-success/30 bg-success/15 text-success"
       : s === "in_progress" || s === "live"
         ? "border-warning/30 bg-warning/15 text-warning"
         : s === "cancelled" || s === "canceled"
           ? "border-loss/30 bg-loss/15 text-loss"
-          : "border-border bg-muted/30 text-muted";
+          : "border-primary/30 bg-primary/10 text-primary";
   return (
     <span
       className={cn(

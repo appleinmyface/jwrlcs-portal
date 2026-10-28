@@ -16,6 +16,11 @@ import { useState } from "react";
 import { ChevronDown, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OverallRating } from "@/lib/league/overallRatingConfig";
+import { OVERALL_CONFIG } from "@/lib/league/overallRatingConfig";
+import {
+  whyThisRating,
+  overallMethodologyLine,
+} from "@/lib/league/overallExplanation";
 
 /* ── Badge ───────────────────────────────────────────────────────────── */
 
@@ -133,7 +138,12 @@ export function OverallPanel({ rating }: OverallPanelProps) {
       </div>
 
       <div className="px-4 pb-3 text-xs text-secondary">
-        <p className="leading-relaxed">
+        {/* Short factual "Why this rating" — built from the player's actual
+            strongest weighted contributions. Never mentions team wins/losses. */}
+        <p className="font-medium leading-relaxed text-foreground">
+          {whyThisRating(rating)}
+        </p>
+        <p className="mt-1.5 leading-relaxed">
           A transparent weighted rating of season performance on a 50–100 scale.
           League-average play is around 75. It is a{" "}
           <strong className="text-foreground">Profile match</strong>, not a
@@ -336,15 +346,15 @@ export function OverallPanel({ rating }: OverallPanelProps) {
             <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-muted">
               <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
               <span>
-                Weights: Individual 40% · Contribution 25% · Team success 15% ·
-                MMR 20%. Individual combines Attack (goals/shots/shooting%),
-                Creation (assists/goal involvement), and Defensive/physical
-                (saves/demos) profiles. Per-game rates use a 5-game league
-                prior; shooting % uses an attempt-based prior; win rate uses a
-                3-game 0.5 prior. League comparisons use tie-aware percentiles
-                over the full eligible population. Missing data is neutral,
-                never zero. Sort uses the unrounded composite; the displayed
-                Overall is rounded.
+                {overallMethodologyLine()} Individual combines Attack
+                (goals/shots/shooting%), Creation (assists/goal involvement),
+                and Defensive/physical (saves/demos) profiles. Per-game rates
+                use a 5-game league prior; shooting % uses an attempt-based
+                prior; assisted-teammate-goal share uses a 10-game prior. League
+                comparisons use tie-aware percentiles over the full eligible
+                population. Missing data is neutral, never zero. Sort uses the
+                unrounded composite; the displayed Overall is rounded. Rating
+                scale 50–100; model {OVERALL_CONFIG.modelVersion}.
               </span>
             </p>
           </div>

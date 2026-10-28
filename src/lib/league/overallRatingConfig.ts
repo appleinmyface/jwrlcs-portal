@@ -73,6 +73,8 @@ export const OVERALL_CONFIG = {
   provisionalGames: 10,
   /** Below this many eligible players the comparison pool is "limited". */
   limitedPoolThreshold: 6,
+  /** Methodology version — shown in the breakdown so the model is auditable. */
+  modelVersion: "v2.0",
 
   categoryWeights: {
     individual: 55,

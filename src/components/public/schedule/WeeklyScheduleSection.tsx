@@ -30,27 +30,25 @@ export default function WeeklyScheduleSection({
   const datedScheduled = counts.scheduled - counts.awaiting;
 
   return (
-    <section className="rounded-lg border border-border bg-card-2/40 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex h-6 items-center rounded-md border px-2 text-[11px] font-bold uppercase tracking-wide",
-              groupCode === "A"
-                ? "border-primary/30 bg-primary/10 text-primary"
-                : "border-purple/30 bg-purple/10 text-purple",
-            )}
-          >
-            Group {groupCode}
-          </span>
-          <span className="text-xs text-muted">
-            {counts.total} match{counts.total === 1 ? "" : "es"}
-            {counts.completed > 0 && ` · ${counts.completed} completed`}
-            {counts.live > 0 && ` · ${counts.live} live`}
-            {datedScheduled > 0 && ` · ${datedScheduled} scheduled`}
-            {counts.awaiting > 0 && ` · ${counts.awaiting} awaiting scheduling`}
-          </span>
-        </div>
+    <section className="rounded-lg border border-border bg-card-2/30 p-3 sm:p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span
+          className={cn(
+            "inline-flex h-6 items-center rounded-md border px-2 text-[11px] font-bold uppercase tracking-wide",
+            groupCode === "A"
+              ? "border-primary/30 bg-primary/10 text-primary"
+              : "border-purple/30 bg-purple/10 text-purple",
+          )}
+        >
+          Group {groupCode}
+        </span>
+        <span className="text-xs text-muted">
+          {counts.total} match{counts.total === 1 ? "" : "es"}
+          {counts.completed > 0 && ` · ${counts.completed} completed`}
+          {counts.live > 0 && ` · ${counts.live} live`}
+          {datedScheduled > 0 && ` · ${datedScheduled} scheduled`}
+          {counts.awaiting > 0 && ` · ${counts.awaiting} awaiting scheduling`}
+        </span>
       </div>
       {matches.length === 0 ? (
         <EmptyState
@@ -59,7 +57,7 @@ export default function WeeklyScheduleSection({
           compact
         />
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {matches.map((m) => (
             <MatchScheduleCard
               key={m.id}

@@ -131,49 +131,49 @@ export function GroupStandingsTable({
                   scope="col"
                   className="px-3 py-2.5 text-center font-semibold"
                 >
-                  Series
+                  Series W–L
                 </th>
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-center font-semibold"
                 >
-                  Series %
+                  Series Win %
                 </th>
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-center font-semibold"
                 >
-                  Games
+                  Games W–L
                 </th>
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-center font-semibold"
                 >
-                  Game %
+                  Game Win %
                 </th>
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-right font-semibold"
                 >
-                  Diff
+                  Game Diff
                 </th>
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-right font-semibold"
                 >
-                  GF
+                  <span title="Goals For">GF</span>
                 </th>
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-right font-semibold"
                 >
-                  GA
+                  <span title="Goals Against">GA</span>
                 </th>
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-right font-semibold"
                 >
-                  GD
+                  Goal Diff
                 </th>
                 <th
                   scope="col"
@@ -228,6 +228,19 @@ export function GroupStandingsTable({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Compact legend explaining abbreviations and the two differentials. */}
+      {!isMobile && (
+        <div className="border-t border-border/50 px-4 py-2 text-[10px] text-muted">
+          <span className="font-semibold text-secondary">GF</span> Goals For ·{" "}
+          <span className="font-semibold text-secondary">GA</span> Goals Against
+          · <span className="font-semibold text-secondary">Game Diff</span>{" "}
+          (games won − games lost) ·{" "}
+          <span className="font-semibold text-secondary">Goal Diff</span> (goals
+          for − goals against). Percentages to one decimal; positive
+          differentials shown with +.
         </div>
       )}
 
