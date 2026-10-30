@@ -168,7 +168,11 @@ export function SeriesAwardsSection({
   awards,
   indexes,
 }: {
-  awards: { mvp: SeriesAward | null; svp: SeriesAward | null; reason: string | null };
+  awards: {
+    mvp: SeriesAward | null;
+    svp: SeriesAward | null;
+    reason: string | null;
+  };
   indexes: SnapshotIndexes;
 }) {
   if (!awards.mvp && !awards.svp) {

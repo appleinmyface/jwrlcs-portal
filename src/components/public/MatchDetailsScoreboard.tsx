@@ -61,8 +61,7 @@ export function SeriesScoreboardTable({
     .map((r) => r.demolitionsTaken)
     .filter((v): v is number => v != null);
   const infComplete = rows.length > 0 && playerInf.length === rows.length;
-  const takenComplete =
-    rows.length > 0 && playerTaken.length === rows.length;
+  const takenComplete = rows.length > 0 && playerTaken.length === rows.length;
   const knownInf = playerInf.reduce((a, b) => a + b, 0);
   const knownTaken = playerTaken.reduce((a, b) => a + b, 0);
   const totals: MatchGameStatRow = {
@@ -349,6 +348,8 @@ export function aggregateSeriesTotals(
         demolitionsInflicted: p.demolitionsInflicted,
         demolitionsTaken: p.demolitionsTaken,
       }))
-      .sort((a, b) => b.score - a.score || a.playerId.localeCompare(b.playerId));
+      .sort(
+        (a, b) => b.score - a.score || a.playerId.localeCompare(b.playerId),
+      );
   return { home: toRows(homeId), away: toRows(awayId) };
 }

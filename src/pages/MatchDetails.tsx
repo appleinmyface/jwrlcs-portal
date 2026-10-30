@@ -378,6 +378,7 @@ function CompletedMatchContent({
   const recap = (
     <MatchSeriesRecap
       games={games}
+      match={match}
       homeSeasonTeamId={homeId}
       awaySeasonTeamId={awayId}
       homeSeriesWins={homeWins}

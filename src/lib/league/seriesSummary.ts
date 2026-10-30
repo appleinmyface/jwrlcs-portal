@@ -143,8 +143,7 @@ export function computeSeriesSummary({
 
   for (const teamId of teamIds) {
     const teamGames = games.filter(
-      (g) =>
-        g.blueSeasonTeamId === teamId || g.orangeSeasonTeamId === teamId,
+      (g) => g.blueSeasonTeamId === teamId || g.orangeSeasonTeamId === teamId,
     );
     const rows: MatchGameStatRow[] = [];
     for (const g of teamGames) {
@@ -205,20 +204,13 @@ export function computeSeriesSummary({
   // Sort by score desc so the table reads top-scorer first; stable ids keep
   // ties deterministic.
   players.sort(
-    (a, b) =>
-      b.score - a.score || a.playerId.localeCompare(b.playerId),
+    (a, b) => b.score - a.score || a.playerId.localeCompare(b.playerId),
   );
 
   return {
     players,
-    homeTeam: computeSeriesTeamTotals(
-      games,
-      homeSeasonTeamId,
-    ),
-    awayTeam: computeSeriesTeamTotals(
-      games,
-      awaySeasonTeamId,
-    ),
+    homeTeam: computeSeriesTeamTotals(games, homeSeasonTeamId),
+    awayTeam: computeSeriesTeamTotals(games, awaySeasonTeamId),
   };
 }
 
@@ -321,8 +313,7 @@ export function computeSeriesTeamTotals(
     for (const r of rows) {
       if (verifiedDemo(r.demolitionsInflicted) !== null)
         seenInf.add(r.playerId);
-      if (verifiedDemo(r.demolitionsTaken) !== null)
-        seenTaken.add(r.playerId);
+      if (verifiedDemo(r.demolitionsTaken) !== null) seenTaken.add(r.playerId);
     }
   }
   t.playersWithVerifiedInflicted = seenInf.size;

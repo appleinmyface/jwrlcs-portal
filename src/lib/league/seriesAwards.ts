@@ -182,7 +182,10 @@ function pickTeamCandidate(
         return 0;
     }
   };
-  const playerTotal = (p: SeriesPlayerTotals, key: keyof AwardWeights): number => {
+  const playerTotal = (
+    p: SeriesPlayerTotals,
+    key: keyof AwardWeights,
+  ): number => {
     switch (key) {
       case "score":
         return p.score;
@@ -296,12 +299,13 @@ export function computeSeriesAwards({
   }
   const winnerId = match.winner_season_team_id;
   if (!winnerId) {
-    return { mvp: null, svp: null, reason: "Series result unresolved (tied or disputed)" };
+    return {
+      mvp: null,
+      svp: null,
+      reason: "Series result unresolved (tied or disputed)",
+    };
   }
-  if (
-    winnerId !== homeSeasonTeamId &&
-    winnerId !== awaySeasonTeamId
-  ) {
+  if (winnerId !== homeSeasonTeamId && winnerId !== awaySeasonTeamId) {
     return { mvp: null, svp: null, reason: "Series winner not in this match" };
   }
   const loserId =
