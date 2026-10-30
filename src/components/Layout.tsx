@@ -357,34 +357,37 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           className="watermark-logo"
         />
 
-        {/* Compact tablet/mobile header (< 1280px) */}
+        {/* Compact tablet/mobile header (< 1280px) — opaque, quiet, aligned
+            to the same content gutters as the page body. Brand on the left is
+            a single home link; a labeled Menu button opens the full-screen
+            nav on phones. Tablet (md–xl) keeps the inline nav row. */}
         <header
           className={cn(
-            "sticky top-0 z-40 border-b border-border backdrop-blur supports-[backdrop-filter]:bg-background/75 transition-all duration-200 xl:hidden",
-            scrolled
-              ? "bg-background/95 border-border/80 shadow-[0_6px_24px_-12px_rgba(0,0,0,0.6)]"
-              : "bg-background/85",
+            "sticky top-0 z-40 border-b border-border bg-background pt-safe transition-shadow duration-200 xl:hidden",
+            scrolled && "shadow-[0_6px_24px_-12px_rgba(0,0,0,0.6)]",
           )}
         >
-          <div className="mx-auto flex h-14 max-w-[1480px] items-center justify-between gap-3 px-4 pl-safe pr-safe sm:px-6">
+          <div className="mx-auto flex h-16 max-w-[1480px] items-center justify-between gap-3 public-gutters">
+            {/* Brand — single accessible link to public home */}
             <Link
               to="/"
               aria-label="JWRLCS home"
-              className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-md p-1 -m-1 transition-colors hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-md py-1 transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-primary/30 bg-elevated">
-                <div
-                  className="absolute inset-0 animate-light-sweep bg-gradient-to-r from-transparent via-primary/25 to-transparent"
-                  aria-hidden="true"
-                />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-primary/30 bg-elevated">
                 <img
                   src={LEAGUE_CONFIG.logoPath}
-                  alt={`${LEAGUE_CONFIG.leagueName} logo`}
-                  className="relative h-full w-full object-contain p-0.5"
+                  alt=""
+                  className="h-full w-full object-contain p-0.5"
                 />
-              </div>
-              <span className="hidden text-display text-base font-bold text-gradient-primary sm:block">
-                {LEAGUE_CONFIG.abbreviation}
+              </span>
+              <span className="flex min-w-0 flex-col leading-none">
+                <span className="text-display text-[17px] font-bold leading-tight text-gradient-primary">
+                  {LEAGUE_CONFIG.abbreviation}
+                </span>
+                <span className="text-[11px] font-medium leading-tight text-muted">
+                  League Portal
+                </span>
               </span>
             </Link>
 
@@ -413,9 +416,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 aria-expanded={mobileOpen}
                 aria-controls="mobile-navigation"
                 aria-label="Open navigation"
-                className="touch-target shrink-0 rounded-md p-2 text-foreground hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+                className="touch-target inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-border bg-elevated px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-5 w-5" aria-hidden="true" />
+                <span>Menu</span>
               </button>
             </div>
           </div>
@@ -432,14 +436,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         >
           <main
             key={location.pathname}
-            className="relative z-10 mx-auto w-full max-w-[1480px] animate-enter-up px-4 py-5 sm:px-6 sm:py-6 lg:px-10 xl:px-12"
+            className="relative z-10 mx-auto w-full max-w-[1480px] animate-enter-up public-gutters py-5 sm:py-6"
           >
             {children}
           </main>
         </div>
 
         <footer
-          className="relative z-10 border-t border-border px-4 pb-safe pl-safe pr-safe py-4 text-center text-xs text-muted transition-[margin] duration-200 ease-out sm:px-6 lg:px-10"
+          className="relative z-10 border-t border-border public-gutters pb-safe py-4 text-center text-xs text-muted transition-[margin] duration-200 ease-out"
           style={{ marginLeft: `var(--sidebar-pad, 0px)` }}
         >
           <span className="inline-flex items-center gap-1.5">
