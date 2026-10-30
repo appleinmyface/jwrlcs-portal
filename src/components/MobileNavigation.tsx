@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { NavLink } from "react-router-dom";
+import { NavLink, Link } from "react-router-dom";
 import { LEAGUE_CONFIG } from "@/lib/leagueConfig";
 import { cn } from "@/lib/utils";
 import { X, ShieldCheck } from "lucide-react";
@@ -83,7 +83,12 @@ export default function MobileNavigation({
     >
       <div className="flex min-h-full flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-sidebar-border px-4 py-4">
-          <div className="flex min-w-0 items-center gap-3">
+          <Link
+            to="/"
+            aria-label="JWRLCS home"
+            onClick={onClose}
+            className="flex min-w-0 items-center gap-3 rounded-md p-1 -m-1 transition-colors hover:bg-sidebar-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-primary/20 bg-elevated">
               <img
                 src={LEAGUE_CONFIG.logoPath}
@@ -99,7 +104,7 @@ export default function MobileNavigation({
                 {LEAGUE_CONFIG.currentSeason}
               </p>
             </div>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={onClose}

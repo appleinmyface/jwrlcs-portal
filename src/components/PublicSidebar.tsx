@@ -332,10 +332,12 @@ export default function PublicSidebar() {
       style={{ width: collapsed ? COLLAPSED_W : EXPANDED_W }}
       aria-label="Primary navigation"
     >
-      {/* Logo + wordmark */}
-      <div
+      {/* Logo + wordmark — links to public home */}
+      <Link
+        to="/"
+        aria-label="JWRLCS home"
         className={cn(
-          "flex items-center gap-3 border-b border-sidebar-border py-4",
+          "flex items-center gap-3 border-b border-sidebar-border py-4 transition-colors hover:bg-sidebar-accent/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           collapsed ? "justify-center px-2" : "px-5",
         )}
       >
@@ -360,7 +362,7 @@ export default function PublicSidebar() {
             </p>
           </div>
         )}
-      </div>
+      </Link>
 
       {/* Navigation */}
       <nav

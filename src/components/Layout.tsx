@@ -14,7 +14,7 @@
  * here — they live only inside the protected AdminLayout. One page-level H1
  * is owned by each page's hero/header; the shell renders no duplicate title.
  */
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, Link } from "react-router-dom";
 import { LEAGUE_CONFIG } from "@/lib/leagueConfig";
 import { usePublishedSeasons } from "@/lib/usePublicSnapshot";
 import { useSelectedSeason } from "@/lib/SeasonContext";
@@ -367,7 +367,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           )}
         >
           <div className="mx-auto flex h-14 max-w-[1480px] items-center justify-between gap-3 px-4 pl-safe pr-safe sm:px-6">
-            <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+            <Link
+              to="/"
+              aria-label="JWRLCS home"
+              className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-md p-1 -m-1 transition-colors hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-primary/30 bg-elevated">
                 <div
                   className="absolute inset-0 animate-light-sweep bg-gradient-to-r from-transparent via-primary/25 to-transparent"
@@ -382,7 +386,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <span className="hidden text-display text-base font-bold text-gradient-primary sm:block">
                 {LEAGUE_CONFIG.abbreviation}
               </span>
-            </div>
+            </Link>
 
             {/* Tablet inline nav — only shows icon+label when there is room */}
             <nav
