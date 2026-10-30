@@ -22,6 +22,7 @@ import {
   type ResolvedMatchGame,
 } from "@/lib/league/publicStats";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import { computeSeriesSummary } from "@/lib/league/seriesSummary";
 import { cn } from "@/lib/utils";
 
 export function fmtDemo(v: number | null): string {
@@ -46,6 +47,24 @@ export function SeriesScoreboardTable({
   indexes: SnapshotIndexes;
   isWinner: boolean;
 }) {
+  // Team-total row. Core stats are simple sums. DEM/TAKEN team totals use the
+  // complete-coverage rule: the team total for a metric is the sum of per-game
+  // complete-coverage totals only when every one of that game's participant
+  // stat rows has a non-null value for it; otherwise the metric stays null (—)
+  // and any known value is a partial. Because the rows passed here are already
+  // per-player series aggregates, "complete coverage" means every player row
+  // on this team carries a non-null value for that metric.
+  const playerInf = rows
+    .map((r) => r.demolitionsInflicted)
+    .filter((v): v is number => v != null);
+  const playerTaken = rows
+    .map((r) => r.demolitionsTaken)
+    .filter((v): v is number => v != null);
+  const infComplete = rows.length > 0 && playerInf.length === rows.length;
+  const takenComplete =
+    rows.length > 0 && playerTaken.length === rows.length;
+  const knownInf = playerInf.reduce((a, b) => a + b, 0);
+  const knownTaken = playerTaken.reduce((a, b) => a + b, 0);
   const totals: MatchGameStatRow = {
     playerId: "",
     seasonTeamId: null,
@@ -55,9 +74,18 @@ export function SeriesScoreboardTable({
     saves: rows.reduce((s, r) => s + r.saves, 0),
     shots: rows.reduce((s, r) => s + r.shots, 0),
     isMvp: false,
-    demolitionsInflicted: null,
-    demolitionsTaken: null,
+    demolitionsInflicted: infComplete ? knownInf : null,
+    demolitionsTaken: takenComplete ? knownTaken : null,
   };
+  // Partial-coverage labels for the team-total DEM/TAKEN cells.
+  const infTitle =
+    !infComplete && playerInf.length > 0
+      ? `${knownInf} known · partial coverage (${playerInf.length}/${rows.length} players)`
+      : undefined;
+  const takenTitle =
+    !takenComplete && playerTaken.length > 0
+      ? `${knownTaken} known · partial coverage (${playerTaken.length}/${rows.length} players)`
+      : undefined;
 
   return (
     <div
@@ -174,10 +202,16 @@ export function SeriesScoreboardTable({
                 <td className="px-3 py-2.5 text-right tnum text-foreground">
                   {totals.shots}
                 </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
+                <td
+                  className="px-3 py-2.5 text-right tnum text-foreground"
+                  title={infTitle}
+                >
                   {fmtDemo(totals.demolitionsInflicted)}
                 </td>
-                <td className="px-3 py-2.5 text-right tnum text-foreground">
+                <td
+                  className="px-3 py-2.5 text-right tnum text-foreground"
+                  title={takenTitle}
+                >
                   {fmtDemo(totals.demolitionsTaken)}
                 </td>
                 <td className="px-3 py-2.5 text-right tnum text-foreground">
@@ -279,39 +313,42 @@ export function GameTabContent({
   );
 }
 
-/** Aggregate per-player series totals across all games for the recap tab. */
+/**
+ * Aggregate per-player series totals across all games for the recap tab.
+ * Delegates to the authoritative `computeSeriesSummary` selector so the
+ * scoreboard tables, the MatchSeriesRecap comparison, and the Series MVP/SVP
+ * awards all share one source of truth. This fixes the prior bug where
+ * demolitions were never accumulated across games (only Game 1's value
+ * survived): the selector folds every game's verified DEM/TAKEN into the
+ * per-player series total with correct null/zero/coverage semantics.
+ *
+ * Returns MatchGameStatRow[] for each team, sorted by score desc.
+ */
 export function aggregateSeriesTotals(
   games: ResolvedMatchGame[],
   homeId: string,
   awayId: string,
 ): { home: MatchGameStatRow[]; away: MatchGameStatRow[] } {
-  const byPlayerTeam = new Map<
-    string,
-    { row: MatchGameStatRow; teamId: string | null }
-  >();
-  for (const g of games) {
-    for (const s of [...g.blueStats, ...g.orangeStats]) {
-      const key = `${s.playerId}:${s.seasonTeamId ?? ""}`;
-      const existing = byPlayerTeam.get(key);
-      if (existing) {
-        existing.row.score += s.score;
-        existing.row.goals += s.goals;
-        existing.row.assists += s.assists;
-        existing.row.saves += s.saves;
-        existing.row.shots += s.shots;
-        existing.row.isMvp = existing.row.isMvp || s.isMvp;
-      } else {
-        byPlayerTeam.set(key, { row: { ...s }, teamId: s.seasonTeamId });
-      }
-    }
-  }
-  const home: MatchGameStatRow[] = [];
-  const away: MatchGameStatRow[] = [];
-  for (const { row, teamId } of byPlayerTeam.values()) {
-    if (teamId === homeId) home.push(row);
-    else if (teamId === awayId) away.push(row);
-  }
-  home.sort((a, b) => b.score - a.score);
-  away.sort((a, b) => b.score - a.score);
-  return { home, away };
+  const summary = computeSeriesSummary({
+    games,
+    homeSeasonTeamId: homeId,
+    awaySeasonTeamId: awayId,
+  });
+  const toRows = (teamId: string): MatchGameStatRow[] =>
+    summary.players
+      .filter((p) => p.seasonTeamId === teamId)
+      .map((p) => ({
+        playerId: p.playerId,
+        seasonTeamId: p.seasonTeamId,
+        score: p.score,
+        goals: p.goals,
+        assists: p.assists,
+        saves: p.saves,
+        shots: p.shots,
+        isMvp: p.isMvp,
+        demolitionsInflicted: p.demolitionsInflicted,
+        demolitionsTaken: p.demolitionsTaken,
+      }))
+      .sort((a, b) => b.score - a.score || a.playerId.localeCompare(b.playerId));
+  return { home: toRows(homeId), away: toRows(awayId) };
 }

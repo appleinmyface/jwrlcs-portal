@@ -28,12 +28,16 @@ import {
   shootingPercentage,
 } from "@/lib/league/publicStats";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import type { PubMatch } from "@/lib/supabase/publicSnapshotTypes";
 import { Link } from "react-router-dom";
 import { Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { computeSeriesAwards } from "@/lib/league/seriesAwards";
+import { SeriesAwardsSection } from "@/components/public/SeriesAwards";
 
 interface Props {
   games: ResolvedMatchGame[];
+  match: PubMatch;
   homeSeasonTeamId: string;
   awaySeasonTeamId: string;
   homeSeriesWins: number;
@@ -193,6 +197,7 @@ function avg(n: number, d: number): number {
 
 export default function MatchSeriesRecap({
   games,
+  match,
   homeSeasonTeamId,
   awaySeasonTeamId,
   homeSeriesWins,
@@ -218,6 +223,16 @@ export default function MatchSeriesRecap({
   const awayLeaders = useMemo(
     () => seriesLeaders(games, awaySeasonTeamId),
     [games, awaySeasonTeamId],
+  );
+  const awards = useMemo(
+    () =>
+      computeSeriesAwards({
+        match,
+        games,
+        homeSeasonTeamId,
+        awaySeasonTeamId,
+      }),
+    [match, games, homeSeasonTeamId, awaySeasonTeamId],
   );
 
   const winnerName =
@@ -439,6 +454,9 @@ export default function MatchSeriesRecap({
           exists; missing demos remain unavailable (—), never zero.
         </p>
       </div>
+
+      {/* Series MVP / Series SVP awards */}
+      <SeriesAwardsSection awards={awards} indexes={indexes} />
 
       {/* Series statistical leaders */}
       <SeriesLeaders
