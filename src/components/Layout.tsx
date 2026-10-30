@@ -422,16 +422,17 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Standardized page container — centered within available width.
-            On desktop the sidebar is a fixed element, so we pad-left by the
-            sidebar width and let mx-auto center the max-width inner column. */}
+            The desktop sidebar is a fixed element, so the whole content
+            column is offset past it via marginLeft (not by stealing main's
+            left padding). main keeps symmetric px gutters on every breakpoint,
+            so phones get a real 16px gutter on BOTH sides. */}
         <div
-          className="flex-1 transition-[padding] duration-200 ease-out"
-          style={{ paddingLeft: 0 }}
+          className="flex-1 transition-[margin] duration-200 ease-out"
+          style={{ marginLeft: "var(--sidebar-pad, 0px)" }}
         >
           <main
             key={location.pathname}
             className="relative z-10 mx-auto w-full max-w-[1480px] animate-enter-up px-4 py-5 sm:px-6 sm:py-6 lg:px-10 xl:px-12"
-            style={{ paddingLeft: `var(--sidebar-pad, 0px)` }}
           >
             {children}
           </main>
