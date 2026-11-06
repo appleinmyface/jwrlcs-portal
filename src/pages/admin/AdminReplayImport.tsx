@@ -63,12 +63,18 @@ import {
 } from "@/lib/replay/atomicSave";
 import { ReplayImportConfirmDialog } from "@/components/admin/replay/ReplayImportConfirmDialog";
 import { ReplayImportResultPanel } from "@/components/admin/replay/ReplayImportResult";
-import { buildInitialSeries, type SeriesGame } from "@/lib/replay/mixedSeries";
+import {
+  buildInitialSeries,
+  insertManualGame,
+  type SeriesGame,
+  type ManualGameEntry,
+} from "@/lib/replay/mixedSeries";
 import type { PlayerDemoOverrides } from "@/lib/replay/demoOverrides";
 import {
   fetchEligiblePlayersForTeams,
   type EligiblePlayer,
 } from "@/lib/supabase/statistics";
+import { ScoreboardCsvModal } from "@/components/admin/replay/ScoreboardCsvModal";
 
 type Phase = "select" | "upload" | "parsing" | "review" | "imported";
 
@@ -112,6 +118,34 @@ export default function AdminReplayImport() {
   >({});
   // Eligible roster players for the two match teams (for manual-game entry).
   const [eligiblePlayers, setEligiblePlayers] = useState<EligiblePlayer[]>([]);
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
+
+  const handleImportCsvGames = useCallback(
+    (newGames: Omit<ManualGameEntry, "stableId">[]) => {
+      setSeries((prevSeries) => {
+        let currentSeries = prevSeries ? [...prevSeries] : [];
+        for (const g of newGames) {
+          const res = insertManualGame(currentSeries, g, currentSeries.length);
+          currentSeries = res.series;
+        }
+        return currentSeries;
+      });
+      setResponse((prevResp) => {
+        if (prevResp) return prevResp;
+        return {
+          contract_version: "0.3.0",
+          review_status: "review",
+          game_count: newGames.length,
+          provisional_color_score: null,
+          series_warnings: [],
+          required_review: true,
+          games: [],
+        };
+      });
+      setPhase("review");
+    },
+    [],
+  );
 
   // Import state — owned here, passed to both the final-review button and the
   // sticky-summary button so they perform the same single action.
@@ -120,10 +154,6 @@ export default function AdminReplayImport() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importResult, setImportResult] =
     useState<ReplayImportResultData | null>(null);
-  // The frozen submission (exact body + UUID) retained before sending. After a
-  // timeout, the identical request is retried with the same UUID; a deliberate
-  // input change rebuilds a fresh submission (new UUID). Retained so a stale
-  // log can be inspected, never to mutate it.
   const frozenRef = useRef<FrozenSubmission | null>(null);
 
   // Load all matches for the selector.

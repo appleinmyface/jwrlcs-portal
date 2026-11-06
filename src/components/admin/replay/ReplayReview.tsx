@@ -74,6 +74,7 @@ export interface ReplayReviewProps {
   eligiblePlayers?: EligiblePlayer[];
   defaultBlueId?: string;
   defaultOrangeId?: string;
+  onOpenCsvModal?: () => void;
 }
 
 const STEPS = [
@@ -113,6 +114,7 @@ export function ReplayReview({
   eligiblePlayers,
   defaultBlueId,
   defaultOrangeId,
+  onOpenCsvModal,
 }: ReplayReviewProps) {
   const [step, setStep] = useState(1);
 
@@ -255,6 +257,7 @@ export function ReplayReview({
               defaultBlueId={defaultBlueId}
               defaultOrangeId={defaultOrangeId}
               bestOf={bestOf}
+              onOpenCsvModal={onOpenCsvModal}
             />
           )}
 

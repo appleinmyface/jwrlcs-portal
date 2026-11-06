@@ -5,7 +5,7 @@
  */
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, FileVideo } from "lucide-react";
+import { Loader2, FileVideo, FileSpreadsheet } from "lucide-react";
 import {
   appendFiles,
   countReady,
@@ -25,6 +25,7 @@ export interface ReplayUploadSectionProps {
   parseError: string | null;
   canParse: boolean;
   onParse: () => void;
+  onOpenCsvModal?: () => void;
 }
 
 export function ReplayUploadSection({
@@ -68,22 +69,35 @@ export function ReplayUploadSection({
           {countReady(files)} of {bestOf} ready
           {isReplayParserConfigured ? "" : " · parser not configured"}
         </p>
-        <Button
-          type="button"
-          onClick={onParse}
-          disabled={!canParse}
-          className="touch-target"
-        >
-          {parsing ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" /> Parsing…
-            </>
-          ) : (
-            <>
-              <FileVideo className="h-4 w-4" /> Parse Replays
-            </>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenCsvModal && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onOpenCsvModal}
+              disabled={parsing}
+              className="touch-target"
+            >
+              <FileSpreadsheet className="h-4 w-4" /> Import Scoreboard CSV
+            </Button>
           )}
-        </Button>
+          <Button
+            type="button"
+            onClick={onParse}
+            disabled={!canParse}
+            className="touch-target"
+          >
+            {parsing ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> Parsing…
+              </>
+            ) : (
+              <>
+                <FileVideo className="h-4 w-4" /> Parse Replays
+              </>
+            )}
+          </Button>
+        </div>
       </div>
     </>
   );

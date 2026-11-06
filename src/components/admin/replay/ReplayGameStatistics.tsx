@@ -23,7 +23,7 @@
  * object is never mutated.
  */
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, AlertTriangle, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, AlertTriangle, Plus, FileSpreadsheet } from "lucide-react";
 import type { ReplayGame, ReplayPlayer } from "@/lib/replay/types";
 import type { PlayerMappingState } from "./ReplayPlayerMapping";
 import { friendlyMapName, type GameReviewState } from "./reviewHelpers";
@@ -79,6 +79,7 @@ export interface ReplayGameStatisticsProps {
   defaultBlueId?: string;
   defaultOrangeId?: string;
   bestOf?: number;
+  onOpenCsvModal?: () => void;
 }
 
 export function ReplayGameStatistics({
@@ -96,6 +97,7 @@ export function ReplayGameStatistics({
   defaultBlueId,
   defaultOrangeId,
   bestOf,
+  onOpenCsvModal,
 }: ReplayGameStatisticsProps) {
   const ordered: SeriesGame[] = useMemo(
     () =>
@@ -265,21 +267,35 @@ export function ReplayGameStatistics({
         <h3 className="text-display text-sm font-bold text-foreground">
           Game Statistics
         </h3>
-        {canAddManual && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setInsertAfterIndex(ordered.length - 1);
-              setManualOpen(true);
-            }}
-            disabled={disabled}
-            className="touch-target"
-          >
-            <Plus className="h-4 w-4" /> Add Manual Game
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenCsvModal && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenCsvModal}
+              disabled={disabled}
+              className="touch-target"
+            >
+              <FileSpreadsheet className="h-4 w-4" /> Import Scoreboard CSV
+            </Button>
+          )}
+          {canAddManual && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setInsertAfterIndex(ordered.length - 1);
+                setManualOpen(true);
+              }}
+              disabled={disabled}
+              className="touch-target"
+            >
+              <Plus className="h-4 w-4" /> Add Manual Game
+            </Button>
+          )}
+        </div>
       </div>
       <ul className="space-y-2">
         {ordered.map((sg, index) => {
