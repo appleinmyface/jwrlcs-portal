@@ -30,6 +30,7 @@ import {
   ACTIVE_AWARDS,
   INFORMATIONAL_AWARDS,
   AWARD_RACE_VERSION,
+  ALL_STAR_SLOTS,
   type AwardId,
   type AwardMetricKey,
   type ActiveAwardDef,
@@ -37,6 +38,7 @@ import {
   type AwardDef,
 } from "./awardRaceConfig";
 import { computeSecondManRace } from "./secondManRace";
+import { computeAllStarRace } from "./allStarRace";
 
 /** Standard 3v3 — a team's stat rows are "complete" when all 3 are present. */
 export const AWARD_TEAM_SIZE = 3;
@@ -527,6 +529,21 @@ export function computeAwardRaces(
       );
       continue;
     }
+    if (award.variant === "allStar") {
+      byId.set(
+        award.id,
+        computeAllStarRace(
+          award,
+          mvpAward,
+          metricsByPlayer,
+          mvpResult.populationSize,
+          qualifiesForAward,
+          snap,
+          indexes,
+        ),
+      );
+      continue;
+    }
     byId.set(award.id, computeActiveRace(award, metricsByPlayer));
   }
 
@@ -583,4 +600,4 @@ export function allAwardDefs(): AwardDef[] {
 }
 
 export type { AwardId, AwardMetricKey, ActiveAwardDef, InformationalAwardDef };
-export { AWARD_RACE_VERSION };
+export { AWARD_RACE_VERSION, ALL_STAR_SLOTS };

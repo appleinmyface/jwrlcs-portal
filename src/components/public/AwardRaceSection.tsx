@@ -25,6 +25,7 @@ import {
   computeAwardRaces,
   computePlayerAwardMetrics,
   type AwardId,
+  type ActiveRaceResult,
 } from "@/lib/league/awardRace";
 import {
   FEATURED_AWARD_ID,
@@ -32,13 +33,14 @@ import {
   INFORMATIONAL_AWARDS,
 } from "@/lib/league/awardRaceConfig";
 import { AwardRaceCard } from "@/components/public/AwardRaceCard";
+import { AllStarPanel } from "@/components/public/AllStarPanel";
 import {
   Accordion,
   AccordionItem,
   AccordionTrigger,
   AccordionContent,
 } from "@/components/ui/accordion";
-import { Info, Trophy } from "lucide-react";
+import { Info, Trophy, Star } from "lucide-react";
 
 export interface AwardRaceSectionProps {
   snapshot: PublicSnapshot;
@@ -55,9 +57,15 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
   const featuredId: AwardId = FEATURED_AWARD_ID;
   const featured = races.get(featuredId);
 
-  // The four other live races, in the configured display order.
+  // The four other live races, in the configured display order. All-Star
+  // awards render in their own dedicated section below the MVP card.
   const otherLiveIds: AwardId[] = ACTIVE_AWARDS.filter(
-    (a) => a.id !== featuredId,
+    (a) => a.id !== featuredId && a.variant !== "allStar",
+  ).map((a) => a.id);
+
+  // All-Star panels (Group A + Group B), in configured order.
+  const allStarIds: AwardId[] = ACTIVE_AWARDS.filter(
+    (a) => a.variant === "allStar",
   ).map((a) => a.id);
 
   return (
@@ -96,6 +104,17 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
         />
       )}
 
+      {/* All-Star Selections — two five-player group panels, immediately below
+          the featured MVP. Live projections from published regular-season
+          results. Desktop: balanced side-by-side; mobile: stacked with
+          ≥16px gutters. */}
+      <AllStarSelections
+        allStarIds={allStarIds}
+        races={races}
+        metricsByPlayer={metricsByPlayer}
+        indexes={indexes}
+      />
+
       {/* Shared "How qualification works" disclosure — one explanation, not
           repeated inside every empty card. */}
       <QualificationDisclosure />
@@ -120,6 +139,67 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
           (no fabricated top-three lists). */}
       <AdditionalAwards />
     </div>
+  );
+}
+
+/* ── All-Star selections section (two group panels) ── */
+
+function AllStarSelections({
+  allStarIds,
+  races,
+  metricsByPlayer,
+  indexes,
+}: {
+  allStarIds: AwardId[];
+  races: Map<AwardId, import("@/lib/league/awardRace").AwardRaceResult>;
+  metricsByPlayer: Map<string, import("@/lib/league/awardRace").PlayerAwardMetrics>;
+  indexes: SnapshotIndexes;
+}) {
+  const panels = allStarIds
+    .map((id) => races.get(id))
+    .filter(
+      (r): r is ActiveRaceResult => r != null && r.kind === "active",
+    );
+  if (panels.length === 0) return null;
+
+  return (
+    <section aria-labelledby="allstar-selections-title" className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
+          style={
+            {
+              backgroundColor: "hsl(var(--gold) / 0.15)",
+              color: "hsl(var(--gold))",
+            } as React.CSSProperties
+          }
+        >
+          <Star className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <div>
+          <h2
+            id="allstar-selections-title"
+            className="text-display text-lg font-bold text-foreground"
+          >
+            All-Star Selections
+          </h2>
+          <p className="text-xs text-muted">
+            The projected All-Star game roster — top five eligible players per
+            group. Live projections that update with published results.
+          </p>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-4 px-4 sm:grid-cols-2 sm:px-4 lg:gap-5">
+        {panels.map((result) => (
+          <AllStarPanel
+            key={result.award.id}
+            result={result}
+            metricsByPlayer={metricsByPlayer}
+            indexes={indexes}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
 

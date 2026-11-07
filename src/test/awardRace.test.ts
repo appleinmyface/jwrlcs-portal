@@ -16,7 +16,8 @@ import {
   isRegularSeasonMatch,
   getMetricValue,
 } from "@/lib/league/awardRace";
-import { ACTIVE_AWARDS } from "@/lib/league/awardRaceConfig";
+import { playerGroupCode } from "@/lib/league/allStarRace";
+import { ACTIVE_AWARDS, ALL_STAR_SLOTS } from "@/lib/league/awardRaceConfig";
 import {
   buildIndexes,
   type PublicSnapshot,
@@ -50,12 +51,12 @@ function mkTeam(id: string): PubTeam {
     secondary_color: null,
   };
 }
-function mkSeasonTeam(teamId: string): PubSeasonTeam {
+function mkSeasonTeam(teamId: string, groupCode: string = "A"): PubSeasonTeam {
   return {
     id: `st-${teamId}`,
     season_id: "s1",
     team_id: teamId,
-    group_code: "A",
+    group_code: groupCode,
     group_seed: 1,
     playoff_seed: null,
   };

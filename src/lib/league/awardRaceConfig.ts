@@ -133,6 +133,13 @@ export const AWARD_RACE_VERSION = "2026-11-07-v1";
 /** The featured award shown as the large card at the top of the race. */
 export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
 
+/**
+ * Number of players selected per All-Star group panel (the projected All-Star
+ * game roster). Each group selects the top five eligible players by their
+ * All-Star race score.
+ */
+export const ALL_STAR_SLOTS = 5;
+
 /** Active, ranked award definitions (weights must each sum to 100). */
 export const ACTIVE_AWARDS: ActiveAwardDef[] = [
   {
@@ -144,6 +151,122 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     accent: "MVP",
     minGames: 10,
     minSeries: 3,
+    metrics: [
+      {
+        key: "goalsPerGame",
+        label: "Goals / Game",
+        weight: 25,
+        direction: "higher",
+      },
+      {
+        key: "assistsPerGame",
+        label: "Assists / Game",
+        weight: 20,
+        direction: "higher",
+      },
+      {
+        key: "savesPerGame",
+        label: "Saves / Game",
+        weight: 15,
+        direction: "higher",
+      },
+      {
+        key: "shootingPct",
+        label: "Shooting %",
+        weight: 10,
+        direction: "higher",
+        minSamples: 20,
+      },
+      {
+        key: "scorePerGame",
+        label: "Score / Game",
+        weight: 10,
+        direction: "higher",
+      },
+      {
+        key: "shareTeamGoalsAssists",
+        label: "Share of Team Goals + Assists",
+        weight: 10,
+        direction: "higher",
+      },
+      {
+        key: "teamWinPct",
+        label: "Team Game-Win %",
+        weight: 10,
+        direction: "higher",
+      },
+    ],
+  },
+  {
+    id: "allStarGroupA",
+    status: "active",
+    name: "Group A All-Stars",
+    description:
+      "The top five eligible Group A players by All-Star race score — the projected All-Star game roster. Live projections from published regular-season results.",
+    accent: "AS",
+    minGames: 10,
+    minSeries: 3,
+    usesMvpPopulation: true,
+    variant: "allStar",
+    groupCode: "A",
+    metrics: [
+      {
+        key: "goalsPerGame",
+        label: "Goals / Game",
+        weight: 25,
+        direction: "higher",
+      },
+      {
+        key: "assistsPerGame",
+        label: "Assists / Game",
+        weight: 20,
+        direction: "higher",
+      },
+      {
+        key: "savesPerGame",
+        label: "Saves / Game",
+        weight: 15,
+        direction: "higher",
+      },
+      {
+        key: "shootingPct",
+        label: "Shooting %",
+        weight: 10,
+        direction: "higher",
+        minSamples: 20,
+      },
+      {
+        key: "scorePerGame",
+        label: "Score / Game",
+        weight: 10,
+        direction: "higher",
+      },
+      {
+        key: "shareTeamGoalsAssists",
+        label: "Share of Team Goals + Assists",
+        weight: 10,
+        direction: "higher",
+      },
+      {
+        key: "teamWinPct",
+        label: "Team Game-Win %",
+        weight: 10,
+        direction: "higher",
+      },
+    ],
+  },
+  {
+    id: "allStarGroupB",
+    status: "active",
+    name: "Group B All-Stars",
+    description:
+      "The top five eligible Group B players by All-Star race score — the projected All-Star game roster. Live projections from published regular-season results.",
+    accent: "AS",
+    minGames: 10,
+    minSeries: 3,
+    usesMvpPopulation: true,
+    variant: "allStar",
+    groupCode: "B",
     metrics: [
       {
         key: "goalsPerGame",
