@@ -295,7 +295,11 @@ export function mapCsvRowsToManualGames({
     { gameNumber: number; teamName: string; rawPlayerName: string }
   >();
 
-  const fallbackPlayedAt = defaultPlayedAt || getLocalIsoTimezoneString();
+  // A shared default played_at may be supplied by the modal; it is used ONLY
+  // when a game's CSV rows have no played_at at all (blank), so an explicitly
+  // entered shared timestamp is honored and the card is still editable. Never
+  // auto-fills upload time — the modal's shared field starts blank.
+  const fallbackPlayedAt = defaultPlayedAt ?? "";
 
   // Helper: Find season_team_id from readable team name or abbreviation
   const findTeamId = (teamName: string): string | null => {
@@ -445,11 +449,16 @@ export function mapCsvRowsToManualGames({
       }
     }
 
-    // Determine played_at for this game
+    // Determine played_at for this game. Use the CSV value when present; a
+    // blank played_at falls back to the shared default supplied by the modal
+    // (only when the admin entered one there) so the timestamp stays
+    // user-confirmed and editable. Never silently assigns upload/template time.
     const gamePlayedAt =
-      gameRows.find((r) => r.played_at)?.played_at || fallbackPlayedAt;
+      gameRows.find((r) => r.played_at?.trim())?.played_at ??
+      fallbackPlayedAt;
 
-    // Build manual players
+    // Build manual players. raw_name carries the original CSV `player` name so
+    // the review card can show it even before a website player is mapped.
     const manualPlayers: ManualPlayerEntry[] = [];
     const seenPlayerIds = new Set<string>();
 
@@ -477,6 +486,7 @@ export function mapCsvRowsToManualGames({
         manualPlayers.push({
           player_id: pid,
           season_team_id: teamId || playerObj?.season_team_id || "",
+          raw_name: r.player,
           score: r.score,
           goals: r.goals,
           assists: r.assists,

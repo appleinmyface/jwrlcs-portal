@@ -4,59 +4,99 @@
  * validation problems, move up/down + remove controls, and an expanded view of
  * the entered players. Identity is the stable local id; the display number is
  * derived from the ordered position by the parent and passed in.
+ *
+ * Expanded view shows the editable form (ManualGameForm) so the admin can fix
+ * teams, scores, player mappings, stats, demos, played_at, and reason without
+ * leaving the card. Blank required stats never render as NaN — they show
+ * "Required"; blank optional demos show "—" (null), explicit zero shows 0.
+ * Player rows show the original CSV name (raw_name) and an Unmapped indicator
+ * with a searchable selector rather than positional placeholders (P1..P6).
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
   Trash2,
   ArrowUp,
   ArrowDown,
+  Pencil,
 } from "lucide-react";
 import {
   type ManualGameEntry,
   type StableGameId,
+  type ManualGameProblem,
   validateManualGame,
+  isWholeNonnegative,
 } from "@/lib/replay/mixedSeries";
 import type { SeasonTeamOption } from "@/lib/supabase/schedule";
+import type { EligiblePlayer } from "@/lib/supabase/statistics";
+import { ManualGameForm } from "./ManualGameForm";
+
+export interface ManualGameCardProps {
+  stableId: StableGameId;
+  displayNumber: number;
+  manual: ManualGameEntry;
+  teamOptions: SeasonTeamOption[];
+  eligiblePlayers: EligiblePlayer[];
+  defaultBlueId?: string;
+  defaultOrangeId?: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  onRemove: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onEdit: (next: Omit<ManualGameEntry, "stableId">) => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  disabled?: boolean;
+}
 
 export function ManualGameCard({
   stableId,
   displayNumber,
   manual,
   teamOptions,
+  eligiblePlayers,
+  defaultBlueId,
+  defaultOrangeId,
   isOpen,
   onToggle,
   onRemove,
   onMoveUp,
   onMoveDown,
+  onEdit,
   canMoveUp,
   canMoveDown,
   disabled,
-}: {
-  stableId: StableGameId;
-  displayNumber: number;
-  manual: ManualGameEntry;
-  teamOptions: SeasonTeamOption[];
-  isOpen: boolean;
-  onToggle: () => void;
-  onRemove: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  disabled?: boolean;
-}) {
+}: ManualGameCardProps) {
+  const [editing, setEditing] = useState(false);
   const teamName = (id: string) =>
     teamOptions.find((t) => t.id === id)?.team.name ?? "—";
-  const problems = useMemo(
+  const eligibleIds = useMemo(
+    () => new Set(eligiblePlayers.map((p) => p.player_id)),
+    [eligiblePlayers],
+  );
+  const problems: ManualGameProblem[] = useMemo(
     () =>
-      validateManualGame(manual, new Set(), {
+      validateManualGame(manual, eligibleIds, {
         blue: manual.blue_season_team_id,
         orange: manual.orange_season_team_id,
       }),
-    [manual],
+    [manual, eligibleIds],
   );
+
+  const scoreLabel =
+    isWholeNonnegative(manual.blue_score) && isWholeNonnegative(manual.orange_score)
+      ? `${manual.blue_score}–${manual.orange_score}`
+      : "Scores incomplete";
+
+  const blueName = teamName(manual.blue_season_team_id);
+  const orangeName = teamName(manual.orange_season_team_id);
+  const teamsResolved =
+    !!manual.blue_season_team_id &&
+    !!manual.orange_season_team_id &&
+    manual.blue_season_team_id !== manual.orange_season_team_id;
+
   return (
     <li className="rounded-lg border border-primary-2/40 bg-primary-2/[0.04] card-edge">
       <header
@@ -82,14 +122,11 @@ export function ManualGameCard({
           </span>
           <SourceBadge kind="manual" />
           <span className="text-sm font-semibold text-foreground">
-            {teamName(manual.blue_season_team_id)} vs{" "}
-            {teamName(manual.orange_season_team_id)}
+            {teamsResolved ? `${blueName} vs ${orangeName}` : "Teams unresolved"}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-foreground">
-            {manual.blue_score}–{manual.orange_score}
-          </span>
+          <span className="font-semibold text-foreground">{scoreLabel}</span>
           {problems.length === 0 ? (
             <Badge tone="success">Complete</Badge>
           ) : (
@@ -141,66 +178,103 @@ export function ManualGameCard({
       {isOpen && (
         <div className="space-y-3 border-t border-border px-4 py-3 text-xs">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Detail label="Played at" value={manual.played_at} mono />
-            <Detail label="Source / reason" value={manual.reason} />
+            <Detail label="Played at" value={manual.played_at || "Required"} mono />
+            <Detail label="Source / reason" value={manual.reason || "Required"} />
           </div>
           {problems.length > 0 && (
             <ul className="space-y-1 rounded-md border border-warning/30 bg-warning/10 p-2 text-warning">
-              {problems.slice(0, 6).map((p, i) => (
-                <li key={i}>{p.message}</li>
+              {problems.slice(0, 12).map((p, i) => (
+                <li key={i}>
+                  <span className="font-mono text-[10px] text-warning/70">
+                    {p.field}:
+                  </span>{" "}
+                  {p.message}
+                </li>
               ))}
             </ul>
           )}
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full min-w-[560px] border-collapse text-xs">
-              <thead className="bg-card-2 text-left text-[10px] uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="px-2 py-1.5 font-semibold">Player</th>
-                  <th className="px-2 py-1.5 font-semibold">Team</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">
-                    Score
-                  </th>
-                  <th className="px-2 py-1.5 text-right font-semibold">G</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">A</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">Sv</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">Sh</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">DEM</th>
-                  <th className="px-2 py-1.5 text-right font-semibold">
-                    TAKEN
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {manual.players.map((p, i) => (
-                  <tr key={i} className="border-t border-border/40">
-                    <td className="px-2 py-1.5 text-foreground">P{i + 1}</td>
-                    <td className="px-2 py-1.5 text-muted">
-                      {p.season_team_id === manual.blue_season_team_id
-                        ? "Blue"
-                        : "Orange"}
-                    </td>
-                    <td className="px-2 py-1.5 text-right tnum">{p.score}</td>
-                    <td className="px-2 py-1.5 text-right tnum">{p.goals}</td>
-                    <td className="px-2 py-1.5 text-right tnum">{p.assists}</td>
-                    <td className="px-2 py-1.5 text-right tnum">{p.saves}</td>
-                    <td className="px-2 py-1.5 text-right tnum">{p.shots}</td>
-                    <td className="px-2 py-1.5 text-right tnum">
-                      {p.demolitions_inflicted == null
-                        ? "—"
-                        : p.demolitions_inflicted}
-                    </td>
-                    <td className="px-2 py-1.5 text-right tnum">
-                      {p.demolitions_taken == null ? "—" : p.demolitions_taken}
-                    </td>
+          {editing ? (
+            <ManualGameForm
+              teamOptions={teamOptions}
+              eligiblePlayers={eligiblePlayers}
+              defaultBlueId={defaultBlueId ?? teamOptions[0]?.id ?? ""}
+              defaultOrangeId={
+                defaultOrangeId ?? teamOptions[1]?.id ?? teamOptions[0]?.id ?? ""
+              }
+              insertAfterGameNumber={displayNumber - 1}
+              initialEntry={manual}
+              submitLabel="Save Changes"
+              onCancel={() => setEditing(false)}
+              onSubmit={(next) => {
+                onEdit(next);
+                setEditing(false);
+              }}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-md border border-border">
+              <table className="w-full min-w-[600px] border-collapse text-xs">
+                <thead className="bg-card-2 text-left text-[10px] uppercase tracking-wide text-muted">
+                  <tr>
+                    <th className="px-2 py-1.5 font-semibold">Player</th>
+                    <th className="px-2 py-1.5 font-semibold">Team</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Score</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">G</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">A</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Sv</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Sh</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">DEM</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">TAKEN</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {manual.players.map((p, i) => (
+                    <tr key={i} className="border-t border-border/40">
+                      <td className="px-2 py-1.5 text-foreground">
+                        <div className="min-w-[120px]">
+                          <span className="font-medium">
+                            {p.raw_name || "—"}
+                          </span>
+                          {!p.player_id && (
+                            <span className="ml-1 inline-block rounded bg-warning/15 px-1 text-[9px] font-bold uppercase tracking-wide text-warning">
+                              Unmapped
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-2 py-1.5 text-muted">
+                        {p.season_team_id === manual.blue_season_team_id
+                          ? blueName
+                          : p.season_team_id === manual.orange_season_team_id
+                            ? orangeName
+                            : "—"}
+                      </td>
+                      <StatCell v={p.score} />
+                      <StatCell v={p.goals} />
+                      <StatCell v={p.assists} />
+                      <StatCell v={p.saves} />
+                      <StatCell v={p.shots} />
+                      <DemoCell v={p.demolitions_inflicted} />
+                      <DemoCell v={p.demolitions_taken} />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!editing && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditing(true)}
+              disabled={disabled}
+              className="touch-target"
+            >
+              <Pencil className="h-3.5 w-3.5" /> Edit Game
+            </Button>
+          )}
           <p className="text-[10px] text-muted">
-            Manual game · stable id{" "}
-            <span className="font-mono">{stableId.slice(0, 16)}…</span> · no
-            replay evidence is fabricated.
+            Manual — CSV · no replay evidence is fabricated.
           </p>
         </div>
       )}
@@ -217,7 +291,7 @@ export function SourceBadge({ kind }: { kind: "replay" | "manual" }) {
           : "bg-primary-2/20 text-cyan-bright"
       }`}
     >
-      {kind === "replay" ? "Replay" : "Manual"}
+      {kind === "replay" ? "Replay" : "Manual — CSV"}
     </span>
   );
 }
@@ -253,9 +327,7 @@ function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-muted">
-        {label}
-      </dt>
+      <dt className="text-[10px] uppercase tracking-wide text-muted">{label}</dt>
       <dd
         className={`truncate text-secondary ${mono ? "font-mono" : ""}`}
         title={value}
@@ -265,3 +337,21 @@ function Detail({
     </div>
   );
 }
+
+/** A required stat cell: NaN/blank shows "Required"; a real number shows it. */
+function StatCell({ v }: { v: number }) {
+  if (!Number.isFinite(v))
+    return (
+      <td className="px-2 py-1.5 text-right text-warning">Required</td>
+    );
+  return <td className="px-2 py-1.5 text-right tabular-nums text-foreground">{v}</td>;
+}
+
+/** An optional demo cell: blank/undefined shows "—" (null); 0 shows 0. */
+function DemoCell({ v }: { v?: number | null }) {
+  if (v === undefined || v === null)
+    return <td className="px-2 py-1.5 text-right text-muted">—</td>;
+  return <td className="px-2 py-1.5 text-right tabular-nums text-foreground">{v}</td>;
+}
+
+import { Button } from "@/components/ui/button";

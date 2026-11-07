@@ -142,16 +142,25 @@ export function ReplayReview({
   const goNext = () => setStep((s) => Math.min(s + 1, STEPS.length));
   const goPrev = () => setStep((s) => Math.max(s - 1, 1));
 
+  // Series-aware counts: the ordered mixed series is authoritative. A CSV-only
+  // series has zero replay games; a replay series may have added manual games.
+  const replayCount = series?.filter((s) => s.kind === "replay").length ??
+    response.games.length;
+  const manualCount = series?.filter((s) => s.kind === "manual").length ?? 0;
+  const totalCount = series?.length ?? response.games.length;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-display text-xl font-bold text-foreground">
-            Review Parsed Series
+            Review Series
           </h2>
           <p className="text-xs text-muted">
-            {homeName} vs {awayName} · Best-of-{bestOf} · {response.game_count}{" "}
-            game(s) parsed
+            {homeName} vs {awayName} · Best-of-{bestOf} · {totalCount} game
+            {totalCount === 1 ? "" : "s"}: {manualCount} manual
+            {manualCount === 1 ? "" : ""}, {replayCount} replay
+            {replayCount === 1 ? "" : "s"}
           </p>
         </div>
         <Button

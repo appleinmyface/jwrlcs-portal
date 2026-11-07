@@ -36,6 +36,14 @@ export interface ManualPlayerEntry {
   player_id: string;
   /** season_team_id for this player in this game (one of the two teams). */
   season_team_id: string;
+  /**
+   * Original human-readable name from the CSV `player` column (or the admin's
+   * manual entry). Shown on the review card BEFORE a website player is mapped,
+   * so the administrator sees the source name instead of a positional
+   * placeholder (P1..P6). Not sent to the backend — the payload only carries
+   * the stable `player_id`.
+   */
+  raw_name?: string;
   score: number;
   goals: number;
   assists: number;
@@ -163,6 +171,24 @@ export function insertManualGame(
     series: [...series.slice(0, at), entry, ...series.slice(at)],
     stableId,
   };
+}
+
+/**
+ * Replace one manual game's entered data by stable id, preserving the stable
+ * id and every other game in the ordered series. Used by the editable manual
+ * card: the admin edits fields, and the updated entry is swapped in place so
+ * mappings, edits, and order never drift onto another game.
+ */
+export function replaceManualGame(
+  series: SeriesGame[],
+  stableId: StableGameId,
+  next: Omit<ManualGameEntry, "stableId">,
+): SeriesGame[] {
+  return series.map((g) =>
+    g.stableId === stableId && g.kind === "manual"
+      ? { kind: "manual", stableId, manual: { ...next, stableId } }
+      : g,
+  );
 }
 
 /** Remove the game with the given stable id. Returns a new array. */
@@ -376,12 +402,16 @@ export interface SeriesOrderProblem {
  * ties, and games played after the series was clinched. Replay games use their
  * reviewed final_score; manual games use their entered scores. A game is
  * "after clinch" when a side has already reached the wins needed before that
- * game in the ordered list.
+ * game in the ordered list. Wins are attributed to home/away by the mapped
+ * season_team_id (replay) or the entered blue/orange team id (manual) so a
+ * CSV-only series clinches correctly.
  */
 export function validateSeriesOrder(
   series: SeriesGame[],
   gameStates: Record<number, GameReviewState>,
   bestOf: number,
+  homeSeasonTeamId?: string | null,
+  awaySeasonTeamId?: string | null,
 ): SeriesOrderProblem[] {
   const problems: SeriesOrderProblem[] = [];
   if (series.length === 0) {
@@ -401,14 +431,21 @@ export function validateSeriesOrder(
     const displayNumber = i + 1;
     let blue: number | null = null;
     let orange: number | null = null;
+    let blueTeamId = "";
+    let orangeTeamId = "";
     if (g.kind === "replay") {
       blue = g.replay.final_score.blue;
       orange = g.replay.final_score.orange;
+      const st = gameStates[g.replay.game_number];
+      blueTeamId = st?.blueSeasonTeamId ?? "";
+      orangeTeamId = st?.orangeSeasonTeamId ?? "";
     } else {
       blue = g.manual.blue_score;
       orange = g.manual.orange_score;
+      blueTeamId = g.manual.blue_season_team_id;
+      orangeTeamId = g.manual.orange_season_team_id;
     }
-    if (blue === orange) {
+    if (Number.isFinite(blue) && Number.isFinite(orange) && blue === orange) {
       problems.push({
         message: `Game ${displayNumber} is tied — a game cannot end in a tie.`,
       });
@@ -418,33 +455,30 @@ export function validateSeriesOrder(
         message: `Game ${displayNumber} is after the series was clinched.`,
       });
     }
-    // Determine winner side by mapped season_team_id for replay games; for
-    // manual games blue/orange are the entered teams directly.
-    let homeWon = false;
-    let awayWon = false;
+    // Attribute the win to home/away by season_team_id when available; fall back
+    // to blue=home/orange=away so a replay series without explicit home/away ids
+    // still clinches by side.
     if (blue != null && orange != null && blue !== orange) {
-      if (g.kind === "replay") {
-        const st = gameStates[g.replay.game_number];
-        const blueId = st?.blueSeasonTeamId ?? "";
-        const orangeId = st?.orangeSeasonTeamId ?? "";
-        // Winner is the higher-scoring side; map to home/away by season_team_id.
-        const winnerId = blue > orange ? blueId : orangeId;
-        // We cannot know home/away here without the match context; the caller
-        // passes gameStates but not the home/away ids. Track by side instead:
-        // a clinch check by side is sufficient to detect games after a side
-        // reached the needed wins.
-        if (blue > orange) {
-          if (winnerId) homeWon = true; // placeholder; refined by caller
-        } else {
-          if (winnerId) awayWon = true;
-        }
+      const blueIsHome = homeSeasonTeamId
+        ? blueTeamId === homeSeasonTeamId
+        : true;
+      const blueIsAway = awaySeasonTeamId
+        ? blueTeamId === awaySeasonTeamId
+        : false;
+      const orangeIsHome = homeSeasonTeamId
+        ? orangeTeamId === homeSeasonTeamId
+        : false;
+      const orangeIsAway = awaySeasonTeamId
+        ? orangeTeamId === awaySeasonTeamId
+        : true;
+      if (blue > orange) {
+        if (blueIsHome) homeWins++;
+        else if (blueIsAway) awayWins++;
       } else {
-        if (blue > orange) homeWon = true;
-        else awayWon = true;
+        if (orangeIsHome) homeWins++;
+        else if (orangeIsAway) awayWins++;
       }
     }
-    if (homeWon) homeWins++;
-    if (awayWon) awayWins++;
     if (homeWins >= winsNeeded || awayWins >= winsNeeded) clinched = true;
   });
   return problems;

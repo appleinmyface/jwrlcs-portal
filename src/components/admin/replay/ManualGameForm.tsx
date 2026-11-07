@@ -54,6 +54,8 @@ const STAT_LABELS: Record<(typeof REQUIRED_STATS)[number], string> = {
 interface PlayerRow {
   player_id: string;
   season_team_id: string;
+  /** Original CSV/manual name, shown beside the selector. Display-only. */
+  raw_name?: string;
   score: number | null;
   goals: number | null;
   assists: number | null;
@@ -66,6 +68,7 @@ interface PlayerRow {
 const blankRow = (season_team_id: string): PlayerRow => ({
   player_id: "",
   season_team_id,
+  raw_name: undefined,
   score: null,
   goals: null,
   assists: null,
@@ -74,6 +77,16 @@ const blankRow = (season_team_id: string): PlayerRow => ({
   demolitions_inflicted: null,
   demolitions_taken: null,
 });
+
+/** Local-now ISO timestamp with an explicit timezone offset (never naive UTC). */
+function localNowIsoWithTz(d: Date = new Date()): string {
+  const off = -d.getTimezoneOffset();
+  const sign = off >= 0 ? "+" : "-";
+  const hh = String(Math.floor(Math.abs(off) / 60)).padStart(2, "0");
+  const mm = String(Math.abs(off) % 60).padStart(2, "0");
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}${sign}${hh}:${mm}`;
+}
 
 export interface ManualGameFormProps {
   /** The two season-team options (home/away) available for this match. */
@@ -87,6 +100,41 @@ export interface ManualGameFormProps {
   insertAfterGameNumber: number;
   onCancel: () => void;
   onSubmit: (entry: Omit<ManualGameEntry, "stableId">) => void;
+  /**
+   * When provided, the form is editing an EXISTING manual game: the form
+   * hydrates with its teams, scores, played_at, reason, and players (six rows
+   * carrying raw_name + entered stats). Edits replace the game in place via the
+   * caller's onEdit handler — identity (stable id) and order are preserved by
+   * the caller. When omitted, the form creates a fresh manual game.
+   */
+  initialEntry?: Omit<ManualGameEntry, "stableId">;
+  /** Submit button label (defaults to "Add Manual Game"). */
+  submitLabel?: string;
+}
+
+// Hydrate a PlayerRow from an existing manual player entry. A NaN stat becomes
+// a blank editable field (null) — never displayed as NaN. Demos are kept as
+// numbers/null. raw_name is preserved so the editable card still shows the
+// original CSV name alongside the mapped player selector.
+function rowFromPlayer(
+  p: ManualPlayerEntry,
+  season_team_id: string,
+): PlayerRow {
+  return {
+    player_id: p.player_id,
+    season_team_id,
+    // Preserve the original CSV name so the editable card keeps showing it.
+    raw_name: p.raw_name,
+    score: Number.isFinite(p.score) ? p.score : null,
+    goals: Number.isFinite(p.goals) ? p.goals : null,
+    assists: Number.isFinite(p.assists) ? p.assists : null,
+    saves: Number.isFinite(p.saves) ? p.saves : null,
+    shots: Number.isFinite(p.shots) ? p.shots : null,
+    demolitions_inflicted:
+      p.demolitions_inflicted === undefined ? null : p.demolitions_inflicted,
+    demolitions_taken:
+      p.demolitions_taken === undefined ? null : p.demolitions_taken,
+  };
 }
 
 export function ManualGameForm({
@@ -97,32 +145,68 @@ export function ManualGameForm({
   insertAfterGameNumber,
   onCancel,
   onSubmit,
+  initialEntry,
+  submitLabel = "Add Manual Game",
 }: ManualGameFormProps) {
-  const [blueId, setBlueId] = useState(defaultBlueId);
-  const [orangeId, setOrangeId] = useState(defaultOrangeId);
-  const [blueScore, setBlueScore] = useState<string>("");
-  const [orangeScore, setOrangeScore] = useState<string>("");
-  const [playedAt, setPlayedAt] = useState<string>(() => {
-    // Default to now in the local timezone with an explicit offset.
-    const d = new Date();
-    const off = -d.getTimezoneOffset();
-    const sign = off >= 0 ? "+" : "-";
-    const hh = String(Math.floor(Math.abs(off) / 60)).padStart(2, "0");
-    const mm = String(Math.abs(off) % 60).padStart(2, "0");
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}${sign}${hh}:${mm}`;
-  });
-  const [reason, setReason] = useState(
-    `Game ${insertAfterGameNumber + 1} replay unavailable; entered from postgame scoreboard.`,
+  const editing = !!initialEntry;
+  const [blueId, setBlueId] = useState(
+    initialEntry?.blue_season_team_id || defaultBlueId,
   );
-  const [rows, setRows] = useState<PlayerRow[]>([
-    blankRow(defaultBlueId),
-    blankRow(defaultBlueId),
-    blankRow(defaultBlueId),
-    blankRow(defaultOrangeId),
-    blankRow(defaultOrangeId),
-    blankRow(defaultOrangeId),
-  ]);
+  const [orangeId, setOrangeId] = useState(
+    initialEntry?.orange_season_team_id || defaultOrangeId,
+  );
+  const [blueScore, setBlueScore] = useState<string>(
+    initialEntry && Number.isFinite(initialEntry.blue_score)
+      ? String(initialEntry.blue_score)
+      : "",
+  );
+  const [orangeScore, setOrangeScore] = useState<string>(
+    initialEntry && Number.isFinite(initialEntry.orange_score)
+      ? String(initialEntry.orange_score)
+      : "",
+  );
+  const [playedAt, setPlayedAt] = useState<string>(
+    // An explicitly-entered played_at (including the CSV value) is preserved
+    // exactly. Only a brand-new (non-editing) game defaults to the local-now
+    // timestamp so the admin can confirm/correct it. Edit mode never overwrites
+    // an existing value with upload time.
+    initialEntry?.played_at ?? localNowIsoWithTz(),
+  );
+  const [reason, setReason] = useState(
+    initialEntry?.reason ??
+      `Game ${insertAfterGameNumber + 1} replay unavailable; entered from postgame scoreboard.`,
+  );
+  const [rows, setRows] = useState<PlayerRow[]>(() => {
+    if (initialEntry) {
+      const init = initialEntry.players;
+      const blueRows = init
+        .filter((p) => p.season_team_id === initialEntry.blue_season_team_id)
+        .map((p) => rowFromPlayer(p, initialEntry.blue_season_team_id));
+      const orangeRows = init
+        .filter((p) => p.season_team_id === initialEntry.orange_season_team_id)
+        .map((p) => rowFromPlayer(p, initialEntry.orange_season_team_id));
+      // Pad to exactly three per side with blank rows so the admin can fill
+      // missing lineups; extra rows beyond three per side are dropped.
+      return [
+        ...blueRows.slice(0, 3),
+        ...Array.from({ length: Math.max(0, 3 - blueRows.length) }, () =>
+          blankRow(initialEntry.blue_season_team_id),
+        ),
+        ...orangeRows.slice(0, 3),
+        ...Array.from({ length: Math.max(0, 3 - orangeRows.length) }, () =>
+          blankRow(initialEntry.orange_season_team_id),
+        ),
+      ];
+    }
+    return [
+      blankRow(defaultBlueId),
+      blankRow(defaultBlueId),
+      blankRow(defaultBlueId),
+      blankRow(defaultOrangeId),
+      blankRow(defaultOrangeId),
+      blankRow(defaultOrangeId),
+    ];
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -170,6 +254,9 @@ export function ManualGameForm({
       players: rows.map((r) => ({
         player_id: r.player_id,
         season_team_id: r.season_team_id,
+        // Preserve the original CSV name on the row so the editable card keeps
+        // showing it; this is display-only and never sent to the backend.
+        raw_name: r.raw_name,
         score: r.score ?? NaN,
         goals: r.goals ?? NaN,
         assists: r.assists ?? NaN,
@@ -380,6 +467,11 @@ export function ManualGameForm({
                   <span className="text-[10px] font-bold uppercase tracking-wide text-muted">
                     {isBlue ? "Blue" : "Orange"} · {teamName}
                   </span>
+                  {r.raw_name && (
+                    <span className="truncate text-[10px] text-secondary">
+                      CSV: “{r.raw_name}”
+                    </span>
+                  )}
                 </div>
                 <SearchablePlayerSelect
                   labelId={`mg-player-${i}`}
@@ -390,6 +482,8 @@ export function ManualGameForm({
                     const ep = eligiblePlayers.find((p) => p.player_id === pid);
                     updateRow(i, {
                       player_id: pid,
+                      // Keep the original CSV name alongside the mapped player.
+                      raw_name: r.raw_name ?? ep?.display_name,
                       season_team_id: ep?.season_team_id ?? r.season_team_id,
                     });
                   }}
@@ -485,11 +579,13 @@ export function ManualGameForm({
         <Button type="submit" disabled={submitting || problems.length > 0}>
           {submitting ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" /> Adding…
+              <Loader2 className="h-4 w-4 animate-spin" /> Saving…
             </>
+          ) : editing ? (
+            submitLabel
           ) : (
             <>
-              <Plus className="h-4 w-4" /> Add Manual Game
+              <Plus className="h-4 w-4" /> {submitLabel}
             </>
           )}
         </Button>

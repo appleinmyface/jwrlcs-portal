@@ -41,7 +41,6 @@ import {
   parseScoreboardCsv,
   mapCsvRowsToManualGames,
   generateCsvTemplate,
-  getLocalIsoTimezoneString,
   type CsvRow,
 } from "@/lib/replay/csvImport";
 import type { ManualGameEntry } from "@/lib/replay/mixedSeries";
@@ -51,6 +50,7 @@ import {
   SearchablePlayerSelect,
   toEligibleOptions,
 } from "@/components/admin/SearchablePlayerSelect";
+import { HelpCircle } from "lucide-react";
 
 export interface ScoreboardCsvModalProps {
   open: boolean;
@@ -81,10 +81,12 @@ export function ScoreboardCsvModal({
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const [parsedRows, setParsedRows] = useState<CsvRow[]>([]);
 
-  // Custom played_at and reason
-  const [playedAt, setPlayedAt] = useState<string>(() =>
-    getLocalIsoTimezoneString(),
-  );
+  // Shared played_at — starts blank (never auto-fills upload time as the actual
+  // match time). When the CSV has no played_at for a game, this shared value is
+  // applied only if the admin entered one here; otherwise the game card shows a
+  // blank, editable played_at that must be confirmed before submission. The
+  // shared reason is prefilled with the standard postgame-scoreboard reason.
+  const [playedAt, setPlayedAt] = useState<string>("");
   const [reason, setReason] = useState<string>(
     "Replay unavailable; entered from postgame scoreboard screenshots.",
   );

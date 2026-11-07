@@ -61,6 +61,7 @@ import {
   insertManualGame,
   removeGame,
   moveGame,
+  replaceManualGame,
 } from "@/lib/replay/mixedSeries";
 import type { SeasonTeamOption } from "@/lib/supabase/schedule";
 import type { EligiblePlayer } from "@/lib/supabase/statistics";
@@ -267,6 +268,14 @@ export function ReplayGameStatistics({
     onSeriesChange(moveGame(ordered, from, to));
   };
 
+  const handleEditManual = (
+    stableId: StableGameId,
+    next: Omit<ManualGameEntry, "stableId">,
+  ) => {
+    if (!onSeriesChange) return;
+    onSeriesChange(replaceManualGame(ordered, stableId, next));
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -315,11 +324,15 @@ export function ReplayGameStatistics({
                 displayNumber={displayNumber}
                 manual={sg.manual}
                 teamOptions={teamOptions ?? []}
+                eligiblePlayers={eligiblePlayers ?? []}
+                defaultBlueId={defaultBlueId}
+                defaultOrangeId={defaultOrangeId}
                 isOpen={isOpen}
                 onToggle={() => setOpenStableId(isOpen ? null : sg.stableId)}
                 onRemove={() => handleRemoveManual(sg.stableId)}
                 onMoveUp={() => handleMove(index, index - 1)}
                 onMoveDown={() => handleMove(index, index + 1)}
+                onEdit={(next) => handleEditManual(sg.stableId, next)}
                 canMoveUp={index > 0}
                 canMoveDown={index < ordered.length - 1}
                 disabled={disabled}
