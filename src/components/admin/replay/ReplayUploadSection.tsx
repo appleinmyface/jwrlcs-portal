@@ -37,6 +37,7 @@ export function ReplayUploadSection({
   parseError,
   canParse,
   onParse,
+  onOpenCsvModal,
 }: ReplayUploadSectionProps) {
   const onFiles = (incoming: File[]) =>
     setFiles((prev) => appendFiles(prev, incoming));

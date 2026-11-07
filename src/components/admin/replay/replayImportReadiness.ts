@@ -57,7 +57,9 @@ export function computeImportReadiness(
     return { canImport: false, blockers: ["No selected match."] };
   }
 
-  const activeGamesCount = series ? series.length : (response?.games.length ?? 0);
+  const activeGamesCount = series
+    ? series.length
+    : (response?.games.length ?? 0);
   if (activeGamesCount === 0) {
     return { canImport: false, blockers: ["No games in series."] };
   }

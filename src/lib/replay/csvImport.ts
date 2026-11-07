@@ -112,7 +112,9 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
   );
 
   if (missingHeaders.length > 0) {
-    errors.push(`Missing required CSV header columns: ${missingHeaders.join(", ")}`);
+    errors.push(
+      `Missing required CSV header columns: ${missingHeaders.join(", ")}`,
+    );
     return { rows: [], errors };
   }
 
@@ -129,7 +131,9 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
 
     const gameNumber = Number(gameNumStr);
     if (!Number.isInteger(gameNumber) || gameNumber <= 0) {
-      errors.push(`Row ${lineNumber}: game_number must be a positive integer (got "${gameNumStr}")`);
+      errors.push(
+        `Row ${lineNumber}: game_number must be a positive integer (got "${gameNumStr}")`,
+      );
     }
 
     if (!teamStr) {
@@ -141,15 +145,25 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
 
     const teamScore = Number(teamScoreStr);
     if (!Number.isInteger(teamScore) || teamScore < 0) {
-      errors.push(`Row ${lineNumber}: team_score must be a whole non-negative number (got "${teamScoreStr}")`);
+      errors.push(
+        `Row ${lineNumber}: team_score must be a whole non-negative number (got "${teamScoreStr}")`,
+      );
     }
 
     const oppScore = Number(oppScoreStr);
     if (!Number.isInteger(oppScore) || oppScore < 0) {
-      errors.push(`Row ${lineNumber}: opponent_score must be a whole non-negative number (got "${oppScoreStr}")`);
+      errors.push(
+        `Row ${lineNumber}: opponent_score must be a whole non-negative number (got "${oppScoreStr}")`,
+      );
     }
 
-    const requiredStats = ["score", "goals", "assists", "saves", "shots"] as const;
+    const requiredStats = [
+      "score",
+      "goals",
+      "assists",
+      "saves",
+      "shots",
+    ] as const;
     const statValues: Record<string, number> = {};
     for (const f of requiredStats) {
       const raw = row[f]?.trim();
@@ -159,7 +173,9 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
       } else {
         const val = Number(raw);
         if (!Number.isInteger(val) || val < 0) {
-          errors.push(`Row ${lineNumber}: ${f} must be a whole non-negative number (got "${raw}")`);
+          errors.push(
+            `Row ${lineNumber}: ${f} must be a whole non-negative number (got "${raw}")`,
+          );
           statValues[f] = 0;
         } else {
           statValues[f] = val;
@@ -173,7 +189,9 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
       if (raw === undefined || raw === "") return null;
       const val = Number(raw);
       if (!Number.isInteger(val) || val < 0) {
-        errors.push(`Row ${lineNumber}: ${field} must be a whole non-negative number or left blank (got "${raw}")`);
+        errors.push(
+          `Row ${lineNumber}: ${field} must be a whole non-negative number or left blank (got "${raw}")`,
+        );
         return null;
       }
       return val;
@@ -384,7 +402,8 @@ export function mapCsvRowsToManualGames({
     const processPlayerRows = (rows: CsvRow[], teamId: string | null) => {
       for (const r of rows) {
         const playerObj = findPlayerId(r.player, teamId ?? undefined);
-        const pid = playerObj?.player_id || manualPlayerMappings[r.player] || "";
+        const pid =
+          playerObj?.player_id || manualPlayerMappings[r.player] || "";
 
         if (!pid) {
           unresolvedPlayersMap.set(`${gameNum}:${r.player}`, {

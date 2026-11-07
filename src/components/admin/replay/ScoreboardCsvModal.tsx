@@ -73,15 +73,19 @@ export function ScoreboardCsvModal({
   const [fileName, setFileName] = useState<string>("");
   const [parseErrors, setParseErrors] = useState<string[]>([]);
   const [parsedRows, setParsedRows] = useState<CsvRow[]>([]);
-  
+
   // Custom played_at and reason
-  const [playedAt, setPlayedAt] = useState<string>(() => getLocalIsoTimezoneString());
+  const [playedAt, setPlayedAt] = useState<string>(() =>
+    getLocalIsoTimezoneString(),
+  );
   const [reason, setReason] = useState<string>(
     "Replay unavailable; entered from postgame scoreboard screenshots.",
   );
 
   // Manual player mappings for unresolved names: rawPlayerName -> player_id
-  const [manualPlayerMappings, setManualPlayerMappings] = useState<Record<string, string>>({});
+  const [manualPlayerMappings, setManualPlayerMappings] = useState<
+    Record<string, string>
+  >({});
 
   const homeTeamName = teamOptions[0]?.team.name ?? "Home Team";
   const awayTeamName = teamOptions[1]?.team.name ?? "Away Team";
@@ -102,7 +106,14 @@ export function ScoreboardCsvModal({
       defaultReason: reason,
       manualPlayerMappings,
     });
-  }, [parsedRows, teamOptions, eligiblePlayers, playedAt, reason, manualPlayerMappings]);
+  }, [
+    parsedRows,
+    teamOptions,
+    eligiblePlayers,
+    playedAt,
+    reason,
+    manualPlayerMappings,
+  ]);
 
   const handleFileUpload = (file: File) => {
     setFileName(file.name);
@@ -153,7 +164,13 @@ export function ScoreboardCsvModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) resetModal(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        if (!o) resetModal();
+      }}
+    >
       <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-card sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
@@ -161,7 +178,8 @@ export function ScoreboardCsvModal({
             Import Scoreboard CSV
           </DialogTitle>
           <DialogDescription className="text-xs text-muted">
-            Upload postgame scoreboard data transcribed into CSV format. Games and player statistics will be mapped to eligible roster members.
+            Upload postgame scoreboard data transcribed into CSV format. Games
+            and player statistics will be mapped to eligible roster members.
           </DialogDescription>
         </DialogHeader>
 
@@ -171,7 +189,8 @@ export function ScoreboardCsvModal({
             <div>
               <p className="font-semibold text-foreground">CSV Template</p>
               <p className="text-[11px] text-muted">
-                Download a pre-formatted template matching {homeTeamName} vs {awayTeamName}.
+                Download a pre-formatted template matching {homeTeamName} vs{" "}
+                {awayTeamName}.
               </p>
             </div>
             <Button
@@ -277,8 +296,8 @@ export function ScoreboardCsvModal({
               <AlertCircle className="h-4 w-4" />
               <AlertDescription className="text-xs">
                 Unrecognized team name(s):{" "}
-                <strong>{mappingResult.unresolvedTeams.join(", ")}</strong>. Must match{" "}
-                {homeTeamName} or {awayTeamName}.
+                <strong>{mappingResult.unresolvedTeams.join(", ")}</strong>.
+                Must match {homeTeamName} or {awayTeamName}.
               </AlertDescription>
             </Alert>
           )}
@@ -288,10 +307,12 @@ export function ScoreboardCsvModal({
             <div className="space-y-3 rounded-md border border-warning/40 bg-warning/5 p-3">
               <p className="font-semibold text-warning flex items-center gap-1.5">
                 <AlertCircle className="h-4 w-4" />
-                Unresolved Player Mappings ({mappingResult.unresolvedPlayers.length})
+                Unresolved Player Mappings (
+                {mappingResult.unresolvedPlayers.length})
               </p>
               <p className="text-[11px] text-muted">
-                Assign each player name from the CSV to an eligible roster member:
+                Assign each player name from the CSV to an eligible roster
+                member:
               </p>
               <div className="space-y-3">
                 {mappingResult.unresolvedPlayers.map((item) => (
@@ -335,7 +356,8 @@ export function ScoreboardCsvModal({
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   <p className="font-semibold text-xs">
-                    Successfully Parsed {mappingResult.manualGames.length} Game(s)
+                    Successfully Parsed {mappingResult.manualGames.length}{" "}
+                    Game(s)
                   </p>
                 </div>
                 <div className="space-y-1 pl-6 text-[11px] text-foreground">
@@ -343,7 +365,8 @@ export function ScoreboardCsvModal({
                     <div key={idx} className="flex items-center gap-2">
                       <ChevronRight className="h-3 w-3 text-muted" />
                       <span>
-                        Game {idx + 1}: Score {g.blue_score}–{g.orange_score} ({g.players.length} players mapped)
+                        Game {idx + 1}: Score {g.blue_score}–{g.orange_score} (
+                        {g.players.length} players mapped)
                       </span>
                     </div>
                   ))}

@@ -23,7 +23,13 @@
  * object is never mutated.
  */
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, AlertTriangle, Plus, FileSpreadsheet } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  AlertTriangle,
+  Plus,
+  FileSpreadsheet,
+} from "lucide-react";
 import type { ReplayGame, ReplayPlayer } from "@/lib/replay/types";
 import type { PlayerMappingState } from "./ReplayPlayerMapping";
 import { friendlyMapName, type GameReviewState } from "./reviewHelpers";
