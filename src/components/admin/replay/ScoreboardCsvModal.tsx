@@ -301,8 +301,7 @@ export function ScoreboardCsvModal({
               <AlertDescription className="text-xs space-y-1">
                 <p className="font-semibold">
                   {fieldErrors.length} field issue
-                  {fieldErrors.length === 1 ? "" : "s"} — correctable in
-                  review:
+                  {fieldErrors.length === 1 ? "" : "s"} — correctable in review:
                 </p>
                 <ul className="list-disc pl-4 space-y-0.5">
                   {fieldErrors.slice(0, 8).map((err, i) => (

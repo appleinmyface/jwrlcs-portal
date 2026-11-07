@@ -185,10 +185,7 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
     }
 
     const oppScore = oppScoreStr === "" ? NaN : Number(oppScoreStr);
-    if (
-      oppScoreStr !== "" &&
-      (!Number.isInteger(oppScore) || oppScore < 0)
-    ) {
+    if (oppScoreStr !== "" && (!Number.isInteger(oppScore) || oppScore < 0)) {
       errors.push(
         `Row ${lineNumber}: opponent_score must be a whole non-negative number (got "${oppScoreStr}")`,
       );

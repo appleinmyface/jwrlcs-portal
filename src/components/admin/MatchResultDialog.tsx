@@ -26,6 +26,7 @@ import {
   Upload,
   Calculator,
   Gamepad2,
+  FileSpreadsheet,
 } from "lucide-react";
 import {
   Dialog,
@@ -251,39 +252,59 @@ export function MatchResultDialog({
           </div>
         )}
 
-        {/* Result-entry action area: three clear options. */}
+        {/* Result-entry action area. Four entry actions in a responsive
+            two-column grid (single column on narrow screens). Each action is a
+            full-width button at least 44px tall with its label fully visible;
+            the grid never clips — children shrink within their cell and the
+            modal body scrolls vertically if needed. Finalize stays visually
+            separate below and explains its outstanding requirements. */}
         <div className="space-y-3 rounded-lg border border-border bg-card-2 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">
             Record this result
           </p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {/* Primary: upload replays */}
             <Button
               type="button"
-              size="sm"
+              variant="default"
               onClick={() =>
                 navigate(`/admin/replay-import?matchId=${match.id}`)
               }
-              className="touch-target justify-start"
+              className="h-auto w-full min-h-[44px] justify-start gap-2 px-3 py-2 text-sm"
             >
-              <Upload className="h-4 w-4" /> Upload Replays
+              <Upload className="h-4 w-4 shrink-0" />
+              <span className="truncate">Upload Replays</span>
             </Button>
-            {/* Secondary: manual series score */}
+            {/* CSV import — reuses the full replay-import CSV workflow, carrying
+                the selected match through and opening the CSV chooser. Works
+                with zero replay files; the review draft is populated on
+                selection and never published until confirmed there. */}
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              onClick={() =>
+                navigate(`/admin/replay-import?matchId=${match.id}&csv=open`)
+              }
+              className="h-auto w-full min-h-[44px] justify-start gap-2 px-3 py-2 text-sm"
+            >
+              <FileSpreadsheet className="h-4 w-4 shrink-0" />
+              <span className="truncate">Import Stats CSV</span>
+            </Button>
+            {/* Series score (no games) */}
+            <Button
+              type="button"
+              variant="secondary"
               onClick={() => setManualOpen(true)}
               disabled={match.status === "completed"}
-              className="touch-target justify-start"
+              className="h-auto w-full min-h-[44px] justify-start gap-2 px-3 py-2 text-sm"
             >
-              <Calculator className="h-4 w-4" /> Enter Series Score Manually
+              <Calculator className="h-4 w-4 shrink-0" />
+              <span className="truncate">Enter Series Score</span>
             </Button>
-            {/* Tertiary: individual game (fallback) */}
+            {/* Individual game (fallback) */}
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => {
                 setEditingGame(null);
                 setFormOpen(true);
@@ -291,38 +312,41 @@ export function MatchResultDialog({
               disabled={
                 match.status === "completed" || games.length >= match.best_of
               }
-              className="touch-target justify-start"
+              className="h-auto w-full min-h-[44px] justify-start gap-2 px-3 py-2 text-sm"
             >
-              <Gamepad2 className="h-4 w-4" /> Add Individual Game Manually
+              <Gamepad2 className="h-4 w-4 shrink-0" />
+              <span className="truncate">Add Manual Game</span>
             </Button>
           </div>
-          {match.status === "completed" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirm({ kind: "reopen" })}
-              className="touch-target"
-            >
-              <Unlock className="h-4 w-4" /> Reopen for Correction
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              disabled={!summary.canFinalize}
-              onClick={() => setConfirm({ kind: "finalize" })}
-              className="touch-target"
-            >
-              <Lock className="h-4 w-4" /> Finalize Result
-            </Button>
-          )}
-          {!summary.canFinalize && match.status !== "completed" && (
-            <p className="text-xs text-muted">
-              {summary.reason ??
-                `Finalize once a team reaches ${threshold} game wins.`}
-            </p>
-          )}
+
+          {/* Finalize is visually separate from the entry actions. */}
+          <div className="mt-1 flex flex-col gap-2 border-t border-border pt-3">
+            {match.status === "completed" ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirm({ kind: "reopen" })}
+                className="h-auto w-full min-h-[44px] justify-center gap-2 px-3 py-2 text-sm"
+              >
+                <Unlock className="h-4 w-4 shrink-0" /> Reopen for Correction
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={() => setConfirm({ kind: "finalize" })}
+                disabled={!summary.canFinalize}
+                className="h-auto w-full min-h-[44px] justify-center gap-2 px-3 py-2 text-sm"
+              >
+                <Lock className="h-4 w-4 shrink-0" /> Finalize Result
+              </Button>
+            )}
+            {!summary.canFinalize && match.status !== "completed" && (
+              <p className="text-xs text-muted">
+                {summary.reason ??
+                  `Finalize once a team reaches ${threshold} game wins.`}
+              </p>
+            )}
+          </div>
         </div>
       </DialogContent>
 
