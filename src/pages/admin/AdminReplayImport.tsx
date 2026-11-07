@@ -83,6 +83,7 @@ export default function AdminReplayImport() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const matchIdParam = params.get("matchId") ?? "";
+  const csvParam = params.get("csv") ?? "";
 
   const [matches, setMatches] = useState<ReplayMatchOption[]>([]);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -118,7 +119,9 @@ export default function AdminReplayImport() {
   >({});
   // Eligible roster players for the two match teams (for manual-game entry).
   const [eligiblePlayers, setEligiblePlayers] = useState<EligiblePlayer[]>([]);
-  const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [csvModalOpen, setCsvModalOpen] = useState<boolean>(
+    () => csvParam === "open",
+  );
 
   const handleImportCsvGames = useCallback(
     (newGames: Omit<ManualGameEntry, "stableId">[]) => {
@@ -247,7 +250,18 @@ export default function AdminReplayImport() {
     setDemoOverrides({});
     setImportResult(null);
     setImportError(null);
+    setCsvModalOpen(false);
   };
+
+  // Consume a ?csv=open deep-link once the modal has opened, so a refresh or
+  // back-navigation does not reopen it. The modal itself remains controllable
+  // via the Import Scoreboard CSV action.
+  useEffect(() => {
+    if (!csvParam || csvParam !== "open") return;
+    const next = new URLSearchParams(params);
+    next.delete("csv");
+    setParams(next, { replace: true });
+  }, [csvParam, params, setParams]);
 
   const onHashResolved = useCallback((id: string, hash: string) => {
     setFiles((prev) => {
@@ -504,6 +518,7 @@ export default function AdminReplayImport() {
           eligiblePlayers,
           defaultBlueId: home?.id,
           defaultOrangeId: away?.id,
+          onOpenCsvModal: () => setCsvModalOpen(true),
         }
       : null;
 
@@ -582,6 +597,7 @@ export default function AdminReplayImport() {
                 parseError={parseError}
                 canParse={canParse}
                 onParse={handleParse}
+                onOpenCsvModal={() => setCsvModalOpen(true)}
               />
             )}
 
@@ -606,6 +622,17 @@ export default function AdminReplayImport() {
           importing={isImporting}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={runImport}
+        />
+      )}
+
+      {selectedMatch && (
+        <ScoreboardCsvModal
+          open={csvModalOpen}
+          onOpenChange={setCsvModalOpen}
+          teamOptions={teamOptions}
+          eligiblePlayers={eligiblePlayers}
+          bestOf={selectedMatch.best_of}
+          onImportGames={handleImportCsvGames}
         />
       )}
     </AdminLayout>

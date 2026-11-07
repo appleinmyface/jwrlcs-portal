@@ -48,7 +48,20 @@ export interface CsvRow {
 
 export interface ParseCsvResult {
   rows: CsvRow[];
+  /**
+   * Per-row field problems that can be corrected during review (missing
+   * required stats, fractional/negative numbers, blank final scores, etc.).
+   * These never reject the whole upload — the rows still reach review as
+   * editable manual games, and the review form's own validation enforces
+   * completion before final submission.
+   */
   errors: string[];
+  /**
+   * Fatal file-reading errors that prevent understanding the CSV at all
+   * (missing required header columns, unrecoverable syntax). When non-empty,
+   * `rows` is empty and the upload cannot be loaded into review.
+   */
+  fatalErrors: string[];
 }
 
 /** Generate a sample CSV string for administrators to download as a template. */
@@ -83,9 +96,21 @@ export function getLocalIsoTimezoneString(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}${sign}${hh}:${mm}`;
 }
 
-/** Parse and validate CSV text into structured CsvRow objects. */
+/**
+ * Parse and validate CSV text into structured CsvRow objects.
+ *
+ * Fatal file-reading errors (missing required header columns, unrecoverable
+ * syntax) are returned as `fatalErrors` and empty the rows so the upload
+ * cannot be loaded. Per-row field problems (blank required stats, fractional or
+ * negative numbers, blank final scores, missing player/team) are returned as
+ * `errors` but the rows are STILL produced so an incomplete-but-readable CSV
+ * reaches review as editable manual games. Blank required stats become NaN,
+ * which the review form's `validateManualGame` rejects until the admin enters
+ * a value; nothing is silently coerced to zero or fabricated.
+ */
 export function parseScoreboardCsv(csvText: string): ParseCsvResult {
   const errors: string[] = [];
+  const fatalErrors: string[] = [];
   const rows: CsvRow[] = [];
 
   // Remove UTF-8 BOM if present
@@ -99,7 +124,9 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
 
   if (parsed.errors && parsed.errors.length > 0) {
     for (const err of parsed.errors) {
-      errors.push(`CSV Syntax Error (line ${err.row ?? "?"}): ${err.message}`);
+      fatalErrors.push(
+        `CSV Syntax Error (line ${err.row ?? "?"}): ${err.message}`,
+      );
     }
   }
 
@@ -112,10 +139,12 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
   );
 
   if (missingHeaders.length > 0) {
-    errors.push(
+    fatalErrors.push(
       `Missing required CSV header columns: ${missingHeaders.join(", ")}`,
     );
-    return { rows: [], errors };
+  }
+  if (fatalErrors.length > 0) {
+    return { rows: [], errors: [], fatalErrors };
   }
 
   parsed.data.forEach((row, idx) => {
@@ -130,9 +159,9 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
     if (!gameNumStr && !teamStr && !playerStr) return; // skip empty row
 
     const gameNumber = Number(gameNumStr);
-    if (!Number.isInteger(gameNumber) || gameNumber <= 0) {
+    if (!gameNumStr || !Number.isInteger(gameNumber) || gameNumber <= 0) {
       errors.push(
-        `Row ${lineNumber}: game_number must be a positive integer (got "${gameNumStr}")`,
+        `Row ${lineNumber}: game_number must be a positive integer (got "${gameNumStr ?? ""}")`,
       );
     }
 
@@ -143,15 +172,23 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
       errors.push(`Row ${lineNumber}: player name is required`);
     }
 
-    const teamScore = Number(teamScoreStr);
-    if (!Number.isInteger(teamScore) || teamScore < 0) {
+    // Final game scores: blank or invalid -> NaN (correctable in review).
+    // Never silently coerce a blank final score to 0.
+    const teamScore = teamScoreStr === "" ? NaN : Number(teamScoreStr);
+    if (
+      teamScoreStr !== "" &&
+      (!Number.isInteger(teamScore) || teamScore < 0)
+    ) {
       errors.push(
         `Row ${lineNumber}: team_score must be a whole non-negative number (got "${teamScoreStr}")`,
       );
     }
 
-    const oppScore = Number(oppScoreStr);
-    if (!Number.isInteger(oppScore) || oppScore < 0) {
+    const oppScore = oppScoreStr === "" ? NaN : Number(oppScoreStr);
+    if (
+      oppScoreStr !== "" &&
+      (!Number.isInteger(oppScore) || oppScore < 0)
+    ) {
       errors.push(
         `Row ${lineNumber}: opponent_score must be a whole non-negative number (got "${oppScoreStr}")`,
       );
@@ -168,22 +205,24 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
     for (const f of requiredStats) {
       const raw = row[f]?.trim();
       if (raw === undefined || raw === "") {
+        // Blank required stat -> NaN; the review form rejects it until a
+        // value is entered. Never coerce blank to 0 or fabricate a value.
         errors.push(`Row ${lineNumber}: ${f} is required (enter 0 explicitly)`);
-        statValues[f] = 0;
+        statValues[f] = NaN;
       } else {
         const val = Number(raw);
         if (!Number.isInteger(val) || val < 0) {
           errors.push(
             `Row ${lineNumber}: ${f} must be a whole non-negative number (got "${raw}")`,
           );
-          statValues[f] = 0;
+          statValues[f] = NaN;
         } else {
           statValues[f] = val;
         }
       }
     }
 
-    // Optional demolitions: blank -> null, "0" -> 0
+    // Optional demolitions: blank -> null (unknown), "0" -> 0 (recorded zero).
     const parseOptionalDemo = (field: string): number | null => {
       const raw = row[field]?.trim();
       if (raw === undefined || raw === "") return null;
@@ -202,11 +241,11 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
     const played_at = row.played_at?.trim() ?? "";
 
     rows.push({
-      game_number: gameNumber,
+      game_number: Number.isInteger(gameNumber) ? gameNumber : NaN,
       team: teamStr || "",
       player: playerStr || "",
-      team_score: teamScore,
-      opponent_score: oppScore,
+      team_score: Number.isFinite(teamScore) ? teamScore : NaN,
+      opponent_score: Number.isFinite(oppScore) ? oppScore : NaN,
       score: statValues.score,
       goals: statValues.goals,
       assists: statValues.assists,
@@ -219,7 +258,7 @@ export function parseScoreboardCsv(csvText: string): ParseCsvResult {
     });
   });
 
-  return { rows, errors };
+  return { rows, errors, fatalErrors };
 }
 
 export interface CsvMappingResult {
@@ -362,29 +401,47 @@ export function mapCsvRowsToManualGames({
       );
     }
 
-    // Validate score consistency within each team
-    const blueScore = blueRows[0]?.team_score ?? 0;
-    const orangeScore = orangeRows[0]?.team_score ?? 0;
+    // Validate score consistency within each team. Skip blank/NaN final
+    // scores — they are correctable in review and never fabricated here. Only
+    // flag a real conflict when both values are finite and differ.
+    const blueScore = blueRows[0]?.team_score ?? NaN;
+    const orangeScore = orangeRows[0]?.team_score ?? NaN;
 
     for (const r of blueRows) {
-      if (r.team_score !== blueScore) {
+      if (
+        Number.isFinite(blueScore) &&
+        Number.isFinite(r.team_score) &&
+        r.team_score !== blueScore
+      ) {
         validationErrors.push(
           `Game ${gameNum}: inconsistent team_score for "${blueTeamName}" (${blueScore} vs ${r.team_score}).`,
         );
       }
-      if (r.opponent_score !== orangeScore) {
+      if (
+        Number.isFinite(orangeScore) &&
+        Number.isFinite(r.opponent_score) &&
+        r.opponent_score !== orangeScore
+      ) {
         validationErrors.push(
           `Game ${gameNum}: inconsistent opponent_score for "${blueTeamName}" (${orangeScore} vs ${r.opponent_score}).`,
         );
       }
     }
     for (const r of orangeRows) {
-      if (r.team_score !== orangeScore) {
+      if (
+        Number.isFinite(orangeScore) &&
+        Number.isFinite(r.team_score) &&
+        r.team_score !== orangeScore
+      ) {
         validationErrors.push(
           `Game ${gameNum}: inconsistent team_score for "${orangeTeamName}" (${orangeScore} vs ${r.team_score}).`,
         );
       }
-      if (r.opponent_score !== blueScore) {
+      if (
+        Number.isFinite(blueScore) &&
+        Number.isFinite(r.opponent_score) &&
+        r.opponent_score !== blueScore
+      ) {
         validationErrors.push(
           `Game ${gameNum}: inconsistent opponent_score for "${orangeTeamName}" (${blueScore} vs ${r.opponent_score}).`,
         );

@@ -71,7 +71,14 @@ export function ScoreboardCsvModal({
 }: ScoreboardCsvModalProps) {
   const [csvText, setCsvText] = useState<string>("");
   const [fileName, setFileName] = useState<string>("");
-  const [parseErrors, setParseErrors] = useState<string[]>([]);
+  // Fatal file-reading errors (unparseable / missing required header). When
+  // non-empty, no rows are loaded and the upload cannot reach review.
+  const [fatalErrors, setFatalErrors] = useState<string[]>([]);
+  // Per-row field problems (blank required stats, fractional/negative numbers,
+  // blank final scores, missing player/team). Shown beside the affected
+  // upload, but they do NOT block sending the readable rows into review — the
+  // review form's own validation enforces completion before final import.
+  const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const [parsedRows, setParsedRows] = useState<CsvRow[]>([]);
 
   // Custom played_at and reason
@@ -123,7 +130,8 @@ export function ScoreboardCsvModal({
       setCsvText(text);
       const res = parseScoreboardCsv(text);
       setParsedRows(res.rows);
-      setParseErrors(res.errors);
+      setFatalErrors(res.fatalErrors);
+      setFieldErrors(res.errors);
       setManualPlayerMappings({});
     };
     reader.readAsText(file, "UTF-8");
@@ -140,13 +148,23 @@ export function ScoreboardCsvModal({
     URL.revokeObjectURL(url);
   };
 
+  // Send-to-review is blocked only by fatal file-reading errors or
+  // unresolved mappings — never by missing/invalid field values that the
+  // review form can correct. Validation errors from the mapping (lineup
+  // shape, conflicting scores) are correctable in review too, so they do
+  // not block sending the readable games either; the review form's
+  // validateManualGame enforces completion before final import.
+  const hasFatalLoadError = fatalErrors.length > 0;
+  const hasUnresolvedMapping =
+    !!mappingResult &&
+    (mappingResult.unresolvedPlayers.length > 0 ||
+      mappingResult.unresolvedTeams.length > 0);
+
   const isSubmitDisabled =
+    hasFatalLoadError ||
     parsedRows.length === 0 ||
-    parseErrors.length > 0 ||
     !mappingResult ||
-    mappingResult.validationErrors.length > 0 ||
-    mappingResult.unresolvedPlayers.length > 0 ||
-    mappingResult.unresolvedTeams.length > 0;
+    hasUnresolvedMapping;
 
   const handleSubmit = () => {
     if (isSubmitDisabled || !mappingResult) return;
@@ -158,7 +176,8 @@ export function ScoreboardCsvModal({
   const resetModal = () => {
     setCsvText("");
     setFileName("");
-    setParseErrors([]);
+    setFatalErrors([]);
+    setFieldErrors([]);
     setParsedRows([]);
     setManualPlayerMappings({});
   };
@@ -260,17 +279,40 @@ export function ScoreboardCsvModal({
             </div>
           )}
 
-          {/* Syntax & Format Errors */}
-          {parseErrors.length > 0 && (
+          {/* Fatal file-reading errors — the upload cannot reach review. */}
+          {fatalErrors.length > 0 && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertDescription className="text-xs space-y-1">
-                <p className="font-semibold">CSV Formatting Errors:</p>
+                <p className="font-semibold">CSV could not be read:</p>
                 <ul className="list-disc pl-4 space-y-0.5">
-                  {parseErrors.slice(0, 5).map((err, i) => (
+                  {fatalErrors.slice(0, 8).map((err, i) => (
                     <li key={i}>{err}</li>
                   ))}
                 </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {/* Correctable field problems — rows still reach review. */}
+          {fieldErrors.length > 0 && !hasFatalLoadError && (
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription className="text-xs space-y-1">
+                <p className="font-semibold">
+                  {fieldErrors.length} field issue
+                  {fieldErrors.length === 1 ? "" : "s"} — correctable in
+                  review:
+                </p>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {fieldErrors.slice(0, 8).map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+                <p className="pt-1 text-[11px] text-muted">
+                  Loaded rows go to editable game cards. Final submission stays
+                  blocked until every required field is valid.
+                </p>
               </AlertDescription>
             </Alert>
           )}
