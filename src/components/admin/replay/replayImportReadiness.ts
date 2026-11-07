@@ -78,7 +78,9 @@ export function computeImportReadiness(
   // The ordered mixed series is the authoritative collection of games. A
   // CSV-only series (zero replays) is valid once its manual games satisfy the
   // real requirements — it does NOT require at least one parsed replay.
-  const activeGamesCount = series ? series.length : (response?.games.length ?? 0);
+  const activeGamesCount = series
+    ? series.length
+    : (response?.games.length ?? 0);
   if (activeGamesCount === 0) {
     return {
       canImport: false,

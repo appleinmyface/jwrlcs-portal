@@ -66,6 +66,7 @@ import { ReplayImportResultPanel } from "@/components/admin/replay/ReplayImportR
 import {
   buildInitialSeries,
   insertManualGame,
+  computeMixedSeriesScore,
   type SeriesGame,
   type ManualGameEntry,
 } from "@/lib/replay/mixedSeries";
@@ -354,6 +355,13 @@ export default function AdminReplayImport() {
       prev.map((w, i) => (i === index ? { ...w, acknowledged: ack } : w)),
     );
 
+  // Eligible roster player ids for the two match teams — used by the
+  // manual-game validators (historical eligibility incl. substitutes).
+  const eligiblePlayerIds = useMemo(
+    () => new Set(eligiblePlayers.map((p) => p.player_id)),
+    [eligiblePlayers],
+  );
+
   const importReadiness = useMemo(
     () =>
       computeImportReadiness({
@@ -363,11 +371,40 @@ export default function AdminReplayImport() {
         seriesWarnings,
         isImporting,
         phase,
+        series: series ?? undefined,
+        eligiblePlayerIds,
+        homeSeasonTeamId: home?.id ?? null,
+        awaySeasonTeamId: away?.id ?? null,
       }),
-    [response, selectedMatch, gameStates, seriesWarnings, isImporting, phase],
+    [
+      response,
+      selectedMatch,
+      gameStates,
+      seriesWarnings,
+      isImporting,
+      phase,
+      series,
+      eligiblePlayerIds,
+      home,
+      away,
+    ],
   );
 
+  // Series score over the AUTHORITATIVE ordered mixed series (replay + manual).
+  // A CSV-only series has zero replay games, so the parser-response score is
+  // always 0–0; the mixed-series helper attributes each game's win to home/away
+  // by its mapped/entered season_team_id (replay uses the reviewed mapping,
+  // manual uses its entered blue/orange teams). For the CSV's entered scores,
+  // this yields NBD Esports 2–4 Eternity.
   const seriesScore = useMemo(() => {
+    if (series && series.length > 0) {
+      return computeMixedSeriesScore(
+        series,
+        gameStates,
+        home?.id ?? null,
+        away?.id ?? null,
+      );
+    }
     if (!response) return { home: 0, away: 0 };
     return computeSeriesScore(
       response.games,
@@ -375,7 +412,7 @@ export default function AdminReplayImport() {
       home?.id ?? null,
       away?.id ?? null,
     );
-  }, [response, gameStates, home, away]);
+  }, [series, response, gameStates, home, away]);
 
   const overridesCount = useMemo(
     () => (response ? countOverrides(response.games, gameStates) : 0),

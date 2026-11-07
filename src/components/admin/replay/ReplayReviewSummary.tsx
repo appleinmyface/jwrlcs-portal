@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { ParseSeriesResponse, ReplayGame } from "@/lib/replay/types";
 import type { SeasonTeamOption } from "@/lib/supabase/schedule";
+import { isWholeNonnegative, type SeriesGame } from "@/lib/replay/mixedSeries";
 import {
   computeReadiness,
   computeSeriesScore,
@@ -50,6 +51,15 @@ export interface ReplayReviewSummaryProps {
   importing: boolean;
   canImport: boolean;
   importError: string | null;
+  /** Ordered mixed series (replay + manual). Single source of truth. */
+  series?: SeriesGame[];
+  /**
+   * Series score over the authoritative mixed series. When provided it
+   * overrides the parser-response score (a CSV-only series has zero replay
+   * games, so the parser score is always 0–0). Falls back to the parser
+   * score when null (replay-only series).
+   */
+  seriesScore?: { home: number; away: number } | null;
 }
 
 export function ReplayReviewSummary({
@@ -66,15 +76,38 @@ export function ReplayReviewSummary({
   importing,
   canImport,
   importError,
+  series,
+  seriesScore,
 }: ReplayReviewSummaryProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { ready, blockers } = computeReadiness(input);
-  const score = computeSeriesScore(
-    games,
-    gameStates,
-    homeSeasonTeamId,
-    awaySeasonTeamId,
-  );
+
+  // Series-aware counts from the AUTHORITATIVE mixed series when present. A
+  // CSV-only series has zero replay games, so the parser-response counts are
+  // empty; the mixed series carries the real manual-game counts instead.
+  const replayCount =
+    series?.filter((s) => s.kind === "replay").length ?? games.length;
+  const manualCount = series?.filter((s) => s.kind === "manual").length ?? 0;
+  const totalCount = series?.length ?? games.length;
+  const playerStatRows = series
+    ? series.reduce(
+        (n, sg) =>
+          sg.kind === "manual" ? n + sg.manual.players.length : n + 6,
+        0,
+      )
+    : games.length * 6;
+
+  // Score: the mixed-series score overrides the parser score when provided so
+  // a CSV-only series shows its real mapped score (e.g. NBD Esports 2–4
+  // Eternity) instead of 0–0.
+  const score =
+    seriesScore ??
+    computeSeriesScore(games, gameStates, homeSeasonTeamId, awaySeasonTeamId);
+
+  // Replay-only progress: hidden when no replay games exist (CSV-only series)
+  // so the summary shows actionable manual-game status instead of empty
+  // replay-only counters.
+  const hasReplayGames = replayCount > 0;
 
   const teamMapped = games.filter((g) => {
     const st = gameStates[g.game_number];
@@ -123,34 +156,46 @@ export function ReplayReviewSummary({
       </div>
 
       <dl className="grid grid-cols-2 gap-2 text-xs">
-        <SummaryStat label="Parsed games" value={games.length} />
-        <SummaryStat label="Admin overrides" value={overrides} tone="gold" />
+        <SummaryStat label="Total games" value={totalCount} />
+        <SummaryStat label="Manual games" value={manualCount} />
+        <SummaryStat label="Replay games" value={replayCount} />
         <SummaryStat
-          label="Team mappings"
-          value={teamMapped}
-          total={games.length}
-          tone={teamMapped >= games.length ? "success" : "warning"}
+          label="Player stat rows"
+          value={playerStatRows}
+          tone="gold"
         />
-        <SummaryStat
-          label="Participants mapped"
-          value={reviewCategories.participantsMapped}
-          total={expectedParticipants}
-          tone={
-            reviewCategories.participantsMapped >= expectedParticipants
-              ? "success"
-              : "warning"
-          }
-        />
-        <SummaryStat
-          label="Spectators"
-          value={spectators}
-          tone={spectators > 0 ? "purple" : "muted"}
-        />
-        <SummaryStat
-          label="Other excluded"
-          value={otherExcluded}
-          tone={otherExcluded > 0 ? "warning" : "muted"}
-        />
+        {hasReplayGames ? (
+          <>
+            <SummaryStat
+              label="Team mappings"
+              value={teamMapped}
+              total={games.length}
+              tone={teamMapped >= games.length ? "success" : "warning"}
+            />
+            <SummaryStat
+              label="Participants mapped"
+              value={reviewCategories.participantsMapped}
+              total={expectedParticipants}
+              tone={
+                reviewCategories.participantsMapped >= expectedParticipants
+                  ? "success"
+                  : "warning"
+              }
+            />
+            <SummaryStat
+              label="Spectators"
+              value={spectators}
+              tone={spectators > 0 ? "purple" : "muted"}
+            />
+            <SummaryStat
+              label="Other excluded"
+              value={otherExcluded}
+              tone={otherExcluded > 0 ? "warning" : "muted"}
+            />
+          </>
+        ) : (
+          <SummaryStat label="Replay-only mapping" value={0} notApplicable />
+        )}
         <SummaryStat
           label="Warnings acked"
           value={seriesAcked}
@@ -284,11 +329,13 @@ function SummaryStat({
   value,
   total,
   tone,
+  notApplicable,
 }: {
   label: string;
   value: number;
   total?: number;
   tone?: "success" | "warning" | "gold" | "purple" | "muted";
+  notApplicable?: boolean;
 }) {
   const color =
     tone === "success"
@@ -302,6 +349,17 @@ function SummaryStat({
             : tone === "muted"
               ? "text-muted"
               : "text-foreground";
+  if (notApplicable) {
+    return (
+      <div className="rounded-md border border-dashed border-border bg-card-2/60 px-2 py-1.5 opacity-70">
+        <dt className="text-[10px] uppercase tracking-wide text-muted">
+          {label}
+        </dt>
+        <dd className="text-display text-sm font-bold text-muted">N/A</dd>
+        <p className="text-[9px] text-muted">No replay games.</p>
+      </div>
+    );
+  }
   return (
     <div className="rounded-md border border-border bg-card-2 px-2 py-1.5">
       <dt className="text-[10px] uppercase tracking-wide text-muted">

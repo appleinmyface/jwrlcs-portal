@@ -37,7 +37,10 @@ import {
   type GameReviewState,
   type ReviewSummaryInput,
 } from "./reviewHelpers";
-import type { SeriesGame } from "@/lib/replay/mixedSeries";
+import {
+  computeMixedSeriesScore,
+  type SeriesGame,
+} from "@/lib/replay/mixedSeries";
 import type { PlayerDemoOverrides } from "@/lib/replay/demoOverrides";
 
 export interface ReplayReviewProps {
@@ -127,8 +130,9 @@ export function ReplayReview({
       seriesWarnings,
       bestOf,
       backendReady: true,
+      series: series ?? undefined,
     }),
-    [response, gameStates, seriesWarnings, bestOf],
+    [response, gameStates, seriesWarnings, bestOf, series],
   );
 
   const { ready, blockers } = useMemo(
@@ -144,8 +148,8 @@ export function ReplayReview({
 
   // Series-aware counts: the ordered mixed series is authoritative. A CSV-only
   // series has zero replay games; a replay series may have added manual games.
-  const replayCount = series?.filter((s) => s.kind === "replay").length ??
-    response.games.length;
+  const replayCount =
+    series?.filter((s) => s.kind === "replay").length ?? response.games.length;
   const manualCount = series?.filter((s) => s.kind === "manual").length ?? 0;
   const totalCount = series?.length ?? response.games.length;
 
@@ -224,6 +228,7 @@ export function ReplayReview({
               awayName={awayName}
               matchCode={matchCode}
               seriesWarnings={seriesWarnings}
+              series={series}
             />
           )}
 
@@ -337,6 +342,12 @@ export function ReplayReview({
           importing={importing}
           canImport={canImport}
           importError={importError}
+          series={series}
+          seriesScore={
+            series && series.length > 0
+              ? computeMixedSeriesScore(series, gameStates, homeId, awayId)
+              : null
+          }
         />
       </div>
     </div>

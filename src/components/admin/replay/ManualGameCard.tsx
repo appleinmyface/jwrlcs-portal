@@ -86,7 +86,8 @@ export function ManualGameCard({
   );
 
   const scoreLabel =
-    isWholeNonnegative(manual.blue_score) && isWholeNonnegative(manual.orange_score)
+    isWholeNonnegative(manual.blue_score) &&
+    isWholeNonnegative(manual.orange_score)
       ? `${manual.blue_score}–${manual.orange_score}`
       : "Scores incomplete";
 
@@ -122,7 +123,9 @@ export function ManualGameCard({
           </span>
           <SourceBadge kind="manual" />
           <span className="text-sm font-semibold text-foreground">
-            {teamsResolved ? `${blueName} vs ${orangeName}` : "Teams unresolved"}
+            {teamsResolved
+              ? `${blueName} vs ${orangeName}`
+              : "Teams unresolved"}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -178,8 +181,15 @@ export function ManualGameCard({
       {isOpen && (
         <div className="space-y-3 border-t border-border px-4 py-3 text-xs">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Detail label="Played at" value={manual.played_at || "Required"} mono />
-            <Detail label="Source / reason" value={manual.reason || "Required"} />
+            <Detail
+              label="Played at"
+              value={manual.played_at || "Required"}
+              mono
+            />
+            <Detail
+              label="Source / reason"
+              value={manual.reason || "Required"}
+            />
           </div>
           {problems.length > 0 && (
             <ul className="space-y-1 rounded-md border border-warning/30 bg-warning/10 p-2 text-warning">
@@ -199,7 +209,10 @@ export function ManualGameCard({
               eligiblePlayers={eligiblePlayers}
               defaultBlueId={defaultBlueId ?? teamOptions[0]?.id ?? ""}
               defaultOrangeId={
-                defaultOrangeId ?? teamOptions[1]?.id ?? teamOptions[0]?.id ?? ""
+                defaultOrangeId ??
+                teamOptions[1]?.id ??
+                teamOptions[0]?.id ??
+                ""
               }
               insertAfterGameNumber={displayNumber - 1}
               initialEntry={manual}
@@ -217,13 +230,19 @@ export function ManualGameCard({
                   <tr>
                     <th className="px-2 py-1.5 font-semibold">Player</th>
                     <th className="px-2 py-1.5 font-semibold">Team</th>
-                    <th className="px-2 py-1.5 text-right font-semibold">Score</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">
+                      Score
+                    </th>
                     <th className="px-2 py-1.5 text-right font-semibold">G</th>
                     <th className="px-2 py-1.5 text-right font-semibold">A</th>
                     <th className="px-2 py-1.5 text-right font-semibold">Sv</th>
                     <th className="px-2 py-1.5 text-right font-semibold">Sh</th>
-                    <th className="px-2 py-1.5 text-right font-semibold">DEM</th>
-                    <th className="px-2 py-1.5 text-right font-semibold">TAKEN</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">
+                      DEM
+                    </th>
+                    <th className="px-2 py-1.5 text-right font-semibold">
+                      TAKEN
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -327,7 +346,9 @@ function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-muted">{label}</dt>
+      <dt className="text-[10px] uppercase tracking-wide text-muted">
+        {label}
+      </dt>
       <dd
         className={`truncate text-secondary ${mono ? "font-mono" : ""}`}
         title={value}
@@ -341,17 +362,19 @@ function Detail({
 /** A required stat cell: NaN/blank shows "Required"; a real number shows it. */
 function StatCell({ v }: { v: number }) {
   if (!Number.isFinite(v))
-    return (
-      <td className="px-2 py-1.5 text-right text-warning">Required</td>
-    );
-  return <td className="px-2 py-1.5 text-right tabular-nums text-foreground">{v}</td>;
+    return <td className="px-2 py-1.5 text-right text-warning">Required</td>;
+  return (
+    <td className="px-2 py-1.5 text-right tabular-nums text-foreground">{v}</td>
+  );
 }
 
 /** An optional demo cell: blank/undefined shows "—" (null); 0 shows 0. */
 function DemoCell({ v }: { v?: number | null }) {
   if (v === undefined || v === null)
     return <td className="px-2 py-1.5 text-right text-muted">—</td>;
-  return <td className="px-2 py-1.5 text-right tabular-nums text-foreground">{v}</td>;
+  return (
+    <td className="px-2 py-1.5 text-right tabular-nums text-foreground">{v}</td>
+  );
 }
 
 import { Button } from "@/components/ui/button";

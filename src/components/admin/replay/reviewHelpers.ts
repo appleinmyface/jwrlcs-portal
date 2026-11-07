@@ -30,6 +30,7 @@ import {
   trimmedReason,
   type ReviewCategoryCounts,
 } from "@/components/admin/replay/reviewCategorization";
+import type { SeriesGame } from "@/lib/replay/mixedSeries";
 // Re-export the spectator categorization helpers through this barrel so the
 // review UI and import-readiness modules import from one place.
 export {
@@ -105,6 +106,13 @@ export interface ReviewSummaryInput {
   seriesWarnings: { acknowledged: boolean }[];
   bestOf: number;
   backendReady: boolean;
+  /**
+   * The authoritative ordered mixed series (replay + manual games). When
+   * provided, the reviewed game count and parser-response requirement are
+   * derived from it so a CSV-only series (zero replay games) is not blocked
+   * by "No valid parser response" / "No games were parsed".
+   */
+  series?: SeriesGame[];
 }
 
 /* ── Series score ── */
@@ -147,15 +155,28 @@ export function computeReadiness(input: ReviewSummaryInput): {
   blockers: string[];
 } {
   const blockers: string[] = [];
-  const { files, response, games, gameStates, seriesWarnings, bestOf } = input;
+  const { files, response, games, gameStates, seriesWarnings, bestOf, series } =
+    input;
+
+  // The ordered mixed series is the authoritative collection of games. A
+  // CSV-only series has zero replay games and a stub parser response (empty
+  // games array), so it must NOT be blocked by "No valid parser response" or
+  // "No games were parsed" — only by real missing/invalid fields, mappings,
+  // lineups, scores, ties, or best-of violations. The replay-game loop below
+  // is skipped entirely when there are no replay games.
+  const replayGames = games;
+  const reviewedCount = series?.length ?? replayGames.length;
 
   if (files.some((f) => f.status === "duplicate"))
     blockers.push("A duplicate replay file exists.");
   if (files.some((f) => f.status === "invalid"))
     blockers.push("An invalid replay file is selected.");
-  if (!response) blockers.push("No valid parser response.");
-  if (games.length === 0) blockers.push("No games were parsed.");
-  if (games.length > bestOf)
+  // Only require a parser response when there are actual replay games. A
+  // CSV-only series has a stub response but zero replay games.
+  if (!response && replayGames.length > 0)
+    blockers.push("No valid parser response.");
+  if (reviewedCount === 0) blockers.push("No games in the reviewed series.");
+  if (reviewedCount > bestOf)
     blockers.push(`The series exceeds the best-of-${bestOf}.`);
 
   let teamUnresolved = 0;

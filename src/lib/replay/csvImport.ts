@@ -454,8 +454,7 @@ export function mapCsvRowsToManualGames({
     // (only when the admin entered one there) so the timestamp stays
     // user-confirmed and editable. Never silently assigns upload/template time.
     const gamePlayedAt =
-      gameRows.find((r) => r.played_at?.trim())?.played_at ??
-      fallbackPlayedAt;
+      gameRows.find((r) => r.played_at?.trim())?.played_at ?? fallbackPlayedAt;
 
     // Build manual players. raw_name carries the original CSV `player` name so
     // the review card can show it even before a website player is mapped.
