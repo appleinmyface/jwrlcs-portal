@@ -36,6 +36,7 @@ import {
   type InformationalAwardDef,
   type AwardDef,
 } from "./awardRaceConfig";
+import { computeSecondManRace } from "./secondManRace";
 
 /** Standard 3v3 — a team's stat rows are "complete" when all 3 are present. */
 export const AWARD_TEAM_SIZE = 3;
@@ -485,110 +486,6 @@ function computeActiveRace(
     candidates: top3,
     qualifiedCount: qualified.length,
     populationSize: qualified.length,
-    tiedAtCutoff,
-    missingData: null,
-  };
-}
-
-/** Highest non-null official MMR per season team (active roster only). */
-function highestMmrBySeasonTeam(
-  snap: PublicSnapshot,
-  indexes: SnapshotIndexes,
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const mem of snap.memberships) {
-    if ((mem.membership_status ?? "").toLowerCase() !== "active") continue;
-    if (mem.ended_at !== null || !mem.season_team_id) continue;
-    const rating =
-      indexes.playersById.get(mem.player_id)?.official_jwrl_rating ?? null;
-    if (rating == null || !Number.isFinite(rating)) continue;
-    const cur = out.get(mem.season_team_id);
-    if (cur == null || rating > cur) out.set(mem.season_team_id, rating);
-  }
-  return out;
-}
-
-/** Compute the Best Second Man race from an MVP race result + MMR baseline. */
-function computeSecondManRace(
-  award: ActiveAwardDef,
-  mvpResult: ActiveRaceResult,
-  snap: PublicSnapshot,
-  indexes: SnapshotIndexes,
-): ActiveRaceResult {
-  const highest = highestMmrBySeasonTeam(snap, indexes);
-  if (highest.size === 0) {
-    return {
-      kind: "active",
-      award,
-      status: "eligibility-required",
-      candidates: [],
-      qualifiedCount: 0,
-      populationSize: mvpResult.populationSize,
-      tiedAtCutoff: 0,
-      missingData:
-        "No official MMR baseline is available in this season snapshot. A genuine season roster / MMR snapshot is required — statistical rank, current Rocket League rank, or guessed historical MMR are not substitutes.",
-    };
-  }
-
-  // Current active membership → the player's season team.
-  const teamByPlayer = new Map<string, string | null>();
-  for (const p of snap.players) {
-    const mems = indexes.membershipsByPlayerId.get(p.id) ?? [];
-    const active = mems
-      .filter((m) => (m.membership_status ?? "").toLowerCase() === "active")
-      .filter((m) => m.ended_at === null)
-      .sort((a, b) => (b.joined_at ?? "").localeCompare(a.joined_at ?? ""));
-    teamByPlayer.set(p.id, active[0]?.season_team_id ?? null);
-  }
-
-  const eligible: AwardCandidate[] = [];
-  for (const c of mvpResult.candidates) {
-    const rating =
-      indexes.playersById.get(c.playerId)?.official_jwrl_rating ?? null;
-    if (rating == null || !Number.isFinite(rating)) continue;
-    const teamId = teamByPlayer.get(c.playerId) ?? null;
-    if (!teamId) continue;
-    const top = highest.get(teamId);
-    if (top == null) continue;
-    if (rating >= top) continue; // tied for highest → excluded
-    eligible.push({ ...c, rank: 0 });
-  }
-  eligible.sort((a, b) => {
-    if (Math.abs(b.raceScore - a.raceScore) > 1e-12)
-      return b.raceScore - a.raceScore;
-    return a.playerId.localeCompare(b.playerId);
-  });
-
-  if (eligible.length < 3) {
-    return {
-      kind: "active",
-      award,
-      status: mvpResult.status === "active" ? "developing" : mvpResult.status,
-      candidates: [],
-      qualifiedCount: eligible.length,
-      populationSize: mvpResult.populationSize,
-      tiedAtCutoff: 0,
-      missingData:
-        mvpResult.status === "developing"
-          ? "Race developing — fewer than three MVP-qualified players are ranked below their team's highest official MMR."
-          : null,
-    };
-  }
-
-  const ranked = assignRanks(eligible);
-  const top3 = ranked.slice(0, 3);
-  const cutoffScore = top3[2].raceScore;
-  const tiedAtCutoff = ranked
-    .slice(3)
-    .filter((r) => Math.abs(r.raceScore - cutoffScore) < 1e-12).length;
-
-  return {
-    kind: "active",
-    award,
-    status: "active",
-    candidates: top3,
-    qualifiedCount: eligible.length,
-    populationSize: mvpResult.populationSize,
     tiedAtCutoff,
     missingData: null,
   };

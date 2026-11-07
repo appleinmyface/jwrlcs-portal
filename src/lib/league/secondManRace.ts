@@ -122,7 +122,8 @@ export function computeSecondManRace(
   const eligible: (AwardCandidate & { raceScore: number })[] = [];
 
   for (const m of mvpQualified) {
-    const rating = indexes.playersById.get(m.playerId)?.official_jwrl_rating ?? null;
+    const rating =
+      indexes.playersById.get(m.playerId)?.official_jwrl_rating ?? null;
     if (rating == null || !Number.isFinite(rating)) continue;
     withMmr++;
     const teamId = teamByPlayer.get(m.playerId) ?? null;
@@ -134,14 +135,18 @@ export function computeSecondManRace(
     belowHighest++;
 
     let raceScore = 0;
-    const contributors: { label: string; weight: number; value: number; pct: number }[] =
-      mvpAward.metrics.map((metric) => {
-        const v = getMetricValue(m, metric.key) ?? 0;
-        let pct = tieAwarePercentile(popValues.get(metric.key)!, v);
-        if (metric.direction === "lower") pct = 100 - pct;
-        raceScore += (pct * metric.weight) / 100;
-        return { label: metric.label, weight: metric.weight, value: v, pct };
-      });
+    const contributors: {
+      label: string;
+      weight: number;
+      value: number;
+      pct: number;
+    }[] = mvpAward.metrics.map((metric) => {
+      const v = getMetricValue(m, metric.key) ?? 0;
+      let pct = tieAwarePercentile(popValues.get(metric.key)!, v);
+      if (metric.direction === "lower") pct = 100 - pct;
+      raceScore += (pct * metric.weight) / 100;
+      return { label: metric.label, weight: metric.weight, value: v, pct };
+    });
     contributors.sort((a, b) => {
       const ca = (b.pct * b.weight) / 100;
       const cb = (a.pct * a.weight) / 100;

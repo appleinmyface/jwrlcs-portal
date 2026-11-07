@@ -226,7 +226,9 @@ export function shrinkRate(
   priorGames = MVP_PRIORS.gamesPrior,
 ): number {
   if (games + priorGames <= 0) return leagueBaseline;
-  return (playerRate * games + leagueBaseline * priorGames) / (games + priorGames);
+  return (
+    (playerRate * games + leagueBaseline * priorGames) / (games + priorGames)
+  );
 }
 
 /**
@@ -240,7 +242,9 @@ export function shrinkShooting(
 ): number {
   if (shots + priorShots <= 0) return leagueBaselinePct;
   const observed = shootingPercentage(goals, shots);
-  return (observed * shots + leagueBaselinePct * priorShots) / (shots + priorShots);
+  return (
+    (observed * shots + leagueBaselinePct * priorShots) / (shots + priorShots)
+  );
 }
 
 /**
@@ -257,7 +261,10 @@ export function shrinkRatio(
 ): number {
   if (opportunities + opportunityPrior <= 0) return 50;
   const observed = (numerator / opportunities) * 100;
-  return (observed * opportunities + 50 * opportunityPrior) / (opportunities + opportunityPrior);
+  return (
+    (observed * opportunities + 50 * opportunityPrior) /
+    (opportunities + opportunityPrior)
+  );
 }
 
 /* ── computed MVP metric set + score ──────────────────────────────────── */
@@ -357,17 +364,16 @@ export function computeMvpScores(
     const spg = a.saves / ap;
     const scpg = a.score / ap;
     const shooting =
-      a.shots > 0 ? shrinkShooting(a.goals, a.shots, baseline.shootingPct) : baseline.shootingPct;
+      a.shots > 0
+        ? shrinkShooting(a.goals, a.shots, baseline.shootingPct)
+        : baseline.shootingPct;
     const goalPart =
       a.goalPartDenominator > 0
         ? (a.goalPartNumerator / a.goalPartDenominator) * 100
         : 50; // no team goals → neutral prior (model estimate)
     const shareAssist =
       a.teammateAssistOpportunityGames > 0
-        ? shrinkRatio(
-            a.teammateAssistNumerator,
-            a.teammateAssistDenominator,
-          )
+        ? shrinkRatio(a.teammateAssistNumerator, a.teammateAssistDenominator)
         : 50; // no teammate-goal opportunities → neutral prior
 
     metrics.push({
@@ -425,18 +431,26 @@ export function computeMvpScores(
   const scored: MvpScored[] = metrics.map((m) => {
     let raceScore = 0;
     const componentPcts: { label: string; weight: number; pct: number }[] = [];
-    (Object.keys(MVP_WEIGHTS) as (keyof typeof MVP_WEIGHTS)[]).forEach((key) => {
-      const w = MVP_WEIGHTS[key];
-      const pct = tieAwarePercentile(pops[key], m[key]);
-      raceScore += (pct * w) / 100;
-      componentPcts.push({ label: labelFor[key], weight: w, pct });
-    });
+    (Object.keys(MVP_WEIGHTS) as (keyof typeof MVP_WEIGHTS)[]).forEach(
+      (key) => {
+        const w = MVP_WEIGHTS[key];
+        const pct = tieAwarePercentile(pops[key], m[key]);
+        raceScore += (pct * w) / 100;
+        componentPcts.push({ label: labelFor[key], weight: w, pct });
+      },
+    );
     componentPcts.sort((a, b) => {
       const ca = (b.pct * b.weight) / 100;
       const cb = (a.pct * a.weight) / 100;
       return ca - cb;
     });
-    return { playerId: m.playerId, seasonTeamId: m.seasonTeamId, raceScore, componentPcts, metrics: m };
+    return {
+      playerId: m.playerId,
+      seasonTeamId: m.seasonTeamId,
+      raceScore,
+      componentPcts,
+      metrics: m,
+    };
   });
 
   // Sort by race score desc, then deterministic id asc for stable ties.
