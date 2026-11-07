@@ -366,7 +366,7 @@ export interface InformationalRaceResult {
 export type AwardRaceResult = ActiveRaceResult | InformationalRaceResult;
 
 /** Does a player's metrics satisfy an active award's eligibility gates? */
-function qualifiesForAward(
+export function qualifiesForAward(
   metrics: PlayerAwardMetrics,
   award: ActiveAwardDef,
 ): boolean {
@@ -616,7 +616,18 @@ export function computeAwardRaces(
   for (const award of ACTIVE_AWARDS) {
     if (award.id === "regularSeasonMvp") continue;
     if (award.id === "bestSecondMan") {
-      byId.set(award.id, computeSecondManRace(award, mvpResult, snap, indexes));
+      byId.set(
+        award.id,
+        computeSecondManRace(
+          award,
+          mvpAward,
+          metricsByPlayer,
+          mvpResult.populationSize,
+          qualifiesForAward,
+          snap,
+          indexes,
+        ),
+      );
       continue;
     }
     byId.set(award.id, computeActiveRace(award, metricsByPlayer));

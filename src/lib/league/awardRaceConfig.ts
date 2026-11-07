@@ -76,6 +76,16 @@ export interface ActiveAwardDef {
   };
   /** Short text for the award's accent badge (e.g. "MVP"). */
   accent: string;
+  /**
+   * Result shape the UI renders. Defaults to "candidate" (a ranked list).
+   * "allStar" selects the top N per group; "teamOffense"/"teamDefense" rank
+   * teams by the shared offensive/defensive rating model.
+   */
+  variant?: ActiveAwardKind;
+  /**
+   * For All-Star awards: the group code this panel selects from ("A" | "B").
+   */
+  groupCode?: "A" | "B";
 }
 
 /** An informational award card — no automated ranking is fabricated. */
@@ -92,6 +102,10 @@ export interface InformationalAwardDef {
 
 export type AwardId =
   | "regularSeasonMvp"
+  | "allStarGroupA"
+  | "allStarGroupB"
+  | "offensiveTeamOfSeason"
+  | "defensiveTeamOfSeason"
   | "offensiveEngine"
   | "defensivePlayer"
   | "bestPlaymaker"
@@ -105,8 +119,19 @@ export type AwardId =
 
 export type AwardDef = ActiveAwardDef | InformationalAwardDef;
 
+/**
+ * The kind of result an active award produces. Most awards return a ranked
+ * candidate list; All-Star and team-award variants expose typed facets (group,
+ * offensive/defensive) that the UI renders into panels.
+ */
+export type ActiveAwardKind =
+  | "candidate"
+  | "allStar"
+  | "teamOffense"
+  | "teamDefense";
+
 /** Bump when any definition changes. */
-export const AWARD_RACE_VERSION = "2026-10-21-v1";
+export const AWARD_RACE_VERSION = "2026-11-07-v1";
 
 /** The featured award shown as the large card at the top of the race. */
 export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
