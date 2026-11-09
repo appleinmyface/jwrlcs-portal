@@ -37,7 +37,6 @@ import {
 import { fmtDemo, fmtDemoAvg } from "@/lib/league/statDisplay";
 import {
   paginateRows,
-  paginationLabel,
   STATS_PAGE_SIZES,
   type PaginationState,
   type StatsPageSize,
@@ -130,8 +129,21 @@ export function StatsPagination({
   total: number;
   onChange: (next: PaginationState) => void;
 }) {
-  const result = paginateRows([] as unknown[], state);
+  // Derive the visible range directly from the real total + state, not by
+  // paginating a throwaway empty array (which yields start=0/end=0 and a
+  // misleading "Showing 1–0 of N" label).
+  const pageSize = state.pageSize === 0 ? total : state.pageSize;
+  const totalPages =
+    pageSize <= 0 || total === 0 ? 1 : Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(state.page, totalPages - 1);
+  const start = total === 0 ? 0 : page * pageSize;
+  const end = Math.min(start + pageSize, total);
+  const atEnd = page >= totalPages - 1;
   const pageSizeLabel = state.pageSize === 0 ? "All" : String(state.pageSize);
+  const label =
+    total === 0
+      ? "Showing 0 of 0"
+      : `Showing ${start + 1}–${end} of ${total}`;
 
   return (
     <div className="mt-3 flex flex-col items-center gap-2 sm:flex-row sm:justify-between">
@@ -160,7 +172,7 @@ export function StatsPagination({
       </div>
 
       <p className="text-xs text-muted" aria-live="polite">
-        {paginationLabel({ ...result, total })}
+        {label}
       </p>
 
       <div className="flex items-center gap-1">
@@ -168,21 +180,21 @@ export function StatsPagination({
           variant="outline"
           size="sm"
           className="h-9 touch-target"
-          disabled={state.page <= 0}
-          onClick={() => onChange({ ...state, page: state.page - 1 })}
+          disabled={page <= 0}
+          onClick={() => onChange({ ...state, page: page - 1 })}
           aria-label="Previous page"
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
         <span className="min-w-[60px] text-center text-xs text-muted">
-          {state.page + 1} / {result.totalPages}
+          {page + 1} / {totalPages}
         </span>
         <Button
           variant="outline"
           size="sm"
           className="h-9 touch-target"
-          disabled={result.atEnd}
-          onClick={() => onChange({ ...state, page: state.page + 1 })}
+          disabled={atEnd}
+          onClick={() => onChange({ ...state, page: page + 1 })}
           aria-label="Next page"
         >
           <ChevronRight className="h-4 w-4" />
@@ -323,7 +335,7 @@ export function PlayerStatsTable({
               return (
                 <tr key={p.playerId} className="hover:bg-muted/20">
                   <td className="px-3 py-2 text-center tnum text-muted">
-                    {page.start + i}
+                    {page.start + i + 1}
                   </td>
                   <td className="px-3 py-2">
                     <Link
@@ -556,7 +568,7 @@ export function TeamStatsTable({
               return (
                 <tr key={team.id} className="hover:bg-muted/20">
                   <td className="px-3 py-2 text-center tnum text-muted">
-                    {page.start + i}
+                    {page.start + i + 1}
                   </td>
                   <td className="px-3 py-2">
                     <Link

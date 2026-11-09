@@ -277,6 +277,7 @@ function FeaturedHero({
             style={{ color: "hsl(var(--gold))" } as React.CSSProperties}
           >
             {formatRaceScore(candidate.raceScore)}
+            <span className="text-xs font-normal text-muted"> /100</span>
           </p>
           <p className="mt-1 text-[10px] uppercase tracking-wide text-muted">
             Race score
@@ -335,7 +336,7 @@ function CompactRow({
   candidate,
   metrics,
   indexes,
-  displayMetrics,
+  displayMetrics: _displayMetrics,
 }: {
   candidate: AwardCandidate;
   metrics: PlayerAwardMetrics | undefined;
@@ -348,7 +349,6 @@ function CompactRow({
   const teamSlug = teamSlugForSeasonTeam(teamId, indexes) ?? undefined;
   const teamName = teamNameForSeasonTeam(teamId, indexes);
   const name = resolveDisplayName(candidate.playerId, indexes);
-  const topStat = displayMetrics[0];
 
   return (
     <li className="flex items-center gap-2.5 rounded-md border border-border/60 bg-card-2/40 p-2.5 transition-colors hover:border-primary/30">
@@ -383,9 +383,10 @@ function CompactRow({
       <div className="shrink-0 text-right">
         <p className="text-display text-sm font-bold tnum text-primary">
           {formatRaceScore(candidate.raceScore)}
+          <span className="text-[9px] font-normal text-muted"> /100</span>
         </p>
         <p className="text-[9px] uppercase tracking-wide text-muted">
-          {topStat ? topStat.label : "Race score"}
+          Race score
         </p>
       </div>
     </li>
