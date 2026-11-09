@@ -152,14 +152,15 @@ function AllStarSelections({
 }: {
   allStarIds: AwardId[];
   races: Map<AwardId, import("@/lib/league/awardRace").AwardRaceResult>;
-  metricsByPlayer: Map<string, import("@/lib/league/awardRace").PlayerAwardMetrics>;
+  metricsByPlayer: Map<
+    string,
+    import("@/lib/league/awardRace").PlayerAwardMetrics
+  >;
   indexes: SnapshotIndexes;
 }) {
   const panels = allStarIds
     .map((id) => races.get(id))
-    .filter(
-      (r): r is ActiveRaceResult => r != null && r.kind === "active",
-    );
+    .filter((r): r is ActiveRaceResult => r != null && r.kind === "active");
   if (panels.length === 0) return null;
 
   return (

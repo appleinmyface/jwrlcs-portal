@@ -78,7 +78,10 @@ export function AllStarPanel({
               <Star className="h-3 w-3" aria-hidden="true" /> Group {groupCode}
             </span>
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-primary"
+                aria-hidden="true"
+              />
               Live projections
             </span>
           </div>
@@ -162,8 +165,7 @@ function AllStarRow({
   const teamId = resolveTeamId(candidate.playerId, indexes);
   const teamSlug = teamSlugForSeasonTeam(teamId, indexes) ?? undefined;
   const teamName = teamNameForSeasonTeam(teamId, indexes);
-  const name =
-    indexes.playersById.get(candidate.playerId)?.display_name ?? "—";
+  const name = indexes.playersById.get(candidate.playerId)?.display_name ?? "—";
   const explanation = buildExplanation(candidate, metrics, award);
 
   return (
@@ -376,8 +378,8 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
           <p className="mb-2">
             Eligibility requires ≥{award.minGames} games across ≥
             {award.minSeries} distinct series, with complete inputs for every
-            weighted metric (shooting-% awards require ≥20 recorded shots).
-            Only published, completed regular-season games count; playoffs,
+            weighted metric (shooting-% awards require ≥20 recorded shots). Only
+            published, completed regular-season games count; playoffs,
             exhibitions, drafts, and spectators are excluded. Approved manual
             and corrected statistics are included. Historical team attribution
             follows each stat row&rsquo;s season team; group membership follows
@@ -388,8 +390,8 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             Tie handling
           </p>
           <p>
-            Selections use full-precision scores (not rounded display values).
-            A tie at the fifth slot is broken deterministically by score, then
+            Selections use full-precision scores (not rounded display values). A
+            tie at the fifth slot is broken deterministically by score, then
             sample size (games), then a stable id order; an exact statistical
             tie is disclosed rather than presented as a performance advantage.
             If fewer than {ALL_STAR_SLOTS} players qualify, the remaining slots

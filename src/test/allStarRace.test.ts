@@ -193,28 +193,38 @@ function buildTwoGroupSnapshot(opts: {
     matches.push(mkMatch(mId, "regular", stA1, stA2, stA1));
     const gId = `gA${s + 1}`;
     games.push(mkGame(gId, mId, stA1, stA2, 3, 2));
-    groupA.slice(0, 3).forEach((p, i) =>
-      stats.push(mkStat(gId, p, stA1, 1 + i + boost(p), 2, 1, 6, 100 + i)),
-    );
-    groupA.slice(3, 6).forEach((p, i) =>
-      stats.push(mkStat(gId, p, stA2, 0 + i + boost(p), 1, 3, 6, 90 + i)),
-    );
+    groupA
+      .slice(0, 3)
+      .forEach((p, i) =>
+        stats.push(mkStat(gId, p, stA1, 1 + i + boost(p), 2, 1, 6, 100 + i)),
+      );
+    groupA
+      .slice(3, 6)
+      .forEach((p, i) =>
+        stats.push(mkStat(gId, p, stA2, 0 + i + boost(p), 1, 3, 6, 90 + i)),
+      );
   }
   for (let s = 0; s < seriesCount; s++) {
     const mId = `MB${s + 1}`;
     matches.push(mkMatch(mId, "regular", stB1, stB2, stB1));
     const gId = `gB${s + 1}`;
     games.push(mkGame(gId, mId, stB1, stB2, 3, 2));
-    groupB.slice(0, 3).forEach((p, i) =>
-      stats.push(mkStat(gId, p, stB1, 1 + i + boost(p), 2, 1, 6, 100 + i)),
-    );
-    groupB.slice(3, 6).forEach((p, i) =>
-      stats.push(mkStat(gId, p, stB2, 0 + i + boost(p), 1, 3, 6, 90 + i)),
-    );
+    groupB
+      .slice(0, 3)
+      .forEach((p, i) =>
+        stats.push(mkStat(gId, p, stB1, 1 + i + boost(p), 2, 1, 6, 100 + i)),
+      );
+    groupB
+      .slice(3, 6)
+      .forEach((p, i) =>
+        stats.push(mkStat(gId, p, stB2, 0 + i + boost(p), 1, 3, 6, 90 + i)),
+      );
   }
 
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
@@ -307,8 +317,12 @@ describe("All-Star race — selections", () => {
       const baseIds = baseA.candidates.map((c) => c.playerId);
       const boostIds = boostA.candidates.map((c) => c.playerId);
       expect(boostIds).toContain("A4");
-      const baseA4 = baseA.candidates.find((c) => c.playerId === "A4")?.raceScore;
-      const boostA4 = boostA.candidates.find((c) => c.playerId === "A4")?.raceScore;
+      const baseA4 = baseA.candidates.find(
+        (c) => c.playerId === "A4",
+      )?.raceScore;
+      const boostA4 = boostA.candidates.find(
+        (c) => c.playerId === "A4",
+      )?.raceScore;
       expect(boostA4!).toBeGreaterThan(baseA4 ?? 0);
       expect(boostIds).not.toEqual(baseIds);
     }

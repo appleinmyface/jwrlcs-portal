@@ -179,7 +179,8 @@ export function computeAllStarRace(
 
   const ranked = assignRanks(inGroup);
   const top = ranked.slice(0, ALL_STAR_SLOTS);
-  const cutoffScore = top.length === ALL_STAR_SLOTS ? top[ALL_STAR_SLOTS - 1].raceScore : null;
+  const cutoffScore =
+    top.length === ALL_STAR_SLOTS ? top[ALL_STAR_SLOTS - 1].raceScore : null;
   const tiedAtCutoff =
     cutoffScore == null
       ? 0

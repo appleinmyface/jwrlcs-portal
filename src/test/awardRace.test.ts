@@ -186,7 +186,7 @@ function buildSnapshot(opts: {
     { id: "P6", mmr: 1250 },
   ];
   const teams = ["T1", "T2"].map(mkTeam);
-  const seasonTeams = teams.map((t) => t.id).map(mkSeasonTeam);
+  const seasonTeams = teams.map((t) => t.id).map((id) => mkSeasonTeam(id));
   const stA = "st-T1";
   const stB = "st-T2";
   const members: PubMembership[] = [];

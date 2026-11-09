@@ -79,7 +79,12 @@ function mkMatch(id: string, homeSt: string, awaySt: string): PubMatch {
     notes: null,
   };
 }
-function mkGame(id: string, matchId: string, blueSt: string, orangeSt: string): PubGame {
+function mkGame(
+  id: string,
+  matchId: string,
+  blueSt: string,
+  orangeSt: string,
+): PubGame {
   return {
     id,
     match_id: matchId,
@@ -97,7 +102,12 @@ function mkGame(id: string, matchId: string, blueSt: string, orangeSt: string): 
     result_source: "manual",
   };
 }
-function mkStat(gameId: string, playerId: string, teamSt: string, goals: number): PubStat {
+function mkStat(
+  gameId: string,
+  playerId: string,
+  teamSt: string,
+  goals: number,
+): PubStat {
   return {
     id: `${gameId}-${playerId}`,
     game_id: gameId,
@@ -155,20 +165,30 @@ function buildTwoGroupSnapshot(): PublicSnapshot {
     matches.push(mkMatch(mId, stA1, stA2));
     const gId = `gA${s + 1}`;
     games.push(mkGame(gId, mId, stA1, stA2));
-    groupA.slice(0, 3).forEach((p, i) => stats.push(mkStat(gId, p, stA1, 1 + i)));
-    groupA.slice(3, 6).forEach((p, i) => stats.push(mkStat(gId, p, stA2, 0 + i)));
+    groupA
+      .slice(0, 3)
+      .forEach((p, i) => stats.push(mkStat(gId, p, stA1, 1 + i)));
+    groupA
+      .slice(3, 6)
+      .forEach((p, i) => stats.push(mkStat(gId, p, stA2, 0 + i)));
   }
   for (let s = 0; s < 10; s++) {
     const mId = `MB${s + 1}`;
     matches.push(mkMatch(mId, stB1, stB2));
     const gId = `gB${s + 1}`;
     games.push(mkGame(gId, mId, stB1, stB2));
-    groupB.slice(0, 3).forEach((p, i) => stats.push(mkStat(gId, p, stB1, 1 + i)));
-    groupB.slice(3, 6).forEach((p, i) => stats.push(mkStat(gId, p, stB2, 0 + i)));
+    groupB
+      .slice(0, 3)
+      .forEach((p, i) => stats.push(mkStat(gId, p, stB1, 1 + i)));
+    groupB
+      .slice(3, 6)
+      .forEach((p, i) => stats.push(mkStat(gId, p, stB2, 0 + i)));
   }
 
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
@@ -222,9 +242,7 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
     // 3 series → no one reaches 10 games → developing, no candidates.
     const snap = buildTwoGroupSnapshot();
     // Keep only 3 series per group (3 games < 10-game minimum) → developing.
-    snap.matches = snap.matches.filter((m) =>
-      /MA[123]$|MB[123]$/.test(m.id),
-    );
+    snap.matches = snap.matches.filter((m) => /MA[123]$|MB[123]$/.test(m.id));
     snap.games = snap.games.filter((g) => /gA[123]$|gB[123]$/.test(g.id));
     const validGameIds = new Set(snap.games.map((g) => g.id));
     snap.stats = snap.stats.filter((s) => validGameIds.has(s.game_id));
@@ -236,6 +254,8 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
     );
     // Both panels still render (section present), with awaiting slots.
     expect(screen.getByText("All-Star Selections")).toBeInTheDocument();
-    expect(screen.getAllByText(/Awaiting eligible player/i).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Awaiting eligible player/i).length,
+    ).toBeGreaterThan(0);
   });
 });
