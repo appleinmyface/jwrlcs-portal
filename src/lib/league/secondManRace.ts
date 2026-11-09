@@ -19,6 +19,7 @@ import type {
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
 import type { ActiveAwardDef } from "@/lib/league/awardRaceConfig";
+import { AWARD_DISPLAY_LIMIT } from "@/lib/league/awardRaceConfig";
 import type {
   AwardCandidate,
   AwardMetricKey,
@@ -186,13 +187,16 @@ export function computeSecondManRace(
   }
 
   const ranked = assignRanks(eligible);
-  const top = ranked.slice(0, 3);
-  const cutoffScore = top.length === 3 ? top[2].raceScore : null;
+  const top = ranked.slice(0, AWARD_DISPLAY_LIMIT);
+  const cutoffScore =
+    top.length === AWARD_DISPLAY_LIMIT
+      ? top[AWARD_DISPLAY_LIMIT - 1].raceScore
+      : null;
   const tiedAtCutoff =
     cutoffScore == null
       ? 0
       : ranked
-          .slice(3)
+          .slice(AWARD_DISPLAY_LIMIT)
           .filter((r) => Math.abs(r.raceScore - cutoffScore) < 1e-12).length;
 
   return {

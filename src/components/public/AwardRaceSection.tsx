@@ -253,8 +253,10 @@ function QualificationDisclosure() {
           Race scores are tie-aware percentiles within each award&rsquo;s
           qualified season population. Equal scores share rank; alphabetical
           order is only a stable display order, never a performance tiebreaker.
-          Up to three candidates are shown per award; ties at the cutoff are
-          disclosed.
+          Up to five candidates are shown per award; ties at the cutoff are
+          disclosed. Scores are computed against the full eligible population
+          before the display limit is applied, so the number shown never
+          changes anyone&rsquo;s score.
         </p>
         <p>
           Best Second Man additionally requires a genuine season roster / MMR

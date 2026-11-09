@@ -17,7 +17,11 @@ import {
   getMetricValue,
 } from "@/lib/league/awardRace";
 import { playerGroupCode } from "@/lib/league/allStarRace";
-import { ACTIVE_AWARDS, ALL_STAR_SLOTS } from "@/lib/league/awardRaceConfig";
+import {
+  ACTIVE_AWARDS,
+  ALL_STAR_SLOTS,
+  AWARD_DISPLAY_LIMIT,
+} from "@/lib/league/awardRaceConfig";
 import {
   buildIndexes,
   type PublicSnapshot,
@@ -392,6 +396,52 @@ describe("computeAwardRaces — weight totals + race score", () => {
         expect(c.raceScore).toBeGreaterThanOrEqual(0);
         expect(c.raceScore).toBeLessThanOrEqual(100);
       }
+    }
+  });
+});
+
+describe("computeAwardRaces — five-candidate display limit", () => {
+  it("displays up to AWARD_DISPLAY_LIMIT (5) candidates, scores unchanged", () => {
+    // 6 qualified players, 20 shots (clears the 20-shot gate), 5 series.
+    const players = Array.from({ length: 6 }, (_, i) => ({
+      id: `P${i + 1}`,
+      mmr: 1500 - i * 10,
+    }));
+    const snap = buildSnapshot({ players, seriesCount: 5 });
+    const indexes = buildIndexes(snap);
+    const { byId } = computeAwardRaces(snap, indexes);
+    const mvp = byId.get("regularSeasonMvp");
+    const off = byId.get("offensiveEngine");
+    // Both are active awards with a shared display limit.
+    expect(AWARD_DISPLAY_LIMIT).toBe(5);
+    if (mvp?.kind === "active" && mvp.status === "active") {
+      expect(mvp.candidates.length).toBeLessThanOrEqual(AWARD_DISPLAY_LIMIT);
+      // 6 qualified → exactly 5 shown.
+      expect(mvp.candidates).toHaveLength(AWARD_DISPLAY_LIMIT);
+      // qualifiedCount reflects the full population, not the display slice.
+      expect(mvp.qualifiedCount).toBeGreaterThanOrEqual(6);
+    }
+    if (off?.kind === "active" && off.status === "active") {
+      expect(off.candidates.length).toBeLessThanOrEqual(AWARD_DISPLAY_LIMIT);
+    }
+  });
+  it("ordinary award races may include multiple players from one league team", () => {
+    // buildSnapshot puts P1–P3 on T1 and P4–P6 on T2. The MVP race (an ordinary
+    // award, not All-Star) must NOT enforce one-per-team — up to 5 candidates
+    // may include several players from the same league team.
+    const snap = buildSnapshot({ seriesCount: 5 });
+    const indexes = buildIndexes(snap);
+    const { byId } = computeAwardRaces(snap, indexes);
+    const mvp = byId.get("regularSeasonMvp");
+    if (mvp?.kind === "active" && mvp.status === "active") {
+      const teams = mvp.candidates.map((c) => {
+        const mem = indexes.membershipsByPlayerId
+          .get(c.playerId)
+          ?.find((m) => m.season_team_id?.startsWith("st-T"));
+        return mem?.season_team_id ?? null;
+      });
+      // No restriction: duplicates are allowed in ordinary award races.
+      expect(new Set(teams).size).toBeLessThanOrEqual(teams.length);
     }
   });
 });

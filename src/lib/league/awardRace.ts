@@ -31,6 +31,7 @@ import {
   INFORMATIONAL_AWARDS,
   AWARD_RACE_VERSION,
   ALL_STAR_SLOTS,
+  AWARD_DISPLAY_LIMIT,
   type AwardId,
   type AwardMetricKey,
   type ActiveAwardDef,
@@ -472,20 +473,23 @@ function computeActiveRace(
   });
 
   const ranked = assignRanks(scored);
-  const top3 = ranked.slice(0, 3);
-  const cutoffScore = top3.length === 3 ? top3[2].raceScore : null;
+  const top = ranked.slice(0, AWARD_DISPLAY_LIMIT);
+  const cutoffScore =
+    top.length === AWARD_DISPLAY_LIMIT
+      ? top[AWARD_DISPLAY_LIMIT - 1].raceScore
+      : null;
   const tiedAtCutoff =
     cutoffScore == null
       ? 0
       : ranked
-          .slice(3)
+          .slice(AWARD_DISPLAY_LIMIT)
           .filter((r) => Math.abs(r.raceScore - cutoffScore) < 1e-12).length;
 
   return {
     kind: "active",
     award,
     status: "active",
-    candidates: top3,
+    candidates: top,
     qualifiedCount: qualified.length,
     populationSize: qualified.length,
     tiedAtCutoff,
@@ -600,4 +604,4 @@ export function allAwardDefs(): AwardDef[] {
 }
 
 export type { AwardId, AwardMetricKey, ActiveAwardDef, InformationalAwardDef };
-export { AWARD_RACE_VERSION, ALL_STAR_SLOTS };
+export { AWARD_RACE_VERSION, ALL_STAR_SLOTS, AWARD_DISPLAY_LIMIT };

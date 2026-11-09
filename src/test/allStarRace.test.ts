@@ -8,8 +8,15 @@
  */
 import { describe, it, expect } from "vitest";
 import { computeAwardRaces } from "@/lib/league/awardRace";
-import { playerGroupCode } from "@/lib/league/allStarRace";
-import { ACTIVE_AWARDS, ALL_STAR_SLOTS } from "@/lib/league/awardRaceConfig";
+import {
+  playerGroupCode,
+  playerLeagueTeamId,
+} from "@/lib/league/allStarRace";
+import {
+  ACTIVE_AWARDS,
+  ALL_STAR_SLOTS,
+  AWARD_DISPLAY_LIMIT,
+} from "@/lib/league/awardRaceConfig";
 import {
   buildIndexes,
   type PublicSnapshot,
@@ -153,33 +160,48 @@ function mkMembership(playerId: string, st: string): PubMembership {
 }
 
 /**
- * Two-group snapshot: Group A (TA1/TA2, players A1–A6) and Group B (TB1/TB2,
- * players B1–B6). 6 shots/game × 5 series = 30 shots clears the 20-shot gate.
+ * Two-group snapshot: Group A (TA1–TA5, players A1–A15) and Group B (TB1–TB5,
+ * players B1–B15). Five league teams per group, three players per team, so the
+ * one-per-league-team All-Star rule can select up to five distinct teams.
+ * 6 shots/game × 10 series = 60 shots clears the 20-shot gate; 10 games clears
+ * minGames. Player `i` on team `t` gets goals = (t + 1) + i, so each team's top
+ * scorer has a distinct goal total and the five selections land in distinct
+ * rank positions (1–5).
  */
 function buildTwoGroupSnapshot(opts: {
   seriesCount?: number;
   boostPlayer?: { id: string; extraGoals: number };
 }): PublicSnapshot {
-  const seriesCount = opts.seriesCount ?? 5;
-  const groupA = ["A1", "A2", "A3", "A4", "A5", "A6"];
-  const groupB = ["B1", "B2", "B3", "B4", "B5", "B6"];
+  const seriesCount = opts.seriesCount ?? 10;
+  const groupA = Array.from({ length: 15 }, (_, k) => `A${k + 1}`);
+  const groupB = Array.from({ length: 15 }, (_, k) => `B${k + 1}`);
   const allPlayers = [...groupA, ...groupB];
-  const teams = ["TA1", "TA2", "TB1", "TB2"].map(mkTeam);
+  const teams = ["TA1", "TA2", "TA3", "TA4", "TA5", "TB1", "TB2", "TB3", "TB4", "TB5"].map(
+    mkTeam,
+  );
   const seasonTeams = [
     mkSeasonTeam("TA1", "A"),
     mkSeasonTeam("TA2", "A"),
+    mkSeasonTeam("TA3", "A"),
+    mkSeasonTeam("TA4", "A"),
+    mkSeasonTeam("TA5", "A"),
     mkSeasonTeam("TB1", "B"),
     mkSeasonTeam("TB2", "B"),
+    mkSeasonTeam("TB3", "B"),
+    mkSeasonTeam("TB4", "B"),
+    mkSeasonTeam("TB5", "B"),
   ];
-  const stA1 = "st-TA1";
-  const stA2 = "st-TA2";
-  const stB1 = "st-TB1";
-  const stB2 = "st-TB2";
+  const stA = ["st-TA1", "st-TA2", "st-TA3", "st-TA4", "st-TA5"];
+  const stB = ["st-TB1", "st-TB2", "st-TB3", "st-TB4", "st-TB5"];
   const members: PubMembership[] = [];
-  groupA.slice(0, 3).forEach((p) => members.push(mkMembership(p, stA1)));
-  groupA.slice(3, 6).forEach((p) => members.push(mkMembership(p, stA2)));
-  groupB.slice(0, 3).forEach((p) => members.push(mkMembership(p, stB1)));
-  groupB.slice(3, 6).forEach((p) => members.push(mkMembership(p, stB2)));
+  groupA.forEach((p, k) => {
+    const teamIdx = Math.floor(k / 3);
+    members.push(mkMembership(p, stA[teamIdx]));
+  });
+  groupB.forEach((p, k) => {
+    const teamIdx = Math.floor(k / 3);
+    members.push(mkMembership(p, stB[teamIdx]));
+  });
 
   const matches: PubMatch[] = [];
   const games: PubGame[] = [];
@@ -189,36 +211,34 @@ function buildTwoGroupSnapshot(opts: {
     opts.boostPlayer?.id === p ? opts.boostPlayer!.extraGoals : 0;
 
   for (let s = 0; s < seriesCount; s++) {
-    const mId = `MA${s + 1}`;
-    matches.push(mkMatch(mId, "regular", stA1, stA2, stA1));
-    const gId = `gA${s + 1}`;
-    games.push(mkGame(gId, mId, stA1, stA2, 3, 2));
-    groupA
-      .slice(0, 3)
-      .forEach((p, i) =>
-        stats.push(mkStat(gId, p, stA1, 1 + i + boost(p), 2, 1, 6, 100 + i)),
-      );
-    groupA
-      .slice(3, 6)
-      .forEach((p, i) =>
-        stats.push(mkStat(gId, p, stA2, 0 + i + boost(p), 1, 3, 6, 90 + i)),
-      );
+    for (let t = 0; t < 5; t++) {
+      const opp = (t + 1) % 5;
+      const mId = `MA${t}-${s + 1}`;
+      matches.push(mkMatch(mId, "regular", stA[t], stA[opp], stA[t]));
+      const gId = `gA${t}-${s + 1}`;
+      games.push(mkGame(gId, mId, stA[t], stA[opp], 3, 2));
+      for (let i = 0; i < 3; i++) {
+        const p = groupA[t * 3 + i];
+        stats.push(
+          mkStat(gId, p, stA[t], (t + 1) + i + boost(p), 2, 1, 6, 100 + i + t),
+        );
+      }
+    }
   }
   for (let s = 0; s < seriesCount; s++) {
-    const mId = `MB${s + 1}`;
-    matches.push(mkMatch(mId, "regular", stB1, stB2, stB1));
-    const gId = `gB${s + 1}`;
-    games.push(mkGame(gId, mId, stB1, stB2, 3, 2));
-    groupB
-      .slice(0, 3)
-      .forEach((p, i) =>
-        stats.push(mkStat(gId, p, stB1, 1 + i + boost(p), 2, 1, 6, 100 + i)),
-      );
-    groupB
-      .slice(3, 6)
-      .forEach((p, i) =>
-        stats.push(mkStat(gId, p, stB2, 0 + i + boost(p), 1, 3, 6, 90 + i)),
-      );
+    for (let t = 0; t < 5; t++) {
+      const opp = (t + 1) % 5;
+      const mId = `MB${t}-${s + 1}`;
+      matches.push(mkMatch(mId, "regular", stB[t], stB[opp], stB[t]));
+      const gId = `gB${t}-${s + 1}`;
+      games.push(mkGame(gId, mId, stB[t], stB[opp], 3, 2));
+      for (let i = 0; i < 3; i++) {
+        const p = groupB[t * 3 + i];
+        stats.push(
+          mkStat(gId, p, stB[t], (t + 1) + i + boost(p), 2, 1, 6, 100 + i + t),
+        );
+      }
+    }
   }
 
   return {
@@ -286,18 +306,24 @@ describe("All-Star race — selections", () => {
     }
   });
 
-  it("selection positions are 1–5 in score order", () => {
+  it("selection positions are in score order with five distinct teams", () => {
     const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
     const indexes = buildIndexes(snap);
     const { byId } = computeAwardRaces(snap, indexes);
     const a = byId.get("allStarGroupA");
     if (a?.kind === "active") {
-      expect(a.candidates.map((c) => c.rank)).toEqual([1, 2, 3, 4, 5]);
+      expect(a.candidates).toHaveLength(ALL_STAR_SLOTS);
+      // Selections are in non-increasing score order.
       for (let i = 1; i < a.candidates.length; i++) {
         expect(a.candidates[i].raceScore).toBeLessThanOrEqual(
           a.candidates[i - 1].raceScore,
         );
       }
+      // Each selection comes from a distinct league team.
+      const teams = a.candidates.map((c) =>
+        playerLeagueTeamId(c.playerId, indexes),
+      );
+      expect(new Set(teams).size).toBe(ALL_STAR_SLOTS);
     }
   });
 
@@ -329,29 +355,41 @@ describe("All-Star race — selections", () => {
   });
 
   it("discloses a tie at the fifth slot without inventing an ordering advantage", () => {
-    const players = ["A1", "A2", "A3", "A4", "A5", "A6"].map((id) => ({
-      id,
-      mmr: 1500,
-    }));
-    const teams = ["TA1", "TA2"].map(mkTeam);
-    const seasonTeams = [mkSeasonTeam("TA1", "A"), mkSeasonTeam("TA2", "A")];
-    const stA1 = "st-TA1";
-    const stA2 = "st-TA2";
+    // Six league teams in Group A, three players per team, identical stats.
+    // Each team's top scorer ties on score → six players tie for the top six
+    // score slots → five selected (one per team), one more shares the cutoff
+    // score → tiedAtCutoff >= 1.
+    const teamRosters = [
+      ["A1", "A2", "A3"],
+      ["A4", "A5", "A6"],
+      ["A7", "A8", "A9"],
+      ["A10", "A11", "A12"],
+      ["A13", "A14", "A15"],
+      ["A16", "A17", "A18"],
+    ];
+    const players = teamRosters.flat().map((id) => ({ id, mmr: 1500 }));
+    const teams = teamRosters.map((_, t) => mkTeam(`TA${t + 1}`));
+    const seasonTeams = teams.map((t) => mkSeasonTeam(t.id, "A"));
+    const sts = teams.map((t) => `st-${t.id}`);
     const members: PubMembership[] = [];
-    players.slice(0, 3).forEach((p) => members.push(mkMembership(p.id, stA1)));
-    players.slice(3, 6).forEach((p) => members.push(mkMembership(p.id, stA2)));
+    teamRosters.forEach((roster, t) => {
+      roster.forEach((p) => members.push(mkMembership(p, sts[t])));
+    });
     const matches: PubMatch[] = [];
     const games: PubGame[] = [];
     const stats: PubStat[] = [];
     for (let s = 0; s < 10; s++) {
-      const mId = `M${s + 1}`;
-      matches.push(mkMatch(mId, "regular", stA1, stA2, stA1));
-      const gId = `g${s + 1}`;
-      games.push(mkGame(gId, mId, stA1, stA2, 2, 1));
-      players.forEach((p) => {
-        const st = members.find((m) => m.player_id === p.id)!.season_team_id;
-        stats.push(mkStat(gId, p.id, st, 1, 1, 1, 6, 100));
-      });
+      for (let t = 0; t < 6; t++) {
+        const opp = (t + 1) % 6;
+        const mId = `M${t}-${s + 1}`;
+        matches.push(mkMatch(mId, "regular", sts[t], sts[opp], sts[t]));
+        const gId = `g${t}-${s + 1}`;
+        games.push(mkGame(gId, mId, sts[t], sts[opp], 2, 1));
+        for (let i = 0; i < 3; i++) {
+          const p = teamRosters[t][i];
+          stats.push(mkStat(gId, p, sts[t], 1 + i, 1, 1, 6, 100 + i));
+        }
+      }
     }
     const snap: PublicSnapshot = {
       seasons: [{ id: "s1", name: "S8", season_number: 8, status: "active" }],
@@ -372,6 +410,31 @@ describe("All-Star race — selections", () => {
     if (a?.kind === "active") {
       expect(a.tiedAtCutoff).toBeGreaterThanOrEqual(1);
       expect(a.missingData).toContain("tie");
+    }
+  });
+
+  it("enforces maximum one player per league team in All-Star selection", () => {
+    // Three players on one league team occupy the top three score spots; only
+    // the first is selected, then the walk reaches lower-ranked players from
+    // other teams to fill four more distinct-team slots.
+    const snap = buildTwoGroupSnapshot({
+      boostPlayer: { id: "A1", extraGoals: 50 },
+    });
+    const indexes = buildIndexes(snap);
+    const { byId } = computeAwardRaces(snap, indexes);
+    const a = byId.get("allStarGroupA");
+    if (a?.kind === "active") {
+      expect(a.candidates).toHaveLength(ALL_STAR_SLOTS);
+      // A1, A2, A3 all play for st-TA1 (team TA1). At most one of them is
+      // selected; the other four selections come from TA2–TA5.
+      const ta1Selected = a.candidates.filter(
+        (c) => playerLeagueTeamId(c.playerId, indexes) === "TA1",
+      );
+      expect(ta1Selected.length).toBeLessThanOrEqual(1);
+      const teamsSelected = a.candidates.map((c) =>
+        playerLeagueTeamId(c.playerId, indexes),
+      );
+      expect(new Set(teamsSelected).size).toBe(ALL_STAR_SLOTS);
     }
   });
 

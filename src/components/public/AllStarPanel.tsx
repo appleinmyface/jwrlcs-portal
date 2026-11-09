@@ -95,6 +95,9 @@ export function AllStarPanel({
             Top {ALL_STAR_SLOTS} eligible players · {filled.length} qualified so
             far
           </p>
+          <p className="mt-1.5 text-[11px] font-medium text-foreground/80">
+            Five players per group. Maximum one player per league team.
+          </p>
         </div>
       </header>
 
@@ -373,7 +376,7 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             selected.
           </p>
           <p className="mb-1.5 font-semibold text-foreground/90">
-            Eligibility & scope
+            Eligibility &amp; scope
           </p>
           <p className="mb-2">
             Eligibility requires ≥{award.minGames} games across ≥
@@ -382,9 +385,22 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             published, completed regular-season games count; playoffs,
             exhibitions, drafts, and spectators are excluded. Approved manual
             and corrected statistics are included. Historical team attribution
-            follows each stat row&rsquo;s season team; group membership follows
-            the selected season&rsquo;s authoritative roster. Search, team
-            filters, and week filters do not change these selections.
+            follows each stat row&rsquo;s season team; group membership and the
+            one-per-league-team representation limit follow the selected
+            season&rsquo;s authoritative roster. Search, team filters, and week
+            filters do not change these selections.
+          </p>
+          <p className="mb-1.5 font-semibold text-foreground/90">
+            Representation rule
+          </p>
+          <p className="mb-2">
+            Five players per group, with a maximum of one player from each
+            league team. The full ranked group list is walked in score order
+            and a player is selected only when their league team is not already
+            represented; this continues until five distinct league teams are
+            represented or eligible candidates are exhausted. Eligibility is
+            never lowered and the representation limit is never violated to
+            fill a slot.
           </p>
           <p className="mb-1.5 font-semibold text-foreground/90">
             Tie handling

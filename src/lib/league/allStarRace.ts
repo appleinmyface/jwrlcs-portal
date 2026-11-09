@@ -25,6 +25,10 @@ import type {
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
 import type { ActiveAwardDef } from "@/lib/league/awardRaceConfig";
+import {
+  ALL_STAR_SLOTS,
+  AWARD_DISPLAY_LIMIT,
+} from "@/lib/league/awardRaceConfig";
 import type {
   AwardCandidate,
   AwardMetricKey,
@@ -32,7 +36,6 @@ import type {
   ActiveRaceResult,
 } from "@/lib/league/awardRace";
 import { getMetricValue, tieAwarePercentile } from "@/lib/league/awardRace";
-import { ALL_STAR_SLOTS } from "@/lib/league/awardRaceConfig";
 
 /** Resolve a player's authoritative group code ("A" | "B" | null). */
 export function playerGroupCode(
@@ -49,6 +52,28 @@ export function playerGroupCode(
   const st = indexes.seasonTeamsById.get(seasonTeamId);
   const code = (st?.group_code ?? "").trim().toUpperCase();
   return code === "A" || code === "B" ? code : null;
+}
+
+/**
+ * Resolve a player's authoritative league team id (the global `teams.id`
+ * behind their current active season team, NOT the season_team_id). Used for
+ * the All-Star "maximum one player per league team" representation rule.
+ * Returns null when the player has no active roster membership or the season
+ * team's underlying team cannot be resolved.
+ */
+export function playerLeagueTeamId(
+  playerId: string,
+  indexes: SnapshotIndexes,
+): string | null {
+  const mems = indexes.membershipsByPlayerId.get(playerId) ?? [];
+  const active = mems
+    .filter((m) => (m.membership_status ?? "").toLowerCase() === "active")
+    .filter((m) => m.ended_at === null)
+    .sort((a, b) => (b.joined_at ?? "").localeCompare(a.joined_at ?? ""));
+  const seasonTeamId = active[0]?.season_team_id ?? null;
+  if (!seasonTeamId) return null;
+  const st = indexes.seasonTeamsById.get(seasonTeamId);
+  return st?.team_id ?? null;
 }
 
 /** Assign shared ranks (1, 2, 2, 4…) by descending score. */
@@ -178,26 +203,60 @@ export function computeAllStarRace(
   }
 
   const ranked = assignRanks(inGroup);
-  const top = ranked.slice(0, ALL_STAR_SLOTS);
+
+  // 4. Representation walk: walk the full ranked Group list IN ORDER and select
+  //    a player ONLY when their league team (teams.id) is not already
+  //    represented in this group's panel. Continue until ALL_STAR_SLOTS
+  //    distinct league teams are represented OR eligible candidates are
+  //    exhausted. We do NOT take the top five by score and then remove
+  //    duplicate teams — that would leave avoidable empty slots. Each selected
+  //    player appears exactly once; a player can only belong to one group.
+  const representedTeams = new Set<string>();
+  const selected: typeof ranked = [];
+  for (const cand of ranked) {
+    if (selected.length >= ALL_STAR_SLOTS) break;
+    const teamId = playerLeagueTeamId(cand.playerId, indexes);
+    if (teamId == null) continue; // unresolved team membership — not selected
+    if (representedTeams.has(teamId)) continue;
+    representedTeams.add(teamId);
+    selected.push(cand);
+  }
+
+  // The cutoff score is the score of the last selected slot. A tie at the
+  // cutoff is any unselected group candidate sharing that score (the
+  // representation walk may have skipped a higher-scoring player from an
+  // already-represented team, so this is informational about the fifth
+  // SELECTED slot, not about the raw score ranking).
   const cutoffScore =
-    top.length === ALL_STAR_SLOTS ? top[ALL_STAR_SLOTS - 1].raceScore : null;
+    selected.length === ALL_STAR_SLOTS
+      ? selected[ALL_STAR_SLOTS - 1].raceScore
+      : null;
   const tiedAtCutoff =
     cutoffScore == null
       ? 0
       : ranked
-          .slice(ALL_STAR_SLOTS)
+          .filter((r) => !selected.includes(r))
           .filter((r) => Math.abs(r.raceScore - cutoffScore) < 1e-12).length;
 
+  // Distinct league teams with ≥1 eligible candidate in this group.
+  const eligibleTeamCount = new Set(
+    inGroup
+      .map((c) => playerLeagueTeamId(c.playerId, indexes))
+      .filter((id): id is string => id != null),
+  ).size;
+
   const status: ActiveRaceResult["status"] =
-    inGroup.length >= ALL_STAR_SLOTS ? "active" : "developing";
+    selected.length >= ALL_STAR_SLOTS ? "active" : "developing";
 
   const missingData =
-    inGroup.length < ALL_STAR_SLOTS
-      ? `Limited field — ${inGroup.length} eligible Group ${groupCode} candidate${
-          inGroup.length === 1 ? "" : "s"
-        } so far. ${ALL_STAR_SLOTS - inGroup.length} slot${
-          ALL_STAR_SLOTS - inGroup.length === 1 ? "" : "s"
-        } remain awaiting an eligible player.`
+    selected.length < ALL_STAR_SLOTS
+      ? `Limited field — ${selected.length} selection${
+          selected.length === 1 ? "" : "s"
+        } from ${eligibleTeamCount} eligible league team${
+          eligibleTeamCount === 1 ? "" : "s"
+        } in Group ${groupCode}. ${ALL_STAR_SLOTS - selected.length} slot${
+          ALL_STAR_SLOTS - selected.length === 1 ? "" : "s"
+        } remain awaiting an eligible player from an unrepresented league team.`
       : tiedAtCutoff > 0
         ? `Exact tie at the fifth slot — ${tiedAtCutoff} more candidate${
             tiedAtCutoff === 1 ? "" : "s"
@@ -208,7 +267,7 @@ export function computeAllStarRace(
     kind: "active",
     award,
     status,
-    candidates: top,
+    candidates: selected,
     qualifiedCount: inGroup.length,
     populationSize: mvpPopulationSize,
     tiedAtCutoff,

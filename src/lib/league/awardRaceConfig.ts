@@ -140,6 +140,17 @@ export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
  */
 export const ALL_STAR_SLOTS = 5;
 
+/**
+ * Shared display limit for ordinary ranked award races (MVP, Offensive Engine,
+ * Defensive Player, Best Playmaker, Best Second Man, …). Up to this many
+ * qualifying candidates are shown per card. Scores are always computed against
+ * the full eligible population BEFORE this limit is applied, so changing the
+ * number displayed never changes anyone's score. Ordinary award races may
+ * include multiple players from the same league team; only All-Star selection
+ * enforces one-per-team representation.
+ */
+export const AWARD_DISPLAY_LIMIT = 5;
+
 /** Active, ranked award definitions (weights must each sum to 100). */
 export const ACTIVE_AWARDS: ActiveAwardDef[] = [
   {

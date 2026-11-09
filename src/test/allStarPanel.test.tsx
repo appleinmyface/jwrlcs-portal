@@ -136,53 +136,65 @@ function mkMembership(playerId: string, st: string): PubMembership {
 }
 
 function buildTwoGroupSnapshot(): PublicSnapshot {
-  const groupA = ["A1", "A2", "A3", "A4", "A5", "A6"];
-  const groupB = ["B1", "B2", "B3", "B4", "B5", "B6"];
+  const groupA = Array.from({ length: 15 }, (_, k) => `A${k + 1}`);
+  const groupB = Array.from({ length: 15 }, (_, k) => `B${k + 1}`);
   const allPlayers = [...groupA, ...groupB];
-  const teams = ["TA1", "TA2", "TB1", "TB2"].map(mkTeam);
+  const teams = ["TA1", "TA2", "TA3", "TA4", "TA5", "TB1", "TB2", "TB3", "TB4", "TB5"].map(
+    mkTeam,
+  );
   const seasonTeams = [
     mkSeasonTeam("TA1", "A"),
     mkSeasonTeam("TA2", "A"),
+    mkSeasonTeam("TA3", "A"),
+    mkSeasonTeam("TA4", "A"),
+    mkSeasonTeam("TA5", "A"),
     mkSeasonTeam("TB1", "B"),
     mkSeasonTeam("TB2", "B"),
+    mkSeasonTeam("TB3", "B"),
+    mkSeasonTeam("TB4", "B"),
+    mkSeasonTeam("TB5", "B"),
   ];
-  const stA1 = "st-TA1";
-  const stA2 = "st-TA2";
-  const stB1 = "st-TB1";
-  const stB2 = "st-TB2";
+  const stA = ["st-TA1", "st-TA2", "st-TA3", "st-TA4", "st-TA5"];
+  const stB = ["st-TB1", "st-TB2", "st-TB3", "st-TB4", "st-TB5"];
   const members: PubMembership[] = [];
-  groupA.slice(0, 3).forEach((p) => members.push(mkMembership(p, stA1)));
-  groupA.slice(3, 6).forEach((p) => members.push(mkMembership(p, stA2)));
-  groupB.slice(0, 3).forEach((p) => members.push(mkMembership(p, stB1)));
-  groupB.slice(3, 6).forEach((p) => members.push(mkMembership(p, stB2)));
+  groupA.forEach((p, k) => {
+    const t = Math.floor(k / 3);
+    members.push(mkMembership(p, stA[t]));
+  });
+  groupB.forEach((p, k) => {
+    const t = Math.floor(k / 3);
+    members.push(mkMembership(p, stB[t]));
+  });
 
   const matches: PubMatch[] = [];
   const games: PubGame[] = [];
   const stats: PubStat[] = [];
-  // 10 series per group, 6 shots/game = 60 shots (clears 20-shot gate, 10 games clears minGames).
+  // 10 series per team pairing, 6 shots/game = 60 shots (clears 20-shot gate).
   for (let s = 0; s < 10; s++) {
-    const mId = `MA${s + 1}`;
-    matches.push(mkMatch(mId, stA1, stA2));
-    const gId = `gA${s + 1}`;
-    games.push(mkGame(gId, mId, stA1, stA2));
-    groupA
-      .slice(0, 3)
-      .forEach((p, i) => stats.push(mkStat(gId, p, stA1, 1 + i)));
-    groupA
-      .slice(3, 6)
-      .forEach((p, i) => stats.push(mkStat(gId, p, stA2, 0 + i)));
+    for (let t = 0; t < 5; t++) {
+      const opp = (t + 1) % 5;
+      const mId = `MA${t}-${s + 1}`;
+      matches.push(mkMatch(mId, stA[t], stA[opp]));
+      const gId = `gA${t}-${s + 1}`;
+      games.push(mkGame(gId, mId, stA[t], stA[opp]));
+      for (let i = 0; i < 3; i++) {
+        const p = groupA[t * 3 + i];
+        stats.push(mkStat(gId, p, stA[t], (t + 1) + i));
+      }
+    }
   }
   for (let s = 0; s < 10; s++) {
-    const mId = `MB${s + 1}`;
-    matches.push(mkMatch(mId, stB1, stB2));
-    const gId = `gB${s + 1}`;
-    games.push(mkGame(gId, mId, stB1, stB2));
-    groupB
-      .slice(0, 3)
-      .forEach((p, i) => stats.push(mkStat(gId, p, stB1, 1 + i)));
-    groupB
-      .slice(3, 6)
-      .forEach((p, i) => stats.push(mkStat(gId, p, stB2, 0 + i)));
+    for (let t = 0; t < 5; t++) {
+      const opp = (t + 1) % 5;
+      const mId = `MB${t}-${s + 1}`;
+      matches.push(mkMatch(mId, stB[t], stB[opp]));
+      const gId = `gB${t}-${s + 1}`;
+      games.push(mkGame(gId, mId, stB[t], stB[opp]));
+      for (let i = 0; i < 3; i++) {
+        const p = groupB[t * 3 + i];
+        stats.push(mkStat(gId, p, stB[t], (t + 1) + i));
+      }
+    }
   }
 
   return {
@@ -239,11 +251,11 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
   });
 
   it("renders unfilled slots when fewer than five qualify", () => {
-    // 3 series → no one reaches 10 games → developing, no candidates.
+    // Keep only 2 series per team pairing (2 games < 10-game minimum) →
+    // no MVP-qualified players → developing, awaiting slots.
     const snap = buildTwoGroupSnapshot();
-    // Keep only 3 series per group (3 games < 10-game minimum) → developing.
-    snap.matches = snap.matches.filter((m) => /MA[123]$|MB[123]$/.test(m.id));
-    snap.games = snap.games.filter((g) => /gA[123]$|gB[123]$/.test(g.id));
+    snap.matches = snap.matches.filter((m) => /-([12])$/.test(m.id));
+    snap.games = snap.games.filter((g) => /-([12])$/.test(g.id));
     const validGameIds = new Set(snap.games.map((g) => g.id));
     snap.stats = snap.stats.filter((s) => validGameIds.has(s.game_id));
     const indexes = buildIndexes(snap);
