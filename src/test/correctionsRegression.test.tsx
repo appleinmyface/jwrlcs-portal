@@ -94,9 +94,7 @@ const candidate: AwardCandidate = {
   playerId: "p1",
   rank: 1,
   raceScore: 85.0,
-  topContributors: [
-    { label: "Goals / Game", weight: 25, value: 1.8, pct: 80 },
-  ],
+  topContributors: [{ label: "Goals / Game", weight: 25, value: 1.8, pct: 80 }],
   games: 12,
   series: 4,
 };
@@ -110,8 +108,18 @@ const award: ActiveAwardDef = {
   minGames: 10,
   minSeries: 3,
   metrics: [
-    { key: "goalsPerGame", label: "Goals / Game", weight: 40, direction: "higher" },
-    { key: "shotsPerGame", label: "Shots / Game", weight: 25, direction: "higher" },
+    {
+      key: "goalsPerGame",
+      label: "Goals / Game",
+      weight: 40,
+      direction: "higher",
+    },
+    {
+      key: "shotsPerGame",
+      label: "Shots / Game",
+      weight: 25,
+      direction: "higher",
+    },
     {
       key: "shootingPct",
       label: "Shooting %",
@@ -119,7 +127,12 @@ const award: ActiveAwardDef = {
       direction: "higher",
       minSamples: 20,
     },
-    { key: "assistsPerGame", label: "Assists / Game", weight: 15, direction: "higher" },
+    {
+      key: "assistsPerGame",
+      label: "Assists / Game",
+      weight: 15,
+      direction: "higher",
+    },
   ],
 };
 

@@ -141,9 +141,7 @@ export function StatsPagination({
   const atEnd = page >= totalPages - 1;
   const pageSizeLabel = state.pageSize === 0 ? "All" : String(state.pageSize);
   const label =
-    total === 0
-      ? "Showing 0 of 0"
-      : `Showing ${start + 1}–${end} of ${total}`;
+    total === 0 ? "Showing 0 of 0" : `Showing ${start + 1}–${end} of ${total}`;
 
   return (
     <div className="mt-3 flex flex-col items-center gap-2 sm:flex-row sm:justify-between">
