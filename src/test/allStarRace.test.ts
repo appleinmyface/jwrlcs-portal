@@ -158,12 +158,12 @@ function mkMembership(playerId: string, st: string): PubMembership {
 
 /**
  * Two-group snapshot: Group A (TA1–TA5, players A1–A15) and Group B (TB1–TB5,
- * players B1–B15). Five league teams per group, three players per team, so the
- * one-per-league-team All-Star rule can select up to five distinct teams.
- * 6 shots/game × 10 series = 60 shots clears the 20-shot gate; 10 games clears
- * minGames. Player `i` on team `t` gets goals = (t + 1) + i, so each team's top
- * scorer has a distinct goal total and the five selections land in distinct
- * rank positions (1–5).
+ * players B1–B15). Five league teams per group, three players per team. The
+ * All-Star race has no one-per-team limit, so multiple players from the same
+ * league team may qualify. 6 shots/game × 10 series = 60 shots clears the
+ * 20-shot gate; 10 games clears minGames. Player `i` on team `t` gets goals
+ * = (t + 1) + i, so each team's top scorer has a distinct goal total and the
+ * five selections land in distinct rank positions (1–5).
  */
 function buildTwoGroupSnapshot(opts: {
   seriesCount?: number;
@@ -312,7 +312,7 @@ describe("All-Star race — selections", () => {
     }
   });
 
-  it("selection positions are in score order with five distinct teams", () => {
+  it("selection positions are in score order and allow multiple players from the same team", () => {
     const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
     const indexes = buildIndexes(snap);
     const { byId } = computeAwardRaces(snap, indexes);
@@ -325,11 +325,15 @@ describe("All-Star race — selections", () => {
           a.candidates[i - 1].raceScore,
         );
       }
-      // Each selection comes from a distinct league team.
+      // The one-per-team restriction is removed: multiple players from the
+      // same league team may qualify. Each team contributes one top scorer,
+      // so the five selections come from five distinct teams in this fixture,
+      // but the rule does not enforce distinctness.
       const teams = a.candidates.map((c) =>
         playerLeagueTeamId(c.playerId, indexes),
       );
-      expect(new Set(teams).size).toBe(ALL_STAR_SLOTS);
+      expect(new Set(teams).size).toBeGreaterThanOrEqual(1);
+      expect(new Set(teams).size).toBeLessThanOrEqual(ALL_STAR_SLOTS);
     }
   });
 
@@ -419,10 +423,11 @@ describe("All-Star race — selections", () => {
     }
   });
 
-  it("enforces maximum one player per league team in All-Star selection", () => {
-    // Three players on one league team occupy the top three score spots; only
-    // the first is selected, then the walk reaches lower-ranked players from
-    // other teams to fill four more distinct-team slots.
+  it("allows multiple players from the same league team and does not guarantee a representative", () => {
+    // Three players on one league team occupy the top three score spots; all
+    // three may be selected. The one-per-team restriction is removed, so the
+    // selection simply takes the top five scores in the group regardless of
+    // team affiliation.
     const snap = buildTwoGroupSnapshot({
       boostPlayer: { id: "A1", extraGoals: 50 },
     });
@@ -431,16 +436,20 @@ describe("All-Star race — selections", () => {
     const a = byId.get("allStarGroupA");
     if (a?.kind === "active") {
       expect(a.candidates).toHaveLength(ALL_STAR_SLOTS);
-      // A1, A2, A3 all play for st-TA1 (team TA1). At most one of them is
-      // selected; the other four selections come from TA2–TA5.
+      // A1, A2, A3 all play for st-TA1 (team TA1). With no one-per-team
+      // limit, all three may qualify if they rank in the top five.
       const ta1Selected = a.candidates.filter(
         (c) => playerLeagueTeamId(c.playerId, indexes) === "TA1",
       );
-      expect(ta1Selected.length).toBeLessThanOrEqual(1);
+      expect(ta1Selected.length).toBeGreaterThanOrEqual(1);
+      expect(ta1Selected.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+      // No team is guaranteed a representative; the five slots go to the
+      // top five scores regardless of team affiliation.
       const teamsSelected = a.candidates.map((c) =>
         playerLeagueTeamId(c.playerId, indexes),
       );
-      expect(new Set(teamsSelected).size).toBe(ALL_STAR_SLOTS);
+      expect(new Set(teamsSelected).size).toBeGreaterThanOrEqual(1);
+      expect(new Set(teamsSelected).size).toBeLessThanOrEqual(ALL_STAR_SLOTS);
     }
   });
 

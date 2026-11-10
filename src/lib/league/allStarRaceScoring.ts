@@ -54,19 +54,29 @@ import {
   shrinkRatio,
   consistencyScore,
 } from "./allStarRaceAccumulators";
-import {
-  playerGroupCode,
-  playerLeagueTeamId,
-} from "./allStarRaceIdentity";
+import { playerGroupCode, playerLeagueTeamId } from "./allStarRaceIdentity";
 
 /** Re-export shared types and identity helpers for test/panel imports. */
-export type { AllStarAccumulator, AllStarMetrics } from "./allStarRaceAccumulators";
+export type {
+  AllStarAccumulator,
+  AllStarMetrics,
+} from "./allStarRaceAccumulators";
 export { playerGroupCode, playerLeagueTeamId };
 
 export interface AllStarScored extends AwardCandidate {
   metrics: AllStarMetrics;
   /** "starter" for positions 1–3, "reserve" for 4–5. */
   selectionRole: "starter" | "reserve";
+}
+
+/**
+ * All-Star race result. Extends ActiveRaceResult, narrowing candidates to the
+ * dedicated AllStarScored model (40/30/20/10 metrics + selection role). The
+ * producer guarantees this invariant: computeAllStarRace only ever builds
+ * AllStarScored candidates, so the panel may narrow without an unsafe cast.
+ */
+export interface AllStarRaceResult extends ActiveRaceResult {
+  candidates: AllStarScored[];
 }
 
 /** Assign shared ranks (1, 2, 2, 4…) by descending score. */
@@ -311,13 +321,10 @@ export function computeAllStarRace(
   _mvpAward: ActiveAwardDef,
   _metricsByPlayer: Map<string, PlayerAwardMetrics>,
   _mvpPopulationSize: number,
-  _qualifiesForAward: (
-    m: PlayerAwardMetrics,
-    a: ActiveAwardDef,
-  ) => boolean,
+  _qualifiesForAward: (m: PlayerAwardMetrics, a: ActiveAwardDef) => boolean,
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
-): ActiveRaceResult {
+): AllStarRaceResult {
   const groupCode = award.groupCode ?? null;
 
   const accs = buildAllStarAccumulators(snap, indexes);

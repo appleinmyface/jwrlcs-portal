@@ -13,12 +13,9 @@ export type {
   AllStarAccumulator,
   AllStarMetrics,
 } from "./allStarRaceAccumulators";
-export type { AllStarScored } from "./allStarRaceScoring";
+export type { AllStarScored, AllStarRaceResult } from "./allStarRaceScoring";
 export { playerGroupCode, playerLeagueTeamId } from "./allStarRaceIdentity";
-export {
-  computeAllStarRace,
-  computeAllStarScores,
-} from "./allStarRaceScoring";
+export { computeAllStarRace, computeAllStarScores } from "./allStarRaceScoring";
 export {
   buildAllStarAccumulators,
   computeAllStarLeagueBaselines,

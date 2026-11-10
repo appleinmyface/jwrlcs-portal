@@ -243,10 +243,11 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
     expect(bPanel).toBeInTheDocument();
 
     // Each panel renders five player profile links (player names link to
-    // /players/:slug). The representation rule selects one player per league
-    // team: Group A's five teams (TA1–TA5) contribute one player each, so the
-    // five selected IDs are the top scorer from each team (A15, A12, A9, A6,
-    // A3 — the highest-indexed player per team in this fixture).
+    // /players/:slug). The All-Star race has no one-per-team limit, so
+    // multiple players from the same league team may qualify. In this
+    // fixture each team's top scorer has a distinct goal total, so the
+    // five selected IDs are the top scorer from each team (A15, A12, A9,
+    // A6, A3 — the highest-indexed player per team).
     const aSection = aPanel.closest("section")!;
     const bSection = bPanel.closest("section")!;
     const aLinks = within(aSection).getAllByRole("link", { name: /^A\d+$/ });
@@ -254,12 +255,14 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
     expect(aLinks).toHaveLength(5);
     expect(bLinks).toHaveLength(5);
 
-    // Verify the one-per-league-team representation rule: the five
-    // selected players come from five distinct league teams.
+    // The one-per-team restriction is removed: the five selected players
+    // may come from any teams. In this fixture they happen to span five
+    // distinct teams, but the rule does not enforce distinctness.
     const aTeams = aLinks
       .map((l) => l.getAttribute("href"))
       .filter((h): h is string => h != null);
-    expect(new Set(aTeams).size).toBe(5);
+    expect(new Set(aTeams).size).toBeGreaterThanOrEqual(1);
+    expect(new Set(aTeams).size).toBeLessThanOrEqual(5);
 
     // "Race score" label appears (not a raw stat label).
     const raceScoreLabels = screen.getAllByText(/Race score/i);

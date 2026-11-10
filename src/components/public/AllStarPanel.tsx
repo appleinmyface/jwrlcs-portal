@@ -297,9 +297,7 @@ function AllStarRow({
         <span
           className={cn(
             "inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
-            isStarter
-              ? "bg-primary/15 text-primary"
-              : "bg-card-2 text-muted",
+            isStarter ? "bg-primary/15 text-primary" : "bg-card-2 text-muted",
           )}
         >
           {isStarter ? "Starter" : "Reserve"}
@@ -395,9 +393,9 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             <li>
               {ALL_STAR_WEIGHTS.teamPerformance}% contribution to team
               performance — the player&rsquo;s own win-rate contribution; raw
-              team win-rate influence is capped at {ALL_STAR_TEAM_WIN_CAP} points
-              so a strong team record does not elevate every teammate and an
-              excellent player on a losing team remains competitive.
+              team win-rate influence is capped at {ALL_STAR_TEAM_WIN_CAP}{" "}
+              points so a strong team record does not elevate every teammate and
+              an excellent player on a losing team remains competitive.
             </li>
             <li>
               {ALL_STAR_WEIGHTS.consistency}% consistency — sustained useful
@@ -418,12 +416,12 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             Eligibility requires ≥{award.minGames} games across ≥
             {award.minSeries} distinct series. Only published, completed
             regular-season games count; playoffs, exhibitions, drafts, and
-            spectators are excluded. Approved manual and corrected statistics are
-            included. Historical team attribution follows each stat
+            spectators are excluded. Approved manual and corrected statistics
+            are included. Historical team attribution follows each stat
             row&rsquo;s season team; group membership follows the selected
             season&rsquo;s authoritative roster — a player occupies exactly one
-            group. Missing optional data (e.g. demolitions) never disqualifies an
-            otherwise eligible player and genuine zero is kept separate from
+            group. Missing optional data (e.g. demolitions) never disqualifies
+            an otherwise eligible player and genuine zero is kept separate from
             unknown.
           </p>
           <p className="mb-1.5 font-semibold text-foreground/90">
@@ -432,11 +430,11 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
           <p>
             Selections use full-precision scores (not rounded display values). A
             tie at the fifth slot is broken deterministically by score, then
-            sample size (games), then a stable id order; an exact statistical tie
-            is disclosed rather than presented as a performance advantage. If
-            fewer than {ALL_STAR_SLOTS} players qualify, the remaining slots show
-            &ldquo;Awaiting eligible player&rdquo; — eligibility is never lowered
-            to fill the panel.
+            sample size (games), then a stable id order; an exact statistical
+            tie is disclosed rather than presented as a performance advantage.
+            If fewer than {ALL_STAR_SLOTS} players qualify, the remaining slots
+            show &ldquo;Awaiting eligible player&rdquo; — eligibility is never
+            lowered to fill the panel.
           </p>
         </div>
       )}
