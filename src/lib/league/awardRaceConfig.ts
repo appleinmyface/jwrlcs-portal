@@ -128,7 +128,7 @@ export type ActiveAwardKind =
   "candidate" | "allStar" | "teamOffense" | "teamDefense" | "substitute";
 
 /** Bump when any definition changes. */
-export const AWARD_RACE_VERSION = "2026-11-10-v1";
+export const AWARD_RACE_VERSION = "2026-11-10-v2";
 
 /** The featured award shown as the large card at the top of the race. */
 export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
@@ -136,20 +136,87 @@ export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
 /**
  * Number of players selected per All-Star group panel (the projected All-Star
  * game roster). Each group selects the top five eligible players by their
- * All-Star race score.
+ * All-Star race score: positions 1–3 are Starters, positions 4–5 are Reserves.
  */
 export const ALL_STAR_SLOTS = 5;
+
+/** All-Star Starter slots (positions 1–3 within a group). */
+export const ALL_STAR_STARTER_SLOTS = 3;
+
+/** All-Star Reserve slots (positions 4–5 within a group). */
+export const ALL_STAR_RESERVE_SLOTS = 2;
 
 /**
  * Shared display limit for ordinary ranked award races (MVP, Offensive Engine,
  * Defensive Player, Best Playmaker, Best Second Man, …). Up to this many
  * qualifying candidates are shown per card. Scores are always computed against
  * the full eligible population BEFORE this limit is applied, so changing the
- * number displayed never changes anyone's score. Ordinary award races may
- * include multiple players from the same league team; only All-Star selection
- * enforces one-per-team representation.
+ * number displayed never changes anyone's score.
  */
 export const AWARD_DISPLAY_LIMIT = 5;
+
+/* ── All-Star of the Season configuration ───────────────────────────────── */
+
+/**
+ * Minimum eligible games / series for the All-Star race (shared MVP-style
+ * appearance gate — the requested changes concern selection and scoring, not
+ * lowering the appearance threshold).
+ */
+export const ALL_STAR_MIN_GAMES = 10;
+export const ALL_STAR_MIN_SERIES = 3;
+
+/**
+ * Composite component weights for the dedicated All-Star race score. They
+ * sum to 100:
+ *  - 40% individual statistical performance.
+ *  - 30% contribution to team performance.
+ *  - 20% consistency.
+ *  - 10% measurable role and opponent context.
+ *
+ * The individual-performance component is itself divided across balanced
+ * sub-metrics (goals, assists, saves, shooting, score, goal participation);
+ * the sub-weights below sum to 100 and are scaled by the 40% parent weight.
+ * No team wins, standings, captain designation, or MMR enter the individual
+ * component. Raw team win-rate influence is capped at ALL_STAR_TEAM_WIN_CAP
+ * points of the complete 100-point score.
+ */
+export const ALL_STAR_WEIGHTS = {
+  individualPerformance: 40,
+  teamPerformance: 30,
+  consistency: 20,
+  roleContext: 10,
+} as const;
+
+/** Sub-weights for the individual-performance component (sum to 100). */
+export const ALL_STAR_INDIVIDUAL_SUBWEIGHTS = {
+  individualGoals: 28,
+  individualAssists: 22,
+  individualSaves: 15,
+  individualShooting: 12,
+  individualScore: 13,
+  individualGoalPart: 10,
+} as const;
+
+/**
+ * The team-performance component weight for the player's own win-rate
+ * contribution. The raw team win-rate influence is capped at this many points
+ * of the complete 100-point All-Star score so a strong team record does not
+ * automatically elevate every teammate, and an excellent player on a losing
+ * team remains competitive.
+ */
+export const ALL_STAR_TEAM_WIN_CAP = 5;
+
+/** Shrinkage priors for the All-Star model (player-games / shots / opportunities). */
+export const ALL_STAR_PRIORS = {
+  /** Per-game rate prior (player-games). */
+  gamesPrior: 8,
+  /** Shooting-efficiency prior (shots). */
+  shotsPrior: 20,
+  /** Opportunity prior for share-of-teammate-assists / goal participation. */
+  opportunityPrior: 4,
+  /** Prior games for the role indicator (saves volume shrinkage). */
+  rolePrior: 6,
+} as const;
 
 /* ── Substitute of the Season configuration ────────────────────────────── */
 
@@ -256,11 +323,10 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     status: "active",
     name: "Group A All-Stars",
     description:
-      "The top five eligible Group A players by All-Star race score — the projected All-Star game roster. Live projections from published regular-season results.",
+      "The top five eligible Group A players by the dedicated All-Star race score — three Starters and two Reserves. Live projections from published regular-season results.",
     accent: "AS",
-    minGames: 10,
-    minSeries: 3,
-    usesMvpPopulation: true,
+    minGames: ALL_STAR_MIN_GAMES,
+    minSeries: ALL_STAR_MIN_SERIES,
     variant: "allStar",
     groupCode: "A",
     metrics: [
@@ -314,11 +380,10 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     status: "active",
     name: "Group B All-Stars",
     description:
-      "The top five eligible Group B players by All-Star race score — the projected All-Star game roster. Live projections from published regular-season results.",
+      "The top five eligible Group B players by the dedicated All-Star race score — three Starters and two Reserves. Live projections from published regular-season results.",
     accent: "AS",
-    minGames: 10,
-    minSeries: 3,
-    usesMvpPopulation: true,
+    minGames: ALL_STAR_MIN_GAMES,
+    minSeries: ALL_STAR_MIN_SERIES,
     variant: "allStar",
     groupCode: "B",
     metrics: [

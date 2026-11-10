@@ -193,8 +193,9 @@ function AllStarSelections({
             All-Star Selections
           </h2>
           <p className="text-xs text-muted">
-            The projected All-Star game roster — top five eligible players per
-            group. Live projections that update with published results.
+            The projected All-Star game roster — five eligible players per group
+            (three Starters, two Reserves) by the dedicated All-Star race score.
+            Live projections that update with published results.
           </p>
         </div>
       </div>

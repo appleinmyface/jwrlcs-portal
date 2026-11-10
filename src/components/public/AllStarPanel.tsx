@@ -1,19 +1,21 @@
 /**
  * AllStarPanel — one five-player All-Star group panel for the Awards Race tab.
  *
- * Renders the top ALL_STAR_SLOTS (5) eligible players in a group, each with:
- *  - Selection position 1–5.
+ * Renders the top ALL_STAR_SLOTS (5) eligible players in a group — three
+ * Starters (positions 1–3) and two Reserves (positions 4–5) — each with:
+ *  - Starter/Reserve designation + selection position.
  *  - Player name linked to their profile.
  *  - Team name + logo.
- *  - All-Star race score (explicitly labelled, never a raw stat).
- *  - Games and series played.
+ *  - All-Star race score labelled out of 100 (never a raw stat).
+ *  - Games and series played + three supporting statistics.
  *  - A short, data-based explanation generated from the player's real
  *    calculated strengths (never hardcoded names/numbers).
  *
- * Fewer than five qualifiers are shown honestly with "Awaiting eligible
- * player" slots. A tie at the fifth slot is disclosed. Includes a compact
- * "How selections work" expansion with the scoring source, eligibility rules,
- * season scope, and tie handling.
+ * Multiple players from the same league team may qualify; no team is
+ * guaranteed a representative. Fewer than five qualifiers are shown honestly
+ * with "Awaiting eligible player" slots. A tie at the fifth slot is disclosed.
+ * Includes a compact "How selections work" expansion with the scoring source,
+ * component weights, eligibility rules, season scope, and tie handling.
  *
  * Desktop: two balanced panels side by side (rendered by the parent grid).
  * Mobile: stacked panels with ≥16px page gutters, accessible profile links,
@@ -31,16 +33,25 @@ import {
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 import {
   type ActiveRaceResult,
-  type AwardCandidate,
-  type PlayerAwardMetrics,
-  type AwardMetricKey,
-  formatMetricValue,
   formatRaceScore,
-  getMetricValue,
   ALL_STAR_SLOTS,
 } from "@/lib/league/awardRace";
+import {
+  ALL_STAR_SLOTS as CFG_SLOTS,
+  ALL_STAR_STARTER_SLOTS,
+  ALL_STAR_WEIGHTS,
+  ALL_STAR_TEAM_WIN_CAP,
+} from "@/lib/league/awardRaceConfig";
 import type { ActiveAwardDef } from "@/lib/league/awardRaceConfig";
+import type {
+  AllStarScored,
+  AllStarRaceResult,
+} from "@/lib/league/allStarRaceScoring";
+import type { PlayerAwardMetrics } from "@/lib/league/awardRace";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
+import { fmtNum, fmtPct } from "@/lib/league/publicStatsHelpers";
+
+void CFG_SLOTS; // ALL_STAR_SLOTS is re-exported from awardRace; avoid unused.
 
 export interface AllStarPanelProps {
   result: ActiveRaceResult;
@@ -55,8 +66,13 @@ export function AllStarPanel({
 }: AllStarPanelProps) {
   const { award } = result;
   const groupCode = award.groupCode ?? "?";
-  const filled = result.candidates;
+  // The All-Star race result carries AllStarScored candidates (with the
+  // dedicated 40/30/20/10 metrics) at runtime; it flows through the shared
+  // AwardRaceResult map as ActiveRaceResult, so narrow it once here.
+  const starResult = result as AllStarRaceResult;
+  const filled = starResult.candidates;
   const slots = Math.max(ALL_STAR_SLOTS, filled.length);
+  void metricsByPlayer;
 
   return (
     <section
@@ -96,44 +112,56 @@ export function AllStarPanel({
             far
           </p>
           <p className="mt-1.5 text-[11px] font-medium text-foreground/80">
-            Five players per group. Maximum one player per league team.
+            Five players per group — three Starters, two Reserves.
           </p>
         </div>
       </header>
 
+      {/* Starters (positions 1–3) */}
       <ol className="flex flex-col gap-2">
-        {Array.from({ length: slots }).map((_, i) => {
+        {Array.from({ length: ALL_STAR_STARTER_SLOTS }).map((_, i) => {
           const candidate = filled[i];
           if (!candidate) {
-            return (
-              <li
-                key={`empty-${i}`}
-                className="flex items-center gap-2.5 rounded-md border border-dashed border-border bg-card-2/20 px-2.5 py-2.5"
-              >
-                <span
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-card-2 text-xs font-bold tnum text-muted"
-                  aria-label={`Slot ${i + 1} awaiting eligible player`}
-                >
-                  {i + 1}
-                </span>
-                <span className="text-[11px] italic text-muted">
-                  Awaiting eligible player
-                </span>
-              </li>
-            );
+            return <EmptySlot key={`empty-${i}`} position={i + 1} />;
           }
           return (
             <AllStarRow
               key={candidate.playerId}
               position={i + 1}
               candidate={candidate}
-              metrics={metricsByPlayer.get(candidate.playerId)}
               indexes={indexes}
-              award={award}
             />
           );
         })}
       </ol>
+
+      {/* Reserves (positions 4–5) */}
+      {slots > ALL_STAR_STARTER_SLOTS && (
+        <>
+          <p className="mt-3 mb-1 text-[10px] font-bold uppercase tracking-wide text-muted">
+            Reserves
+          </p>
+          <ol className="flex flex-col gap-2">
+            {Array.from({
+              length: Math.max(0, slots - ALL_STAR_STARTER_SLOTS),
+            }).map((_, j) => {
+              const i = ALL_STAR_STARTER_SLOTS + j;
+              const candidate = filled[i];
+              if (!candidate) {
+                return <EmptySlot key={`empty-${i}`} position={i + 1} />;
+              }
+              return (
+                <AllStarRow
+                  key={candidate.playerId}
+                  position={i + 1}
+                  candidate={candidate}
+                  indexes={indexes}
+                />
+              );
+            })}
+          </ol>
+        </>
+      )}
 
       {result.missingData && (
         <p className="mt-2.5 text-[11px] leading-relaxed text-foreground/80">
@@ -148,28 +176,43 @@ export function AllStarPanel({
   );
 }
 
+/* ── empty slot ── */
+
+function EmptySlot({ position }: { position: number }) {
+  return (
+    <li className="flex items-center gap-2.5 rounded-md border border-dashed border-border bg-card-2/20 px-2.5 py-2.5">
+      <span
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-card-2 text-xs font-bold tnum text-muted"
+        aria-label={`Slot ${position} awaiting eligible player`}
+      >
+        {position}
+      </span>
+      <span className="text-[11px] italic text-muted">
+        Awaiting eligible player
+      </span>
+    </li>
+  );
+}
+
 /* ── one All-Star row ── */
 
 function AllStarRow({
   position,
   candidate,
-  metrics,
   indexes,
-  award,
 }: {
   position: number;
-  candidate: AwardCandidate;
-  metrics: PlayerAwardMetrics | undefined;
+  candidate: AllStarScored;
   indexes: SnapshotIndexes;
-  award: ActiveAwardDef;
 }) {
-  if (!metrics) return null;
+  const m = candidate.metrics;
   const slug = playerSlug(candidate.playerId, indexes);
   const teamId = resolveTeamId(candidate.playerId, indexes);
   const teamSlug = teamSlugForSeasonTeam(teamId, indexes) ?? undefined;
   const teamName = teamNameForSeasonTeam(teamId, indexes);
   const name = indexes.playersById.get(candidate.playerId)?.display_name ?? "—";
-  const explanation = buildExplanation(candidate, metrics, award);
+  const isStarter = candidate.selectionRole === "starter";
+  const explanation = buildAllStarExplanation(candidate);
 
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-card-2/40 p-2.5 transition-colors hover:border-primary/30">
@@ -219,11 +262,48 @@ function AllStarRow({
             style={{ color: "hsl(var(--gold))" } as React.CSSProperties}
           >
             {formatRaceScore(candidate.raceScore)}
+            <span className="text-[9px] font-normal text-muted"> /100</span>
           </p>
           <p className="text-[9px] uppercase tracking-wide text-muted">
-            Race score
+            All-Star score
           </p>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
+        <span>
+          <span className="font-semibold text-foreground/80">
+            {candidate.games}
+          </span>{" "}
+          games
+        </span>
+        <span>
+          <span className="font-semibold text-foreground/80">
+            {fmtNum(m.rawGoalsPerGame, 1)}
+          </span>{" "}
+          G/g
+        </span>
+        <span>
+          <span className="font-semibold text-foreground/80">
+            {fmtNum(m.rawAssistsPerGame, 1)}
+          </span>{" "}
+          A/g
+        </span>
+        <span>
+          <span className="font-semibold text-foreground/80">
+            {fmtPct(m.rawTeamWinPct)}
+          </span>{" "}
+          team win
+        </span>
+        <span
+          className={cn(
+            "inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
+            isStarter
+              ? "bg-primary/15 text-primary"
+              : "bg-card-2 text-muted",
+          )}
+        >
+          {isStarter ? "Starter" : "Reserve"}
+        </span>
       </div>
       <p className="text-[11px] leading-relaxed text-muted">{explanation}</p>
       <p className="text-[10px] text-muted">
@@ -237,105 +317,31 @@ function AllStarRow({
 
 /**
  * Build a short, data-based explanation from the player's actual top
- * contributors and raw statistics. Never hardcodes names or numbers.
+ * components and raw statistics. Never hardcodes names or numbers.
  */
-function buildExplanation(
-  candidate: AwardCandidate,
-  metrics: PlayerAwardMetrics,
-  _award: ActiveAwardDef,
-): string {
+function buildAllStarExplanation(candidate: AllStarScored): string {
+  const m = candidate.metrics;
   const parts: string[] = [];
-  const gpg = metrics.goalsPerGame;
-  const apg = metrics.assistsPerGame;
-  const spg = metrics.savesPerGame;
-  const goalPart = metrics.shareTeamGoalsAssists;
-
-  // Lead with the strongest weighted contributor label + its raw value.
   const top = candidate.topContributors[0];
   if (top) {
-    const raw = rawForLabel(top.label, metrics);
-    if (raw != null) {
-      parts.push(
-        `${top.label.toLowerCase()} of ${formatMetricValue(
-          labelToKey(top.label),
-          raw,
-        )}`,
-      );
-    }
+    parts.push(`leads in ${top.label.toLowerCase()}`);
   }
-
-  // Add a contextual sentence about scoring + goal participation when both
-  // are meaningful and available.
-  if (gpg > 0 && goalPart != null) {
+  if (m.rawGoalsPerGame > 0 || m.rawAssistsPerGame > 0) {
     parts.push(
-      `Strong scoring and goal participation: ${formatMetricValue(
-        "goalsPerGame",
-        gpg,
-      )} goals/game and involvement in ${formatMetricValue(
-        "shareTeamGoalsAssists",
-        goalPart,
-      )} of team goals`,
-    );
-  } else if (apg > 0) {
-    parts.push(
-      `Playmaking contribution of ${formatMetricValue(
-        "assistsPerGame",
-        apg,
+      `${fmtNum(m.rawGoalsPerGame, 1)} goals/game and ${fmtNum(
+        m.rawAssistsPerGame,
+        1,
       )} assists/game`,
     );
   }
-  if (spg > 0) {
-    parts.push(
-      `${formatMetricValue("savesPerGame", spg)} saves/game in support`,
-    );
+  if (m.rawSavesPerGame > 0) {
+    parts.push(`${fmtNum(m.rawSavesPerGame, 1)} saves/game`);
   }
-
   if (parts.length === 0) {
     return "Eligible by meeting the minimum games and series requirement.";
   }
-  // Capitalize the first letter of the joined explanation.
   const joined = parts.join("; ");
   return joined.charAt(0).toUpperCase() + joined.slice(1) + ".";
-}
-
-/** Map a contributor label back to its metric key for formatting. */
-function labelToKey(label: string): AwardMetricKey {
-  switch (label) {
-    case "Goals / Game":
-      return "goalsPerGame";
-    case "Assists / Game":
-      return "assistsPerGame";
-    case "Saves / Game":
-      return "savesPerGame";
-    case "Shots / Game":
-      return "shotsPerGame";
-    case "Score / Game":
-      return "scorePerGame";
-    case "Shooting %":
-      return "shootingPct";
-    case "Share of Team Goals + Assists":
-      return "shareTeamGoalsAssists";
-    case "Share of Team Assists":
-      return "shareTeamAssists";
-    case "Share of Team Saves":
-      return "shareTeamSaves";
-    case "Team Game-Win %":
-      return "teamWinPct";
-    case "Team Goals Conceded / Game":
-      return "teamGoalsConcededPerGame";
-    case "Team Goals / Game (appearances)":
-      return "teamGoalsPerGame";
-    default:
-      return "goalsPerGame";
-  }
-}
-
-/** Raw metric value for a contributor label. */
-function rawForLabel(
-  label: string,
-  metrics: PlayerAwardMetrics,
-): number | null {
-  return getMetricValue(metrics, labelToKey(label));
 }
 
 /* ── "How selections work" expansion ── */
@@ -369,38 +375,56 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             Scoring source
           </p>
           <p className="mb-2">
-            All-Star race score reuses the Regular Season MVP performance model
-            — the same weighted, tie-aware percentile components and the same
-            eligibility gates. Scores are computed against the full eligible
-            league population, then the top {ALL_STAR_SLOTS} in this group are
-            selected.
+            All-Star race score uses a DEDICATED 40/30/20/10 model — not the MVP
+            model. Scores are computed against the full eligible league-wide
+            population, then the top {ALL_STAR_SLOTS} in this group are
+            selected: positions 1–3 are Starters, positions 4–5 are Reserves.
+            Multiple players from the same league team may qualify; no team is
+            guaranteed a representative.
           </p>
+          <p className="mb-1.5 font-semibold text-foreground/90">
+            Component weights (sum to 100)
+          </p>
+          <ul className="mb-2 ml-4 list-disc space-y-0.5">
+            <li>
+              {ALL_STAR_WEIGHTS.individualPerformance}% individual statistical
+              performance — balanced goals, assists, saves, shooting efficiency,
+              score, and goal participation, each shrunk toward league averages
+              so one strong game does not dominate.
+            </li>
+            <li>
+              {ALL_STAR_WEIGHTS.teamPerformance}% contribution to team
+              performance — the player&rsquo;s own win-rate contribution; raw
+              team win-rate influence is capped at {ALL_STAR_TEAM_WIN_CAP} points
+              so a strong team record does not elevate every teammate and an
+              excellent player on a losing team remains competitive.
+            </li>
+            <li>
+              {ALL_STAR_WEIGHTS.consistency}% consistency — sustained useful
+              performance across appearances; low variance alone does not reward
+              a consistently unproductive player.
+            </li>
+            <li>
+              {ALL_STAR_WEIGHTS.roleContext}% measurable role and opponent
+              context — saves volume as a role indicator; opponent quality is
+              drawn from authoritative competition data, not Power Rankings text
+              or stale presentation fields.
+            </li>
+          </ul>
           <p className="mb-1.5 font-semibold text-foreground/90">
             Eligibility &amp; scope
           </p>
           <p className="mb-2">
             Eligibility requires ≥{award.minGames} games across ≥
-            {award.minSeries} distinct series, with complete inputs for every
-            weighted metric (shooting-% awards require ≥20 recorded shots). Only
-            published, completed regular-season games count; playoffs,
-            exhibitions, drafts, and spectators are excluded. Approved manual
-            and corrected statistics are included. Historical team attribution
-            follows each stat row&rsquo;s season team; group membership and the
-            one-per-league-team representation limit follow the selected
-            season&rsquo;s authoritative roster. Search, team filters, and week
-            filters do not change these selections.
-          </p>
-          <p className="mb-1.5 font-semibold text-foreground/90">
-            Representation rule
-          </p>
-          <p className="mb-2">
-            Five players per group, with a maximum of one player from each
-            league team. The full ranked group list is walked in score order and
-            a player is selected only when their league team is not already
-            represented; this continues until five distinct league teams are
-            represented or eligible candidates are exhausted. Eligibility is
-            never lowered and the representation limit is never violated to fill
-            a slot.
+            {award.minSeries} distinct series. Only published, completed
+            regular-season games count; playoffs, exhibitions, drafts, and
+            spectators are excluded. Approved manual and corrected statistics are
+            included. Historical team attribution follows each stat
+            row&rsquo;s season team; group membership follows the selected
+            season&rsquo;s authoritative roster — a player occupies exactly one
+            group. Missing optional data (e.g. demolitions) never disqualifies an
+            otherwise eligible player and genuine zero is kept separate from
+            unknown.
           </p>
           <p className="mb-1.5 font-semibold text-foreground/90">
             Tie handling
@@ -408,11 +432,11 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
           <p>
             Selections use full-precision scores (not rounded display values). A
             tie at the fifth slot is broken deterministically by score, then
-            sample size (games), then a stable id order; an exact statistical
-            tie is disclosed rather than presented as a performance advantage.
-            If fewer than {ALL_STAR_SLOTS} players qualify, the remaining slots
-            show &ldquo;Awaiting eligible player&rdquo; — eligibility is never
-            lowered to fill the panel.
+            sample size (games), then a stable id order; an exact statistical tie
+            is disclosed rather than presented as a performance advantage. If
+            fewer than {ALL_STAR_SLOTS} players qualify, the remaining slots show
+            &ldquo;Awaiting eligible player&rdquo; — eligibility is never lowered
+            to fill the panel.
           </p>
         </div>
       )}
