@@ -40,9 +40,7 @@ import {
   featuredMetric,
 } from "@/lib/league/statsCategories";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
-import {
-  LeaderboardCard as LeaderboardCardView,
-} from "@/components/public/LeaderboardCard";
+import { LeaderboardCard as LeaderboardCardView } from "@/components/public/LeaderboardCard";
 import { FeaturedLeaderboard } from "@/components/public/FeaturedLeaderboard";
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
 import { cn } from "@/lib/utils";
@@ -537,7 +535,7 @@ export default function Stats() {
                   eligibility={featuredEligibility}
                   metricNote={
                     entity === "players"
-                      ? featuredMetricNote(cat.key, perGame) ?? undefined
+                      ? (featuredMetricNote(cat.key, perGame) ?? undefined)
                       : undefined
                   }
                 />

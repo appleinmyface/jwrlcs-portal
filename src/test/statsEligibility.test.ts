@@ -224,7 +224,9 @@ function buildFixture(opts: FixtureOpts): {
     }
   }
   const snapshot: PublicSnapshot = {
-    seasons: [{ id: "s1", name: "Season 1", season_number: 1, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 1", season_number: 1, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
@@ -234,6 +236,7 @@ function buildFixture(opts: FixtureOpts): {
     matches,
     games,
     stats,
+    transactions: [],
   };
   return { snapshot, indexes: buildIndexes(snapshot) };
 }
@@ -252,20 +255,10 @@ describe("featured-leaderboard eligibility", () => {
     expect(elig.get("p2")?.seasonGames).toBe(10);
     // p1 has huge per-game output but only 2 games → ineligible.
     expect(
-      isPlayerFeaturedEligible(
-        { playerId: "p1" },
-        elig,
-        "avgGoals",
-        true,
-      ),
+      isPlayerFeaturedEligible({ playerId: "p1" }, elig, "avgGoals", true),
     ).toBe(false);
     expect(
-      isPlayerFeaturedEligible(
-        { playerId: "p2" },
-        elig,
-        "avgGoals",
-        true,
-      ),
+      isPlayerFeaturedEligible({ playerId: "p2" }, elig, "avgGoals", true),
     ).toBe(true);
   });
 
@@ -281,11 +274,7 @@ describe("featured-leaderboard eligibility", () => {
     ).toBe(true);
 
     const ten = buildFixture({ p1Games: 10, p2Games: 10, p3Games: 10 });
-    const elig10 = buildFeaturedEligibility(
-      ten.snapshot,
-      ten.indexes,
-      "all",
-    );
+    const elig10 = buildFeaturedEligibility(ten.snapshot, ten.indexes, "all");
     expect(elig10.get("p1")?.seasonGames).toBe(10);
     expect(
       isPlayerFeaturedEligible({ playerId: "p1" }, elig10, "goals", false),

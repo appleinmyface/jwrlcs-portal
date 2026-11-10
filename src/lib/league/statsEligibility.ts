@@ -135,8 +135,7 @@ export function countPlayerSeasonGames(
   const gameById = indexes.gamesById;
   const matchById = indexes.matchesById;
 
-  const throughWeek =
-    weekValue === "all" ? null : Number(weekValue);
+  const throughWeek = weekValue === "all" ? null : Number(weekValue);
 
   const seenGameIds = new Set<string>();
   let demoGamesMeasured = 0;

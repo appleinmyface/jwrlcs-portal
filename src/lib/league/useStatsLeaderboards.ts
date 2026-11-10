@@ -57,8 +57,16 @@ function teamValue(row: TeamLeaderRow, key: string): number | null {
 }
 
 export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
-  const { snapshot, indexes, entity, weekValue, minGames, teamFilter, sortKey, sortDir } =
-    input;
+  const {
+    snapshot,
+    indexes,
+    entity,
+    weekValue,
+    minGames,
+    teamFilter,
+    sortKey,
+    sortDir,
+  } = input;
 
   const scoped = useMemo<WeekScopedData | null>(() => {
     if (!snapshot || !indexes) return null;
@@ -78,7 +86,8 @@ export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
   }, [snapshot, indexes, entity, weekValue]);
 
   const playerLeaders = useMemo<PlayerLeaderRow[]>(
-    () => (scoped ? computePlayerLeaderboard(scoped.snapshot, scoped.indexes) : []),
+    () =>
+      scoped ? computePlayerLeaderboard(scoped.snapshot, scoped.indexes) : [],
     [scoped],
   );
 
@@ -88,7 +97,11 @@ export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
     for (const st of scoped.snapshot.seasonTeams) {
       const team = scoped.snapshot.teams.find((t) => t.id === st.team_id);
       if (!team) continue;
-      const stats = computeTeamLeaderRow(st.id, scoped.snapshot, scoped.indexes);
+      const stats = computeTeamLeaderRow(
+        st.id,
+        scoped.snapshot,
+        scoped.indexes,
+      );
       if (stats.gamesPlayed === 0) continue;
       out.push({ team, stats });
     }
