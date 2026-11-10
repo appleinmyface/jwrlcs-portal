@@ -113,21 +113,29 @@ export function assignTeamPlayStyle(
   const unavail = unavailableTeam(stats, perf);
   if (!demoEligible && !unavail.includes("D")) unavail.push("D");
 
+  // Lineup-concentration archetypes (One Man Army, Three-Headed Attack) require
+  // the full snapshot + indexes to evaluate per-player shared-game shares. When
+  // that context is absent, those two archetypes are explicitly unavailable —
+  // they are never silently impossible. Other metric-based archetypes remain
+  // selectable on valid offensive/defensive statistics. The hook always passes
+  // context for a real team, so this only affects direct callers without it.
+  const lineupContextAvailable = !!(ctx.snapshot && ctx.indexes);
+
   let omaContext: OneManArmyContext | null = null;
   let thaContext: ThreeHeadedAttackContext | null = null;
-  if (ctx.snapshot && ctx.indexes) {
+  if (lineupContextAvailable) {
     omaContext = evaluateOneManArmy(
       stats.seasonTeamId,
       stats.gamesPlayed,
-      ctx.snapshot,
-      ctx.indexes,
+      ctx.snapshot!,
+      ctx.indexes!,
     );
     if (!omaContext) {
       thaContext = evaluateThreeHeadedAttack(
         stats.seasonTeamId,
         stats.gamesPlayed,
-        ctx.snapshot,
-        ctx.indexes,
+        ctx.snapshot!,
+        ctx.indexes!,
       );
     }
   }
@@ -215,6 +223,9 @@ export function assignTeamPlayStyle(
   qualifying.sort((a, b) => b.match - a.match);
 
   if (qualifying.length === 0) {
+    const lineupDisclosure = !lineupContextAvailable
+      ? " Lineup-concentration archetypes (One Man Army, Three-Headed Attack) are unavailable without per-game lineup context."
+      : "";
     return {
       archetype: null,
       match: 0,
@@ -226,7 +237,7 @@ export function assignTeamPlayStyle(
       unavailableMetrics: unavail,
       oneManArmy: omaContext,
       threeHeadedAttack: thaContext,
-      fallbackReason: TEAM_FALLBACK_DESC,
+      fallbackReason: `${TEAM_FALLBACK_DESC}${lineupDisclosure}`,
     };
   }
 

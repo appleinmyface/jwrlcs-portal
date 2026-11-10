@@ -520,6 +520,7 @@ export default function TeamProfile() {
                 kind="team"
                 gamesPlayed={stats.gamesPlayed}
                 values={playStyleValues}
+                indexes={indexes}
               />
             )}
 

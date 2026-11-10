@@ -7,17 +7,30 @@
  * Panel: full explanation — name, description, defining stats with
  * league-relative comparisons, "Why this fits", games sampled + coverage.
  *
+ * One Man Army renders the qualifying starter's name + profile link and the
+ * actual contribution shares (goals-plus-assists share, score share, lead
+ * margin), games & series sampled. Three-Headed Attack renders the
+ * distribution across the participating starters. Both describe statistical
+ * concentration/distribution — never that teammates are incapable.
+ *
  * Uses semantic design tokens only. No demographic data. 12–16px gutters.
  */
+import { Link } from "react-router-dom";
 import {
   Sparkles,
   TrendingUp,
   TrendingDown,
   Hammer,
   Shield,
+  Crown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ArchetypeAssignment, Metric } from "@/lib/league/archetypes";
+import type {
+  ArchetypeAssignment,
+  Metric,
+  OneManArmyContext,
+  ThreeHeadedAttackContext,
+} from "@/lib/league/archetypes";
 import { fmtNum, fmtPct } from "@/lib/league/publicStats";
 import {
   PLAYER_FALLBACK,
@@ -26,6 +39,7 @@ import {
   TEAM_FALLBACK_DESC,
   developingNote,
 } from "@/lib/league/archetypeEngine";
+import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 
 const METRIC_LABELS: Record<string, { label: string; per: boolean }> = {
   G: { label: "Goals/Game", per: true },
@@ -109,6 +123,8 @@ export interface ArchetypePanelProps {
   /** Per-metric actual values for the "defining statistics" display. */
   values: Record<string, number>;
   minGames?: number;
+  /** Snapshot indexes — required to render the One Man Army player link. */
+  indexes?: SnapshotIndexes;
 }
 
 export function ArchetypePanel({
@@ -117,14 +133,19 @@ export function ArchetypePanel({
   gamesPlayed,
   values,
   minGames = 5,
+  indexes,
 }: ArchetypePanelProps) {
   const fallback = kind === "player" ? PLAYER_FALLBACK : TEAM_FALLBACK;
   const fallbackDesc =
     kind === "player" ? PLAYER_FALLBACK_DESC : TEAM_FALLBACK_DESC;
   const name = assignment.archetype?.name ?? fallback;
   const desc = assignment.archetype?.description ?? fallbackDesc;
+  const isOma = assignment.archetype?.name === "One Man Army";
+  const isTha = assignment.archetype?.name === "Three-Headed Attack";
 
-  // Three defining stats = the three highest-weight components.
+  // Three defining stats = the three highest-weight components. For the
+  // lineup-concentration archetypes the "components" are synthetic shares, so
+  // we render the dedicated concentration block instead of metric tiles.
   const comps = [...assignment.components]
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 3);
@@ -150,7 +171,19 @@ export function ArchetypePanel({
           <p className="text-sm font-bold text-foreground">{name}</p>
           <p className="mt-1 text-xs text-secondary">{desc}</p>
 
-          {comps.length > 0 && (
+          {/* One Man Army — qualifying starter + contribution shares. */}
+          {isOma && assignment.oneManArmy ? (
+            <OneManArmyBlock ctx={assignment.oneManArmy} indexes={indexes} />
+          ) : null}
+
+          {/* Three-Headed Attack — distribution across starters. */}
+          {isTha && assignment.threeHeadedAttack ? (
+            <ThreeHeadedAttackBlock ctx={assignment.threeHeadedAttack} />
+          ) : null}
+
+          {/* Defining metric tiles (hidden for the concentration archetypes,
+              which render their own evidence block above). */}
+          {comps.length > 0 && !isOma && !isTha ? (
             <div className="mt-3 grid grid-cols-3 gap-2">
               {comps.map((c) => {
                 const info = METRIC_LABELS[c.metric];
@@ -184,7 +217,7 @@ export function ArchetypePanel({
                 );
               })}
             </div>
-          )}
+          ) : null}
 
           {/* Why this fits — generated from the actual weighted metrics. */}
           {assignment.archetype && (
@@ -200,7 +233,7 @@ export function ArchetypePanel({
             <span>Games sampled: {gamesPlayed}</span>
             {assignment.match > 0 && (
               <span className="text-secondary">
-                Profile match: {assignment.match}
+                Archetype fit: {assignment.match}
               </span>
             )}
             {assignment.secondary && (
@@ -212,17 +245,163 @@ export function ArchetypePanel({
               </span>
             )}
           </div>
+
+          {/* Lineup-context disclosure when concentration data was unavailable. */}
+          {!assignment.oneManArmy &&
+            !assignment.threeHeadedAttack &&
+            assignment.fallbackReason?.includes(
+              "Lineup-concentration",
+            ) && (
+              <p className="mt-1 text-[10px] text-muted">
+                Lineup-concentration archetypes (One Man Army, Three-Headed
+                Attack) are unavailable without per-game lineup context.
+              </p>
+            )}
         </>
       )}
     </section>
   );
 }
 
+/* ── One Man Army block ────────────────────────────────────────────────── */
+
+function OneManArmyBlock({
+  ctx,
+  indexes,
+}: {
+  ctx: OneManArmyContext;
+  indexes?: SnapshotIndexes;
+}) {
+  const playerHref =
+    indexes && ctx.playerSlug
+      ? `/players/${ctx.playerSlug}`
+      : indexes
+        ? `/players/${ctx.playerId}`
+        : null;
+  return (
+    <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+        <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+        Concentrated production
+      </div>
+      <p className="mt-1 text-xs text-secondary">
+        {playerHref ? (
+          <Link
+            to={playerHref}
+            className="font-semibold text-foreground underline-offset-2 hover:underline"
+          >
+            {ctx.playerName}
+          </Link>
+        ) : (
+          <span className="font-semibold text-foreground">
+            {ctx.playerName}
+          </span>
+        )}{" "}
+        accounts for{" "}
+        <span className="font-semibold text-foreground">
+          {fmtPct(ctx.goalAssistShare * 100)}
+        </span>{" "}
+        of team goals and assists and{" "}
+        <span className="font-semibold text-foreground">
+          {fmtPct(ctx.scoreShare * 100)}
+        </span>{" "}
+        of team scoreboard points.
+      </p>
+      <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+        <ShareTile
+          label="G+A share"
+          value={fmtPct(ctx.goalAssistShare * 100)}
+        />
+        <ShareTile label="Score share" value={fmtPct(ctx.scoreShare * 100)} />
+        <ShareTile
+          label="Lead margin"
+          value={`${fmtNum(ctx.leadMargin * 100, 0)}pct`}
+        />
+      </div>
+      <p className="mt-2 text-[10px] text-muted">
+        Sampled across {ctx.gamesPlayed} games in {ctx.seriesCount} series.
+        {ctx.nextPlayerName &&
+          ctx.nextGoalAssistShare != null &&
+          ` Next contributor: ${ctx.nextPlayerName} (${fmtPct(
+            ctx.nextGoalAssistShare * 100,
+          )} of goals and assists).`}
+        {" Describes statistical concentration of production — not that teammates are incapable or that the team cannot win without this player."}
+      </p>
+    </div>
+  );
+}
+
+/* ── Three-Headed Attack block ─────────────────────────────────────────── */
+
+function ThreeHeadedAttackBlock({ ctx }: { ctx: ThreeHeadedAttackContext }) {
+  return (
+    <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+        <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+        Distributed production
+      </div>
+      <p className="mt-1 text-xs text-secondary">
+        Goals and assists are spread across {ctx.starterCount} participating
+        starters. The top contributor accounts for{" "}
+        <span className="font-semibold text-foreground">
+          {fmtPct(ctx.topShare * 100)}
+        </span>{" "}
+        of team goals and assists.
+      </p>
+      <div className="mt-2 space-y-1">
+        {ctx.starterShares.map((s, i) => (
+          <div
+            key={s.playerId}
+            className="flex items-center justify-between text-[11px]"
+          >
+            <span className="truncate text-secondary">
+              {i + 1}. {s.playerName}
+            </span>
+            <span className="tnum font-semibold text-foreground">
+              {fmtPct(s.share * 100)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[10px] text-muted">
+        Sampled across {ctx.gamesPlayed} games. Describes statistical
+        distribution of production — not intentional tactics.
+      </p>
+    </div>
+  );
+}
+
+function ShareTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded border border-border/60 bg-card-2 px-1.5 py-1">
+      <p className="text-display text-xs font-bold tnum text-foreground">
+        {value}
+      </p>
+      <p className="text-[9px] uppercase tracking-wide text-muted">{label}</p>
+    </div>
+  );
+}
+
 function whyThisFits(
   assignment: ArchetypeAssignment,
-  values: Record<string, number>,
+  _values: Record<string, number>,
 ): string {
   if (!assignment.archetype) return "";
+  if (assignment.oneManArmy) {
+    const c = assignment.oneManArmy;
+    return `${c.playerName} concentrates ${fmtPct(
+      c.goalAssistShare * 100,
+    )} of team goals and assists across ${c.gamesPlayed} games (${c.seriesCount} series), with a ${fmtNum(
+      c.leadMargin * 100,
+      0,
+    )}-point lead over the next teammate.`;
+  }
+  if (assignment.threeHeadedAttack) {
+    const c = assignment.threeHeadedAttack;
+    return `Production is distributed across ${c.starterCount} starters; the top contributor holds ${fmtPct(
+      c.topShare * 100,
+    )} of team goals and assists.`;
+  }
   const parts = assignment.components
     .sort((a, b) => b.weight - a.weight)
     .map((c) => {

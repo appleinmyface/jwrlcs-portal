@@ -52,14 +52,11 @@ import {
 import type { PlayerSeasonStats } from "./playerStats";
 import type { TeamSeasonStats, TeamPerformanceStats } from "./teamStats";
 import { shootingPercentage } from "./publicStatsHelpers";
-import type {
-  PublicSnapshot,
-  SnapshotIndexes,
-} from "@/lib/supabase/publicSnapshotTypes";
-import {
-  evaluateOneManArmy,
-  evaluateThreeHeadedAttack,
-} from "./teamArchetypeContext";
+// Note: One Man Army / Three-Headed Attack evaluation lives in
+// ./teamArchetypeAssign (the authoritative team assignment path), which calls
+// the evaluators in ./teamArchetypeContext directly. This module keeps only
+// the shared scoring primitives; it no longer imports the lineup-concentration
+// evaluators to avoid a dead dependency.
 
 export type PlayerMetricKey = "G" | "A" | "S" | "H" | "E" | "D" | "T";
 export type TeamMetricKey = "G" | "C" | "A" | "S" | "H" | "E" | "D" | "T";

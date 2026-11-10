@@ -180,7 +180,15 @@ export function evaluateOneManArmy(
 
     for (const g of games) {
       const rows = statsByGame.get(g.id) ?? [];
-      const teamRows = rows.filter((r) => r.season_team_id === seasonTeamId);
+      // Dedupe stat rows by player within this game (keep first). Duplicate
+      // rows never inflate appearances or totals.
+      const seenPlayer = new Set<string>();
+      const teamRows = rows.filter((r) => {
+        if (r.season_team_id !== seasonTeamId) return false;
+        if (seenPlayer.has(r.player_id)) return false;
+        seenPlayer.add(r.player_id);
+        return true;
+      });
       // Require complete teammate statistics in this game.
       if (teamRows.length === 0) continue;
       const candRow = teamRows.find((r) => r.player_id === pid);
@@ -369,10 +377,13 @@ export function evaluateThreeHeadedAttack(
 
   for (const g of games) {
     const rows = statsByGame.get(g.id) ?? [];
+    // Dedupe stat rows by player within this game (keep first).
+    const seenPlayer = new Set<string>();
     for (const r of rows) {
-      if (r.season_team_id === seasonTeamId) {
-        totalTeamGA += r.goals + r.assists;
-      }
+      if (r.season_team_id !== seasonTeamId) continue;
+      if (seenPlayer.has(r.player_id)) continue;
+      seenPlayer.add(r.player_id);
+      totalTeamGA += r.goals + r.assists;
     }
   }
   if (totalTeamGA <= 0) return null;

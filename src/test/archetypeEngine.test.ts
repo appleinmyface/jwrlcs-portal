@@ -347,13 +347,45 @@ describe("team play-style engine", () => {
     expect(a.status).toBe("developing");
   });
 
-  it("low goals scored AND low goals conceded supports Lockdown", () => {
-    const subject = teamStats("lock", {
+  it("low combined scoring alone does NOT establish Lockdown — produces Low-Event", () => {
+    // Low goals scored AND low goals conceded, but saves are non-discriminating
+    // (every team averages 2.0 saves/game). Lockdown requires strong save
+    // production as evidence of defensive play; without a discriminating S
+    // component, low combined scoring classifies as Low-Event instead. This
+    // preserves the coverage that low combined scoring alone does not establish
+    // strong defensive performance.
+    const subject = teamStats("low", {
       gamesPlayed: 10,
       seriesPlayed: 3,
       goalsFor: 8, // 0.8 G/game — low
     });
     const sPerf = teamPerf({ goalsAgainst: 6 }); // 0.6 C/game — low
+    const pop = teamPopulation(4, subject, sPerf);
+    const dist = buildTeamDistributions(pop);
+    const a = assignTeamPlayStyle(subject, sPerf, dist);
+    const names = [a.archetype?.name, a.secondary?.name].filter(
+      Boolean,
+    ) as string[];
+    // With non-discriminating saves, Lockdown cannot clear its S gate, so the
+    // team falls to Low-Event (low H/G/C) — not Lockdown.
+    expect(names).toContain("Low-Event");
+    expect(names).not.toContain("Lockdown");
+  });
+
+  it("low concessions AND strong save production supports Lockdown", () => {
+    // Low goals conceded with DISCRIMINATING strong save production. The
+    // subject's saves (5.0/game) are well above the baseline (2.0/game), so the
+    // S component is discriminating and clears Lockdown's high gate.
+    const subject = teamStats("lock", {
+      gamesPlayed: 10,
+      seriesPlayed: 3,
+      goalsFor: 10, // 1.0 G/game — modest
+    });
+    const sPerf = teamPerf({
+      goalsAgainst: 6, // 0.6 C/game — low (conceding little)
+      saves: 50, // 5.0 S/game — strong, discriminating
+      shots: 40, // 4.0 H/game — below the 6.0 baseline
+    });
     const pop = teamPopulation(4, subject, sPerf);
     const dist = buildTeamDistributions(pop);
     const a = assignTeamPlayStyle(subject, sPerf, dist);
