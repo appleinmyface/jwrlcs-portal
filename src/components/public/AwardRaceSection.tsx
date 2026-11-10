@@ -129,11 +129,7 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
           // metrics (games, production, per-game, limited-sample flag).
           if (id === "bestSubstitute" && result.kind === "active") {
             return (
-              <SubstituteRaceCard
-                key={id}
-                result={result}
-                indexes={indexes}
-              />
+              <SubstituteRaceCard key={id} result={result} indexes={indexes} />
             );
           }
           return (

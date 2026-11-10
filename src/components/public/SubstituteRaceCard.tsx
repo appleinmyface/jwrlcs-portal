@@ -33,17 +33,18 @@ import {
   playerSlug,
 } from "@/lib/league/publicStats";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
-import type {
-  ActiveRaceResult,
-  AwardCandidate,
-} from "@/lib/league/awardRace";
+import type { ActiveRaceResult } from "@/lib/league/awardRace";
+import { formatRaceScore } from "@/lib/league/awardRace";
 import {
   SUBSTITUTE_MIN_GAMES,
   SUBSTITUTE_PRIOR_GAMES,
   SUBSTITUTE_SAMPLE_CONFIDENCE_K,
   SUBSTITUTE_WEIGHTS,
 } from "@/lib/league/awardRaceConfig";
-import type { SubstituteScored } from "@/lib/league/substituteRace";
+import type {
+  SubstituteScored,
+  SubstituteRaceResult,
+} from "@/lib/league/substituteRace";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 import { fmtNum } from "@/lib/league/publicStatsHelpers";
 
@@ -58,6 +59,10 @@ export function SubstituteRaceCard({
 }: SubstituteRaceCardProps) {
   const { award } = result;
   const isActive = result.status === "active";
+  // The substitute race result carries SubstituteScored candidates (with
+  // substitute-specific metrics) at runtime; it flows through the shared
+  // AwardRaceResult map as ActiveRaceResult, so narrow it once here.
+  const subResult = result as SubstituteRaceResult;
 
   return (
     <section
@@ -88,9 +93,9 @@ export function SubstituteRaceCard({
       </header>
 
       {isActive && result.candidates.length > 0 ? (
-        <SubstituteCandidates result={result} indexes={indexes} />
+        <SubstituteCandidates result={subResult} indexes={indexes} />
       ) : (
-        <SubstituteDevelopingNotice result={result} />
+        <SubstituteDevelopingNotice result={subResult} />
       )}
 
       {result.missingData && isActive && result.candidates.length > 0 && (
@@ -119,11 +124,7 @@ function SubstituteCandidates({
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col gap-2">
         {result.candidates.map((c) => (
-          <SubstituteRow
-            key={c.playerId}
-            candidate={c}
-            indexes={indexes}
-          />
+          <SubstituteRow key={c.playerId} candidate={c} indexes={indexes} />
         ))}
       </ol>
     </div>
@@ -142,8 +143,7 @@ function SubstituteRow({
   const teamId = resolveTeamId(candidate.playerId, indexes);
   const teamSlug = teamSlugForSeasonTeam(teamId, indexes) ?? undefined;
   const teamName = teamNameForSeasonTeam(teamId, indexes);
-  const name =
-    indexes.playersById.get(candidate.playerId)?.display_name ?? "—";
+  const name = indexes.playersById.get(candidate.playerId)?.display_name ?? "—";
 
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-card-2/40 p-2.5 transition-colors hover:border-primary/30">
@@ -240,10 +240,7 @@ function SubstituteStatusBadge({
   }
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-card-2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-      <span
-        className="h-1.5 w-1.5 rounded-full bg-muted"
-        aria-hidden="true"
-      />
+      <span className="h-1.5 w-1.5 rounded-full bg-muted" aria-hidden="true" />
       Race developing
     </span>
   );
@@ -303,13 +300,13 @@ function SubstituteScoringExpansion() {
           </p>
           <p className="mb-2">
             A substitute qualifies after {SUBSTITUTE_MIN_GAMES} completed,
-            eligible regular-season games in which they actually participated
-            as a substitute — including two games within the same series.
-            Distinct game IDs are counted; duplicate stat rows never inflate
-            appearances. Substitute status is the player&rsquo;s
-            administrator-confirmed current roster role; it is never inferred
-            from low games played, low MMR, or a guessed historical role. A
-            player&rsquo;s games as a starter do not count toward this award.
+            eligible regular-season games in which they actually participated as
+            a substitute — including two games within the same series. Distinct
+            game IDs are counted; duplicate stat rows never inflate appearances.
+            Substitute status is the player&rsquo;s administrator-confirmed
+            current roster role; it is never inferred from low games played, low
+            MMR, or a guessed historical role. A player&rsquo;s games as a
+            starter do not count toward this award.
           </p>
           <p className="mb-2 font-semibold text-foreground/90">
             Substitute-only statistics
@@ -346,20 +343,20 @@ function SubstituteScoringExpansion() {
           </p>
           <p className="mb-2">
             Per-game rates are shrunk toward the selected season&rsquo;s league
-            average using a {SUBSTITUTE_PRIOR_GAMES}-game prior:
-            adjusted_rate = (observed_total + {SUBSTITUTE_PRIOR_GAMES} ×
-            league_average) / (observed_games + {SUBSTITUTE_PRIOR_GAMES}). League
-            averages come from valid totals and exposure counts, not an average
-            of player averages. Sample confidence = 100 × games / (games +{" "}
+            average using a {SUBSTITUTE_PRIOR_GAMES}-game prior: adjusted_rate =
+            (observed_total + {SUBSTITUTE_PRIOR_GAMES} × league_average) /
+            (observed_games + {SUBSTITUTE_PRIOR_GAMES}). League averages come
+            from valid totals and exposure counts, not an average of player
+            averages. Sample confidence = 100 × games / (games +{" "}
             {SUBSTITUTE_SAMPLE_CONFIDENCE_K}); two games establishes
             eligibility, not the same confidence as ten games.
           </p>
           <p>
-            Scores are computed against the full eligible substitute
-            population before the display limit is applied, so the number shown
-            never changes anyone&rsquo;s score. Team wins, standings, captain
-            status, and MMR are not used. The one-per-team rule does not apply
-            here — multiple players from the same league team may appear.
+            Scores are computed against the full eligible substitute population
+            before the display limit is applied, so the number shown never
+            changes anyone&rsquo;s score. Team wins, standings, captain status,
+            and MMR are not used. The one-per-team rule does not apply here —
+            multiple players from the same league team may appear.
           </p>
         </div>
       )}

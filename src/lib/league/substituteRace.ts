@@ -59,10 +59,7 @@ import {
 } from "@/lib/league/awardRaceConfig";
 import { isCompletedGame } from "@/lib/league/publicStatsHelpers";
 import { shootingPercentage } from "@/lib/league/publicStatsHelpers";
-import type {
-  AwardCandidate,
-  ActiveRaceResult,
-} from "@/lib/league/awardRace";
+import type { AwardCandidate, ActiveRaceResult } from "@/lib/league/awardRace";
 import { collectEligibleGames } from "@/lib/league/awardRace";
 
 /* ── types ────────────────────────────────────────────────────────────── */
@@ -242,15 +239,11 @@ function trackDemolitions(
   dim: "inflicted" | "taken",
 ): void {
   const value =
-    dim === "inflicted"
-      ? r.demolitions_inflicted
-      : r.demolitions_taken;
+    dim === "inflicted" ? r.demolitions_inflicted : r.demolitions_taken;
   // undefined (column absent / not selected) is treated as null (unknown).
   if (value === undefined || value === null) return; // unknown → no coverage
   const sumKey =
-    dim === "inflicted"
-      ? "demolitionsInflicted"
-      : "demolitionsTaken";
+    dim === "inflicted" ? "demolitionsInflicted" : "demolitionsTaken";
   const covKey =
     dim === "inflicted"
       ? "demolitionsInflictedCoverage"
@@ -398,14 +391,8 @@ export function computeSubstituteScores(
   // Score each substitute.
   const scored: SubstituteScored[] = metrics.map((m) => {
     const pctPerGame = tieAwarePercentile(popPerGame, m.adjustedScorePerGame);
-    const pctProduction = tieAwarePercentile(
-      popProduction,
-      m.totalProduction,
-    );
-    const pctConfidence = tieAwarePercentile(
-      popConfidence,
-      m.sampleConfidence,
-    );
+    const pctProduction = tieAwarePercentile(popProduction, m.totalProduction);
+    const pctConfidence = tieAwarePercentile(popConfidence, m.sampleConfidence);
     const raceScore =
       (pctPerGame * SUBSTITUTE_WEIGHTS.perGameImpact) / 100 +
       (pctProduction * SUBSTITUTE_WEIGHTS.totalProduction) / 100 +

@@ -219,12 +219,21 @@ function buildSnapshot(opts: BuildOpts = {}): PublicSnapshot {
   t1Starters.forEach((p) => members.push(mkMembership(p, stA, "starter")));
   t2Starters.forEach((p) => members.push(mkMembership(p, stB, "starter")));
 
-  // Determine the max games needed across all subs.
+  // Determine the max games needed across all subs AND starters (starters
+  // generate their own stat rows per game, so the game grid must be large
+  // enough for the longest starter run too — otherwise gameSpecs[g] is
+  // undefined for the starter loop).
   const subGameCounts: Record<string, number> = { ...(opts.subs ?? {}) };
   for (const s of opts.extraSubs ?? []) {
     subGameCounts[s.id] = s.games;
   }
-  const maxGames = Math.max(1, ...Object.values(subGameCounts), 0);
+  const starterGameCounts = (opts.starters ?? []).map((s) => s.games);
+  const maxGames = Math.max(
+    1,
+    ...Object.values(subGameCounts),
+    ...starterGameCounts,
+    0,
+  );
 
   // Generate `maxGames` games. For sameSeries=true, the first two games share
   // match M1; otherwise each game is its own series.
@@ -301,7 +310,9 @@ function buildSnapshot(opts: BuildOpts = {}): PublicSnapshot {
     members.push(mkMembership(s.id, s.team === "T2" ? stB : stA, "starter"));
     for (let g = 0; g < s.games; g++) {
       const { gameId } = gameSpecs[g];
-      stats.push(mkStat(gameId, s.id, s.team === "T2" ? stB : stA, 2, 1, 1, 6, s.score));
+      stats.push(
+        mkStat(gameId, s.id, s.team === "T2" ? stB : stA, 2, 1, 1, 6, s.score),
+      );
     }
   }
 
@@ -314,7 +325,9 @@ function buildSnapshot(opts: BuildOpts = {}): PublicSnapshot {
   ]);
 
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
@@ -404,7 +417,14 @@ describe("Substitute race — missing data & unknown vs zero", () => {
     // SUB1: no demolition fields (undefined → null). SUB2: explicit zeros.
     const snap = buildSnapshot({
       extraSubs: [
-        { id: "SUB1", team: "T1", games: 2, score: 100, demInf: null, demTak: null },
+        {
+          id: "SUB1",
+          team: "T1",
+          games: 2,
+          score: 100,
+          demInf: null,
+          demTak: null,
+        },
         { id: "SUB2", team: "T2", games: 2, score: 100, demInf: 0, demTak: 0 },
       ],
     });
@@ -422,14 +442,17 @@ describe("Substitute race — missing data & unknown vs zero", () => {
 
 describe("Substitute race — small-sample adjustment", () => {
   it("shrinks a 2-game rate toward the league average with the 6-game prior", () => {
-    // League average score/game: starters excluded; subs only.
-    // Two subs each 2 games, scores 100 each → league avg = 50/game.
-    // A sub with 2 games at score 200 (100/game) shrinks toward 50:
-    // (200 + 6*50)/(2+6) = 500/8 = 62.5
+    // League average score/game: starters excluded; subs only. The fixture's
+    // `score` is PER GAME (see the production test), so to land a league
+    // average of exactly 50/game we pair a 100/game sub with a 0/game sub:
+    //   SUB1: 2 games × 100 = 200 total
+    //   SUB2: 2 games × 0   = 0   total
+    //   league avg = (200 + 0) / (2 + 2) = 50/game
+    // SUB1 raw = 100/game; shrunk = (200 + 6×50)/(2+6) = 500/8 = 62.5.
     const snap = buildSnapshot({
       extraSubs: [
-        { id: "SUB1", team: "T1", games: 2, score: 200 },
-        { id: "SUB2", team: "T2", games: 2, score: 100 },
+        { id: "SUB1", team: "T1", games: 2, score: 100 },
+        { id: "SUB2", team: "T2", games: 2, score: 0 },
       ],
     });
     const indexes = buildIndexes(snap);
@@ -442,10 +465,7 @@ describe("Substitute race — small-sample adjustment", () => {
   });
 
   it("sample confidence follows 100*games/(games+K) with diminishing returns", () => {
-    expect(substituteSampleConfidence(2)).toBeCloseTo(
-      (100 * 2) / (2 + 6),
-      5,
-    );
+    expect(substituteSampleConfidence(2)).toBeCloseTo((100 * 2) / (2 + 6), 5);
     expect(substituteSampleConfidence(10)).toBeGreaterThan(
       substituteSampleConfidence(2),
     );
@@ -573,7 +593,11 @@ describe("Substitute race — mounted card", () => {
     const card = screen
       .getByRole("heading", { name: "Best Substitute of the Season" })
       .closest("section")!;
-    expect(within(card).getByText(/Race developing/i)).toBeInTheDocument();
+    // The developing notice explains the two-game minimum; the status badge
+    // also reads "Race developing", so match the unique explanatory sentence.
+    expect(
+      within(card).getByText(/two substitute games qualify a candidate/i),
+    ).toBeInTheDocument();
   });
 });
 

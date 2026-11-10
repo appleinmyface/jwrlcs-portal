@@ -125,7 +125,7 @@ export type AwardDef = ActiveAwardDef | InformationalAwardDef;
  * offensive/defensive) that the UI renders into panels.
  */
 export type ActiveAwardKind =
-  | "candidate" | "allStar" | "teamOffense" | "teamDefense" | "substitute";
+  "candidate" | "allStar" | "teamOffense" | "teamDefense" | "substitute";
 
 /** Bump when any definition changes. */
 export const AWARD_RACE_VERSION = "2026-11-10-v1";
