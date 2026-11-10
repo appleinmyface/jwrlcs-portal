@@ -395,12 +395,12 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
           </p>
           <p className="mb-2">
             Five players per group, with a maximum of one player from each
-            league team. The full ranked group list is walked in score order
-            and a player is selected only when their league team is not already
+            league team. The full ranked group list is walked in score order and
+            a player is selected only when their league team is not already
             represented; this continues until five distinct league teams are
             represented or eligible candidates are exhausted. Eligibility is
-            never lowered and the representation limit is never violated to
-            fill a slot.
+            never lowered and the representation limit is never violated to fill
+            a slot.
           </p>
           <p className="mb-1.5 font-semibold text-foreground/90">
             Tie handling

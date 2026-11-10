@@ -8,10 +8,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { computeAwardRaces } from "@/lib/league/awardRace";
-import {
-  playerGroupCode,
-  playerLeagueTeamId,
-} from "@/lib/league/allStarRace";
+import { playerGroupCode, playerLeagueTeamId } from "@/lib/league/allStarRace";
 import {
   ACTIVE_AWARDS,
   ALL_STAR_SLOTS,
@@ -176,9 +173,18 @@ function buildTwoGroupSnapshot(opts: {
   const groupA = Array.from({ length: 15 }, (_, k) => `A${k + 1}`);
   const groupB = Array.from({ length: 15 }, (_, k) => `B${k + 1}`);
   const allPlayers = [...groupA, ...groupB];
-  const teams = ["TA1", "TA2", "TA3", "TA4", "TA5", "TB1", "TB2", "TB3", "TB4", "TB5"].map(
-    mkTeam,
-  );
+  const teams = [
+    "TA1",
+    "TA2",
+    "TA3",
+    "TA4",
+    "TA5",
+    "TB1",
+    "TB2",
+    "TB3",
+    "TB4",
+    "TB5",
+  ].map(mkTeam);
   const seasonTeams = [
     mkSeasonTeam("TA1", "A"),
     mkSeasonTeam("TA2", "A"),
@@ -220,7 +226,7 @@ function buildTwoGroupSnapshot(opts: {
       for (let i = 0; i < 3; i++) {
         const p = groupA[t * 3 + i];
         stats.push(
-          mkStat(gId, p, stA[t], (t + 1) + i + boost(p), 2, 1, 6, 100 + i + t),
+          mkStat(gId, p, stA[t], t + 1 + i + boost(p), 2, 1, 6, 100 + i + t),
         );
       }
     }
@@ -235,7 +241,7 @@ function buildTwoGroupSnapshot(opts: {
       for (let i = 0; i < 3; i++) {
         const p = groupB[t * 3 + i];
         stats.push(
-          mkStat(gId, p, stB[t], (t + 1) + i + boost(p), 2, 1, 6, 100 + i + t),
+          mkStat(gId, p, stB[t], t + 1 + i + boost(p), 2, 1, 6, 100 + i + t),
         );
       }
     }

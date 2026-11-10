@@ -139,9 +139,18 @@ function buildTwoGroupSnapshot(): PublicSnapshot {
   const groupA = Array.from({ length: 15 }, (_, k) => `A${k + 1}`);
   const groupB = Array.from({ length: 15 }, (_, k) => `B${k + 1}`);
   const allPlayers = [...groupA, ...groupB];
-  const teams = ["TA1", "TA2", "TA3", "TA4", "TA5", "TB1", "TB2", "TB3", "TB4", "TB5"].map(
-    mkTeam,
-  );
+  const teams = [
+    "TA1",
+    "TA2",
+    "TA3",
+    "TA4",
+    "TA5",
+    "TB1",
+    "TB2",
+    "TB3",
+    "TB4",
+    "TB5",
+  ].map(mkTeam);
   const seasonTeams = [
     mkSeasonTeam("TA1", "A"),
     mkSeasonTeam("TA2", "A"),
@@ -179,7 +188,7 @@ function buildTwoGroupSnapshot(): PublicSnapshot {
       games.push(mkGame(gId, mId, stA[t], stA[opp]));
       for (let i = 0; i < 3; i++) {
         const p = groupA[t * 3 + i];
-        stats.push(mkStat(gId, p, stA[t], (t + 1) + i));
+        stats.push(mkStat(gId, p, stA[t], t + 1 + i));
       }
     }
   }
@@ -192,7 +201,7 @@ function buildTwoGroupSnapshot(): PublicSnapshot {
       games.push(mkGame(gId, mId, stB[t], stB[opp]));
       for (let i = 0; i < 3; i++) {
         const p = groupB[t * 3 + i];
-        stats.push(mkStat(gId, p, stB[t], (t + 1) + i));
+        stats.push(mkStat(gId, p, stB[t], t + 1 + i));
       }
     }
   }
@@ -234,13 +243,23 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
     expect(bPanel).toBeInTheDocument();
 
     // Each panel renders five player profile links (player names link to
-    // /players/:slug). Group A players are A1–A6; the top five are selected.
+    // /players/:slug). The representation rule selects one player per league
+    // team: Group A's five teams (TA1–TA5) contribute one player each, so the
+    // five selected IDs are the top scorer from each team (A15, A12, A9, A6,
+    // A3 — the highest-indexed player per team in this fixture).
     const aSection = aPanel.closest("section")!;
     const bSection = bPanel.closest("section")!;
-    const aLinks = within(aSection).getAllByRole("link", { name: /^A\d$/ });
-    const bLinks = within(bSection).getAllByRole("link", { name: /^B\d$/ });
+    const aLinks = within(aSection).getAllByRole("link", { name: /^A\d+$/ });
+    const bLinks = within(bSection).getAllByRole("link", { name: /^B\d+$/ });
     expect(aLinks).toHaveLength(5);
     expect(bLinks).toHaveLength(5);
+
+    // Verify the one-per-league-team representation rule: the five
+    // selected players come from five distinct league teams.
+    const aTeams = aLinks
+      .map((l) => l.getAttribute("href"))
+      .filter((h): h is string => h != null);
+    expect(new Set(aTeams).size).toBe(5);
 
     // "Race score" label appears (not a raw stat label).
     const raceScoreLabels = screen.getAllByText(/Race score/i);
