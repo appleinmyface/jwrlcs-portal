@@ -17,6 +17,12 @@
  * taking the top 10 — never alphabetical. Unavailable metric values (null, or
  * shooting-% with no shots) are excluded from ranking. Zero-game teams are
  * excluded via the caller's eligibility filter.
+ *
+ * Players view applies the shared 10-game season-to-date eligibility gate
+ * (passed as `eligibility`) BEFORE ranking and BEFORE the limit, so a
+ * two-game outlier never consumes a slot. When nobody qualifies, a clear
+ * developing state explains the minimum instead of listing ineligible
+ * players. Teams view has no such gate (eligibility is undefined).
  */
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -32,6 +38,10 @@ import type {
   PubTeam,
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
+import {
+  isPlayerFeaturedEligible,
+  type PlayerFeaturedEligibility,
+} from "@/lib/league/statsEligibility";
 
 type Entity = "players" | "teams";
 
@@ -46,8 +56,14 @@ export interface FeaturedLeaderboardProps {
   entity: Entity;
   perGame: boolean;
   indexes: SnapshotIndexes;
-  /** Eligibility filter applied before ranking (e.g. zero-game exclusion). */
-  eligible?: (row: AnyRow) => boolean;
+  /**
+   * Season-to-date featured eligibility map (players view). When provided,
+   * the 10-game gate is applied before ranking and before the limit. When
+   * undefined (teams view), no eligibility gate is applied.
+   */
+  eligibility?: Map<string, PlayerFeaturedEligibility>;
+  /** Optional metric-specific eligibility note (e.g. demo measured games). */
+  metricNote?: string;
   limit?: number;
 }
 
@@ -76,14 +92,28 @@ export function FeaturedLeaderboard({
   entity,
   perGame,
   indexes,
-  eligible,
+  eligibility,
+  metricNote,
   limit = 10,
 }: FeaturedLeaderboardProps) {
   const top = useMemo(() => {
-    const filtered = eligible ? rows.filter(eligible) : rows;
+    // Eligibility (players view) is applied BEFORE ranking and BEFORE the
+    // limit, so a two-game outlier never consumes a slot — the next
+    // eligible player backfills it. Teams view (eligibility undefined)
+    // applies no gate.
+    const gated = rows.filter((r) => {
+      if (entity !== "players") return true;
+      if (!eligibility) return true;
+      return isPlayerFeaturedEligible(
+        r as PlayerLeaderRow,
+        eligibility,
+        metricKey,
+        perGame,
+      );
+    });
     // Exclude entries whose metric value is unavailable (null) or, for
     // percentage metrics, a no-shot zero.
-    const rankable = filtered.filter((r) => {
+    const rankable = gated.filter((r) => {
       const v = rowValue(r, metricKey);
       if (v == null) return false;
       if (isPct && v === 0) return false;
@@ -108,7 +138,7 @@ export function FeaturedLeaderboard({
       return an.localeCompare(bn);
     });
     return sorted.slice(0, limit);
-  }, [rows, eligible, entity, metricKey, limit, isPct, indexes]);
+  }, [rows, eligibility, entity, metricKey, limit, isPct, perGame, indexes]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-primary/25 bg-card-grad card-edge">
@@ -126,9 +156,18 @@ export function FeaturedLeaderboard({
         </div>
       </div>
       {top.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted">
-          No eligible entries.
-        </p>
+        <div className="px-4 py-6 text-center">
+          <p className="text-sm font-medium text-foreground">
+            {entity === "players" && eligibility
+              ? "No qualified leaders yet"
+              : "No eligible entries."}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            {entity === "players" && eligibility
+              ? `${metricNote ? metricNote + " " : ""}Minimum 10 season games played to qualify.`
+              : "Eligible entries will appear here once published."}
+          </p>
+        </div>
       ) : (
         <ol className="divide-y divide-border/50">
           {top.map((row, i) => {

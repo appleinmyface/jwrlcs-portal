@@ -36,6 +36,10 @@ import type {
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
 import { fmtDemo, fmtDemoAvg } from "@/lib/league/statDisplay";
+import {
+  isPlayerFeaturedEligible,
+  type PlayerFeaturedEligibility,
+} from "@/lib/league/statsEligibility";
 
 export interface CategoryDef {
   key: string;
@@ -88,6 +92,15 @@ export interface LeaderboardCardProps {
   perGame: boolean;
   indexes: SnapshotIndexes;
   entity: Entity;
+  /**
+   * Season-to-date featured eligibility map (players view). When provided,
+   * the 10-game gate is applied before ranking and before the 5-row limit,
+   * so a two-game outlier never consumes a slot. When undefined (teams view),
+   * no eligibility gate is applied.
+   */
+  eligibility?: Map<string, PlayerFeaturedEligibility>;
+  /** Optional metric-specific eligibility note (e.g. demo measured games). */
+  metricNote?: string;
 }
 
 export function LeaderboardCard({
@@ -96,9 +109,24 @@ export function LeaderboardCard({
   perGame,
   indexes,
   entity,
+  eligibility,
+  metricNote,
 }: LeaderboardCardProps) {
   const top = useMemo(() => {
-    const eligible = rows.filter((r) => {
+    // Eligibility (players view) is applied BEFORE ranking and BEFORE the
+    // 5-row limit, so a two-game outlier never consumes a slot — the next
+    // eligible player backfills it. Teams view applies no gate.
+    const gated = rows.filter((r) => {
+      if (entity !== "players") return true;
+      if (!eligibility) return true;
+      return isPlayerFeaturedEligible(
+        r as PlayerLeaderRow,
+        eligibility,
+        category.key,
+        perGame,
+      );
+    });
+    const eligible = gated.filter((r) => {
       const v = rowValue(r, category.key, entity);
       if (v == null) return false; // unavailable metric → excluded
       // Shooting % with no shots (0) is not a meaningful ranking value.
@@ -124,7 +152,7 @@ export function LeaderboardCard({
       return an.localeCompare(bn);
     });
     return sorted.slice(0, 5);
-  }, [rows, category, entity, indexes]);
+  }, [rows, category, entity, indexes, eligibility, perGame]);
 
   const movementKey = `${entity}:${category.key}`;
   const rankedIds = useMemo(
@@ -150,7 +178,18 @@ export function LeaderboardCard({
       </div>
       <ol className="divide-y divide-border/50">
         {top.length === 0 ? (
-          <li className="px-3 py-4 text-center text-xs text-muted">No data</li>
+          <li className="px-3 py-4 text-center">
+            <p className="text-xs font-medium text-foreground">
+              {entity === "players" && eligibility
+                ? "No qualified leaders yet"
+                : "No data"}
+            </p>
+            <p className="mt-1 text-[11px] text-muted">
+              {entity === "players" && eligibility
+                ? `${metricNote ? metricNote + " " : ""}Minimum 10 season games played to qualify.`
+                : "Eligible entries will appear here once published."}
+            </p>
+          </li>
         ) : (
           top.map((row, i) => {
             const id =

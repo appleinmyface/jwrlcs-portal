@@ -7,6 +7,15 @@
  *   Row 2: Saves/Game, Shots/Game, Shooting Percentage
  * (or totals equivalents in Totals mode).
  *
+ * Featured player leaderboards require a season-to-date participation
+ * minimum (≥10 distinct completed regular-season games). Eligibility is
+ * applied BEFORE ranking and BEFORE the display limit, so a two-game
+ * outlier never consumes a slot — the next eligible player backfills it.
+ * Players with fewer than 10 games remain visible in the full statistics
+ * table and on their profiles. Team leaderboards, archetypes, and award
+ * races are unaffected (they use the unscoped snapshot and their own
+ * eligibility rules).
+ *
  * Below the leaderboards, a dedicated "All Player Stats" / "All Team Stats"
  * section includes a search toolbar (player name, gamer tag, team name, team
  * abbreviation), client-side pagination (25 / 50 / All), and sortable columns.
@@ -21,12 +30,8 @@
 import { useMemo, useState, useEffect } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
-  computePlayerLeaderboard,
-  computeTeamLeaderRow,
   teamNameForSeasonTeam,
   teamAbbrevForSeasonTeam,
-  type PlayerLeaderRow,
-  type TeamLeaderRow,
 } from "@/lib/league/publicStats";
 import {
   FEATURED_PER_GAME,
@@ -37,16 +42,13 @@ import {
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import {
   LeaderboardCard as LeaderboardCardView,
-  type CategoryDef,
 } from "@/components/public/LeaderboardCard";
 import { FeaturedLeaderboard } from "@/components/public/FeaturedLeaderboard";
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
-import type { PubTeam } from "@/lib/supabase/publicSnapshotTypes";
 import { cn } from "@/lib/utils";
 import {
   playerMatchesQuery,
   teamMatchesQuery,
-  paginateRows,
   resetPagination,
   type PaginationState,
 } from "@/lib/league/statsTableFilters";
@@ -75,27 +77,22 @@ import {
   X,
   SlidersHorizontal,
   CalendarRange,
+  Info,
 } from "lucide-react";
 import {
   buildWeekOptions,
   buildScopeLabel,
   resolveWeekValue,
-  scopeSnapshotByWeek,
   weekScopeHasCompletedGames,
   type WeekOption,
 } from "@/lib/league/weekScope";
+import { useStatsLeaderboards } from "@/lib/league/useStatsLeaderboards";
+import {
+  FEATURED_ELIGIBILITY_LABEL,
+  featuredMetricNote,
+} from "@/lib/league/statsEligibility";
 
 type Entity = "players" | "teams" | "awards";
-
-function playerValue(row: PlayerLeaderRow, key: string): number | null {
-  const v = (row as unknown as Record<string, number | null>)[key];
-  return v == null ? null : v;
-}
-
-function teamValue(row: TeamLeaderRow, key: string): number | null {
-  const v = (row as unknown as Record<string, number | null>)[key];
-  return v == null ? null : v;
-}
 
 export default function Stats() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv, invalidate } =
@@ -133,47 +130,29 @@ export default function Stats() {
     setWeekValue("all");
   }, [snapshot?.selectedSeasonId]);
 
-  // The week scope narrows the eligible match/game/stat population BEFORE the
-  // existing selectors run. Awards Race stays season-wide (uses the raw
-  // snapshot), so the scope is only applied to the Players/Teams views.
-  const scoped = useMemo(() => {
-    if (!snapshot || !indexes) return null;
-    if (entity === "awards") {
-      return { snapshot, indexes, isAllWeeks: true };
-    }
-    return scopeSnapshotByWeek(snapshot, indexes, weekValue);
-  }, [snapshot, indexes, entity, weekValue]);
+  const {
+    scoped,
+    featuredEligibility,
+    playerLeaders,
+    teamLeaders,
+    filteredPlayers,
+    filteredTeams,
+  } = useStatsLeaderboards({
+    snapshot,
+    indexes,
+    entity,
+    weekValue,
+    minGames,
+    teamFilter,
+    sortKey,
+    sortDir,
+  });
 
   // Clear table search when entity or season changes.
   useEffect(() => {
     setTableQuery("");
     setPagination({ page: 0, pageSize: 25 });
   }, [entity, snapshot?.selectedSeasonId]);
-
-  const playerLeaders = useMemo(
-    () =>
-      scoped ? computePlayerLeaderboard(scoped.snapshot, scoped.indexes) : [],
-    [scoped],
-  );
-
-  const teamLeaders = useMemo(() => {
-    if (!scoped) return [] as { team: PubTeam; stats: TeamLeaderRow }[];
-    const out: { team: PubTeam; stats: TeamLeaderRow }[] = [];
-    for (const st of scoped.snapshot.seasonTeams) {
-      const team = scoped.snapshot.teams.find((t) => t.id === st.team_id);
-      if (!team) continue;
-      const stats = computeTeamLeaderRow(
-        st.id,
-        scoped.snapshot,
-        scoped.indexes,
-      );
-      // Exclude teams with no eligible completed games rather than ranking
-      // them as zero-performing teams.
-      if (stats.gamesPlayed === 0) continue;
-      out.push({ team, stats });
-    }
-    return out;
-  }, [snapshot, indexes]);
 
   const teamOptions = useMemo(
     () =>
@@ -183,25 +162,6 @@ export default function Stats() {
       })),
     [teamLeaders],
   );
-
-  // Filtered + sorted players (team filter + min games + sort).
-  // Used by BOTH leaderboard cards and the table (before table-search).
-  const filteredPlayers = useMemo(() => {
-    const min = minGames === "any" ? 0 : parseInt(minGames, 10);
-    let list = playerLeaders.filter((p) => {
-      if (min && p.gamesPlayed < min) return false;
-      if (teamFilter !== "all" && p.teamId !== teamFilter) return false;
-      return true;
-    });
-    list = [...list].sort((a, b) => {
-      const av = playerValue(a, sortKey) ?? 0;
-      const bv = playerValue(b, sortKey) ?? 0;
-      const cmp = sortDir === "desc" ? bv - av : av - bv;
-      if (cmp !== 0) return cmp;
-      return a.displayName.localeCompare(b.displayName);
-    });
-    return list;
-  }, [playerLeaders, minGames, teamFilter, sortKey, sortDir]);
 
   // Table-only search applied on top of filteredPlayers.
   // Matches: player display name, gamer tag, team full name, team abbreviation.
@@ -219,22 +179,6 @@ export default function Stats() {
       });
     });
   }, [filteredPlayers, tableQuery, indexes]);
-
-  const filteredTeams = useMemo(() => {
-    const min = minGames === "any" ? 0 : parseInt(minGames, 10);
-    let list = teamLeaders.filter(({ stats }) => {
-      if (min && stats.gamesPlayed < min) return false;
-      return true;
-    });
-    list = [...list].sort((a, b) => {
-      const av = teamValue(a.stats, sortKey) ?? 0;
-      const bv = teamValue(b.stats, sortKey) ?? 0;
-      const cmp = sortDir === "desc" ? bv - av : av - bv;
-      if (cmp !== 0) return cmp;
-      return a.team.name.localeCompare(b.team.name);
-    });
-    return list;
-  }, [teamLeaders, minGames, sortKey, sortDir]);
 
   // Flat TeamLeaderRow[] for the leaderboard cards (which accept AnyRow[]).
   const leaderboardTeamRows = useMemo(
@@ -331,6 +275,11 @@ export default function Stats() {
       : "Search team or abbreviation…";
   const searchLabel =
     entity === "players" ? "Search all player stats" : "Search all team stats";
+
+  // Eligibility note shown near the featured leaderboards. Players view
+  // enforces the 10-game season-to-date gate; teams view has no such gate.
+  const eligibilityNote =
+    entity === "players" ? FEATURED_ELIGIBILITY_LABEL : null;
 
   return (
     <div>
@@ -526,7 +475,9 @@ export default function Stats() {
           {/* Featured Goals leaderboard — full-width first row, one vertical
               list of up to 10 eligible entries. Goals / Game in Per Game mode,
               Total Goals in Totals mode. Same metric key/label for players and
-              teams (shared config); teams use authoritative goal totals. */}
+              teams (shared config); teams use authoritative goal totals.
+              Players view applies the 10-game season-to-date eligibility gate
+              before ranking and before the limit. */}
           <div>
             <div className="mb-3 flex items-center gap-2">
               <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -534,6 +485,12 @@ export default function Stats() {
                 {featured.label} — {entity === "players" ? "Players" : "Teams"}
               </h3>
             </div>
+            {eligibilityNote && (
+              <p className="mb-3 inline-flex items-center gap-1.5 text-xs text-muted">
+                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                {eligibilityNote}
+              </p>
+            )}
             <FeaturedLeaderboard
               title={featured.label}
               metricKey={featured.key}
@@ -546,17 +503,14 @@ export default function Stats() {
               entity={entity}
               perGame={perGame}
               indexes={indexes}
-              eligible={(row) =>
-                "gamesPlayed" in row
-                  ? (row as { gamesPlayed: number }).gamesPlayed > 0
-                  : true
-              }
+              eligibility={featuredEligibility}
               limit={10}
             />
           </div>
 
           {/* Six secondary leaderboard cards — 3 columns × 2 rows on desktop,
-              2 columns on tablet, 1 column on mobile (≥12px gutters). */}
+              2 columns on tablet, 1 column on mobile (≥12px gutters). Players
+              view applies the same 10-game eligibility gate per category. */}
           <div>
             <div className="mb-3 flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -565,6 +519,12 @@ export default function Stats() {
                 {entity === "players" ? "Players" : "Teams"}
               </h3>
             </div>
+            {eligibilityNote && (
+              <p className="mb-3 inline-flex items-center gap-1.5 text-xs text-muted">
+                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                {eligibilityNote}
+              </p>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {categories.map((cat) => (
                 <LeaderboardCardView
@@ -574,12 +534,19 @@ export default function Stats() {
                   perGame={perGame}
                   indexes={indexes}
                   entity={entity}
+                  eligibility={featuredEligibility}
+                  metricNote={
+                    entity === "players"
+                      ? featuredMetricNote(cat.key, perGame) ?? undefined
+                      : undefined
+                  }
                 />
               ))}
             </div>
           </div>
 
-          {/* Full stats table with search + pagination */}
+          {/* Full stats table with search + pagination. Players with fewer
+              than 10 games remain visible here and on their profiles. */}
           <div>
             <div className="mb-3 flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
