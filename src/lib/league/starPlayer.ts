@@ -386,10 +386,7 @@ export function shrinkStarRate(
   priorGames = STAR_PLAYER_PRIOR_GAMES,
 ): number {
   if (observedGames + priorGames <= 0) return baseline;
-  return (
-    (observedTotal + priorGames * baseline) /
-    (observedGames + priorGames)
-  );
+  return (observedTotal + priorGames * baseline) / (observedGames + priorGames);
 }
 
 /**
@@ -428,7 +425,8 @@ export function computeStarPlayerScores(
     const rawAssistsPerGame = g > 0 ? a.assists / g : 0;
     const rawSavesPerGame = g > 0 ? a.saves / g : 0;
     const rawScorePerGame = g > 0 ? a.score / g : 0;
-    const rawShootingPct = a.shots > 0 ? shootingPercentage(a.goals, a.shots) : null;
+    const rawShootingPct =
+      a.shots > 0 ? shootingPercentage(a.goals, a.shots) : null;
     const rawGoalParticipation =
       a.goalPartDenominator > 0
         ? (a.goalPartNumerator / a.goalPartDenominator) * 100
@@ -445,9 +443,7 @@ export function computeStarPlayerScores(
         a.shots > 0
           ? shrinkStarShooting(a.goals, a.shots, baseline.shootingPct)
           : baseline.shootingPct,
-      goalParticipation:
-        rawGoalParticipation ??
-        STAR_PLAYER_GOAL_PART_NEUTRAL, // no team goals → neutral prior
+      goalParticipation: rawGoalParticipation ?? STAR_PLAYER_GOAL_PART_NEUTRAL, // no team goals → neutral prior
       rawGoalsPerGame,
       rawAssistsPerGame,
       rawSavesPerGame,
@@ -487,14 +483,14 @@ export function computeStarPlayerScores(
   const scored: StarPlayerScored[] = metrics.map((m) => {
     let starScore = 0;
     const components: { label: string; weight: number; pct: number }[] = [];
-    (Object.keys(STAR_PLAYER_WEIGHTS) as (keyof typeof STAR_PLAYER_WEIGHTS)[]).forEach(
-      (key) => {
-        const w = STAR_PLAYER_WEIGHTS[key];
-        const pct = tieAwarePercentile(pops[key], m[key]);
-        starScore += (pct * w) / 100;
-        components.push({ label: labelFor[key], weight: w, pct });
-      },
-    );
+    (
+      Object.keys(STAR_PLAYER_WEIGHTS) as (keyof typeof STAR_PLAYER_WEIGHTS)[]
+    ).forEach((key) => {
+      const w = STAR_PLAYER_WEIGHTS[key];
+      const pct = tieAwarePercentile(pops[key], m[key]);
+      starScore += (pct * w) / 100;
+      components.push({ label: labelFor[key], weight: w, pct });
+    });
     components.sort((a, b) => {
       const ca = (b.pct * b.weight) / 100;
       const cb = (a.pct * a.weight) / 100;
@@ -595,21 +591,34 @@ export function starPlayerExplanation(
   if (!result.player) return "";
   const m = result.player.metrics;
   const name =
-    indexes.playersById.get(result.player.playerId)?.display_name ?? "This player";
+    indexes.playersById.get(result.player.playerId)?.display_name ??
+    "This player";
   const games = m.games;
 
   // Determine what the player leads in, against the full ranked list.
   const leads: string[] = [];
   const pop = result.ranked;
-  const leadsGoals = pop.every((r) => r.metrics.rawGoalsPerGame <= m.rawGoalsPerGame);
-  const leadsAssists = pop.every((r) => r.metrics.rawAssistsPerGame <= m.rawAssistsPerGame);
-  const leadsSaves = pop.every((r) => r.metrics.rawSavesPerGame <= m.rawSavesPerGame);
-  const leadsScore = pop.every((r) => r.metrics.rawScorePerGame <= m.rawScorePerGame);
+  const leadsGoals = pop.every(
+    (r) => r.metrics.rawGoalsPerGame <= m.rawGoalsPerGame,
+  );
+  const leadsAssists = pop.every(
+    (r) => r.metrics.rawAssistsPerGame <= m.rawAssistsPerGame,
+  );
+  const leadsSaves = pop.every(
+    (r) => r.metrics.rawSavesPerGame <= m.rawSavesPerGame,
+  );
+  const leadsScore = pop.every(
+    (r) => r.metrics.rawScorePerGame <= m.rawScorePerGame,
+  );
 
   if (leadsGoals)
-    leads.push(`leads this roster in goals (${m.rawGoalsPerGame.toFixed(1)}/game)`);
+    leads.push(
+      `leads this roster in goals (${m.rawGoalsPerGame.toFixed(1)}/game)`,
+    );
   if (leadsAssists)
-    leads.push(`in playmaking (${m.rawAssistsPerGame.toFixed(1)} assists/game)`);
+    leads.push(
+      `in playmaking (${m.rawAssistsPerGame.toFixed(1)} assists/game)`,
+    );
   if (leadsSaves)
     leads.push(`defensive saves (${m.rawSavesPerGame.toFixed(1)}/game)`);
   if (leadsScore && !leadsGoals)
@@ -617,13 +626,10 @@ export function starPlayerExplanation(
 
   // Build a strength phrase from the top weighted component.
   const top = result.player.topComponents[0];
-  const strength =
-    top?.label.toLowerCase() ?? "balanced contribution";
+  const strength = top?.label.toLowerCase() ?? "balanced contribution";
 
   const leadPhrase =
-    leads.length > 0
-      ? leads.slice(0, 2).join(", ")
-      : `provides ${strength}`;
+    leads.length > 0 ? leads.slice(0, 2).join(", ") : `provides ${strength}`;
   const contribution = `contributes ${m.rawScorePerGame.toFixed(1)} score/game`;
   const provides = `provides ${strength} across ${games} game${games === 1 ? "" : "s"}`;
 

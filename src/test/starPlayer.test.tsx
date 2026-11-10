@@ -21,7 +21,10 @@ import {
   starPlayerExplanation,
 } from "@/lib/league/starPlayer";
 import { StarPlayerCard } from "@/components/public/StarPlayerCard";
-import { buildIndexes, type PublicSnapshot } from "@/lib/supabase/publicSnapshotTypes";
+import {
+  buildIndexes,
+  type PublicSnapshot,
+} from "@/lib/supabase/publicSnapshotTypes";
 import {
   buildStarSnapshot,
   mkPlayer,
@@ -39,8 +42,24 @@ describe("Star Player — selection", () => {
   it("a balanced contributor can beat a player who only leads in goals", () => {
     const snap = buildStarSnapshot({
       t1: [
-        { id: "GOALONLY", games: 5, goals: 5, assists: 0, saves: 0, shots: 10, score: 200 },
-        { id: "BALANCED", games: 5, goals: 2, assists: 3, saves: 4, shots: 6, score: 250 },
+        {
+          id: "GOALONLY",
+          games: 5,
+          goals: 5,
+          assists: 0,
+          saves: 0,
+          shots: 10,
+          score: 200,
+        },
+        {
+          id: "BALANCED",
+          games: 5,
+          goals: 2,
+          assists: 3,
+          saves: 4,
+          shots: 6,
+          score: 250,
+        },
       ],
     });
     const indexes = buildIndexes(snap);
@@ -52,14 +71,49 @@ describe("Star Player — selection", () => {
   it("changing only team wins, MMR, or captain status does not change selection", () => {
     const base = buildStarSnapshot({
       t1: [
-        { id: "P1", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 },
-        { id: "P2", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 },
+        {
+          id: "P1",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
+        {
+          id: "P2",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
       ],
     });
     const cap = buildStarSnapshot({
       t1: [
-        { id: "P1", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200, captain: true, mmr: 2000 },
-        { id: "P2", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200, mmr: 1000 },
+        {
+          id: "P1",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+          captain: true,
+          mmr: 2000,
+        },
+        {
+          id: "P2",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+          mmr: 1000,
+        },
       ],
     });
     const baseS = computeStarPlayerScores(
@@ -80,9 +134,28 @@ describe("Star Player — selection", () => {
 
   it("a traded player's previous-team statistics are excluded", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "P1", games: 2, goals: 1, assists: 1, saves: 1, shots: 6, score: 100 }],
+      t1: [
+        {
+          id: "P1",
+          games: 2,
+          goals: 1,
+          assists: 1,
+          saves: 1,
+          shots: 6,
+          score: 100,
+        },
+      ],
       tradeRows: [
-        { playerId: "P1", fromTeamSt: "st-T2", games: 5, goals: 10, assists: 10, saves: 10, shots: 20, score: 500 },
+        {
+          playerId: "P1",
+          fromTeamSt: "st-T2",
+          games: 5,
+          goals: 10,
+          assists: 10,
+          saves: 10,
+          shots: 20,
+          score: 500,
+        },
       ],
     });
     const indexes = buildIndexes(snap);
@@ -97,8 +170,24 @@ describe("Star Player — selection", () => {
     // among the remaining rostered players and is selected.
     const snap = buildStarSnapshot({
       t1: [
-        { id: "LEFT", games: 5, goals: 5, assists: 5, saves: 5, shots: 10, score: 300 },
-        { id: "STAY", games: 5, goals: 5, assists: 5, saves: 5, shots: 10, score: 290 },
+        {
+          id: "LEFT",
+          games: 5,
+          goals: 5,
+          assists: 5,
+          saves: 5,
+          shots: 10,
+          score: 300,
+        },
+        {
+          id: "STAY",
+          games: 5,
+          goals: 5,
+          assists: 5,
+          saves: 5,
+          shots: 10,
+          score: 290,
+        },
       ],
     });
     const leftMem = snap.memberships.find(
@@ -109,12 +198,24 @@ describe("Star Player — selection", () => {
     const accs = buildStarPlayerAccumulators("st-T1", snap, indexes);
     expect(accs.has("LEFT")).toBe(false);
     expect(accs.has("STAY")).toBe(true);
-    expect(selectStarPlayer("st-T1", snap, indexes).player?.playerId).toBe("STAY");
+    expect(selectStarPlayer("st-T1", snap, indexes).player?.playerId).toBe(
+      "STAY",
+    );
   });
 
   it("four appearances produce an established selection", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "P1", games: 4, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 }],
+      t1: [
+        {
+          id: "P1",
+          games: 4,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
+      ],
     });
     const result = selectStarPlayer("st-T1", snap, buildIndexes(snap));
     expect(result.status).toBe("established");
@@ -123,7 +224,17 @@ describe("Star Player — selection", () => {
 
   it("fewer than four appearances produce a provisional state", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "P1", games: 2, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 }],
+      t1: [
+        {
+          id: "P1",
+          games: 2,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
+      ],
     });
     const result = selectStarPlayer("st-T1", snap, buildIndexes(snap));
     expect(result.status).toBe("provisional");
@@ -161,7 +272,19 @@ describe("Star Player — selection", () => {
 
   it("missing demolition data does not block selection", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "P1", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200, demInf: null, demTak: null }],
+      t1: [
+        {
+          id: "P1",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+          demInf: null,
+          demTak: null,
+        },
+      ],
     });
     const result = selectStarPlayer("st-T1", snap, buildIndexes(snap));
     expect(result.status).toBe("established");
@@ -170,7 +293,17 @@ describe("Star Player — selection", () => {
 
   it("duplicate rows do not inflate appearances", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "P1", games: 4, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 }],
+      t1: [
+        {
+          id: "P1",
+          games: 4,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
+      ],
     });
     snap.stats.push(mkStat("g1", "P1", "st-T1", 2, 2, 2, 6, 200));
     const accs = buildStarPlayerAccumulators("st-T1", snap, buildIndexes(snap));
@@ -180,8 +313,24 @@ describe("Star Player — selection", () => {
   it("ties resolve deterministically using documented performance criteria", () => {
     const snap = buildStarSnapshot({
       t1: [
-        { id: "AAA", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 },
-        { id: "BBB", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 },
+        {
+          id: "AAA",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
+        {
+          id: "BBB",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
       ],
     });
     const scored = computeStarPlayerScores(
@@ -195,7 +344,17 @@ describe("Star Player — selection", () => {
 
   it("playoff phases are excluded (regular-season scope)", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "P1", games: 5, goals: 5, assists: 5, saves: 5, shots: 10, score: 300 }],
+      t1: [
+        {
+          id: "P1",
+          games: 5,
+          goals: 5,
+          assists: 5,
+          saves: 5,
+          shots: 10,
+          score: 300,
+        },
+      ],
       phase: "playoff",
     });
     const accs = buildStarPlayerAccumulators("st-T1", snap, buildIndexes(snap));
@@ -203,9 +362,9 @@ describe("Star Player — selection", () => {
   });
 
   it("component weights sum to 100", () => {
-    expect(
-      Object.values(STAR_PLAYER_WEIGHTS).reduce((a, b) => a + b, 0),
-    ).toBe(100);
+    expect(Object.values(STAR_PLAYER_WEIGHTS).reduce((a, b) => a + b, 0)).toBe(
+      100,
+    );
   });
 });
 
@@ -215,8 +374,24 @@ describe("Star Player — explanation", () => {
   it("only says leads when the comparison supports it", () => {
     const snap = buildStarSnapshot({
       t1: [
-        { id: "LEADER", games: 5, goals: 5, assists: 4, saves: 3, shots: 10, score: 300 },
-        { id: "OTHER", games: 5, goals: 1, assists: 1, saves: 1, shots: 6, score: 100 },
+        {
+          id: "LEADER",
+          games: 5,
+          goals: 5,
+          assists: 4,
+          saves: 3,
+          shots: 10,
+          score: 300,
+        },
+        {
+          id: "OTHER",
+          games: 5,
+          goals: 1,
+          assists: 1,
+          saves: 1,
+          shots: 6,
+          score: 100,
+        },
       ],
     });
     const result = selectStarPlayer("st-T1", snap, buildIndexes(snap));
@@ -229,8 +404,24 @@ describe("Star Player — explanation", () => {
   it("does not emit NaN for tied contributors", () => {
     const snap = buildStarSnapshot({
       t1: [
-        { id: "AAA", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 },
-        { id: "BBB", games: 5, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 },
+        {
+          id: "AAA",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
+        {
+          id: "BBB",
+          games: 5,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
       ],
     });
     const result = selectStarPlayer("st-T1", snap, buildIndexes(snap));
@@ -245,28 +436,47 @@ describe("Star Player — explanation", () => {
 describe("Star Player — mounted team profile card", () => {
   it("shows the player, working profile link, supporting statistics, and explanation", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "STAR", games: 5, goals: 2, assists: 3, saves: 4, shots: 6, score: 250 }],
+      t1: [
+        {
+          id: "STAR",
+          games: 5,
+          goals: 2,
+          assists: 3,
+          saves: 4,
+          shots: 6,
+          score: 250,
+        },
+      ],
     });
     const indexes = buildIndexes(snap);
     const result = selectStarPlayer("st-T1", snap, indexes);
     render(
       <MemoryRouter>
-        <StarPlayerCard result={result} seasonTeamId="st-T1" indexes={indexes} />
+        <StarPlayerCard
+          result={result}
+          seasonTeamId="st-T1"
+          indexes={indexes}
+        />
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: "Star Player" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Star Player" }),
+    ).toBeInTheDocument();
     const section = screen
       .getByRole("heading", { name: "Star Player" })
       .closest("section")!;
 
     // Player profile link by exact name (STAR is the selected player).
-    expect(
-      within(section).getByRole("link", { name: "STAR" }),
-    ).toHaveAttribute("href", "/players/star");
+    expect(within(section).getByRole("link", { name: "STAR" })).toHaveAttribute(
+      "href",
+      "/players/star",
+    );
 
     // "Star Player" designation label present.
-    expect(within(section).getAllByText("Star Player").length).toBeGreaterThan(0);
+    expect(within(section).getAllByText("Star Player").length).toBeGreaterThan(
+      0,
+    );
 
     // Games played.
     expect(within(section).getByText(/5 games/i)).toBeInTheDocument();
@@ -288,18 +498,34 @@ describe("Star Player — mounted team profile card", () => {
 
   it("shows the provisional label when applicable", () => {
     const snap = buildStarSnapshot({
-      t1: [{ id: "STAR", games: 2, goals: 2, assists: 2, saves: 2, shots: 6, score: 200 }],
+      t1: [
+        {
+          id: "STAR",
+          games: 2,
+          goals: 2,
+          assists: 2,
+          saves: 2,
+          shots: 6,
+          score: 200,
+        },
+      ],
     });
     const indexes = buildIndexes(snap);
     const result = selectStarPlayer("st-T1", snap, indexes);
     expect(result.status).toBe("provisional");
     render(
       <MemoryRouter>
-        <StarPlayerCard result={result} seasonTeamId="st-T1" indexes={indexes} />
+        <StarPlayerCard
+          result={result}
+          seasonTeamId="st-T1"
+          indexes={indexes}
+        />
       </MemoryRouter>,
     );
     // The badge text (exact) is the unique "Provisional — limited sample" chip.
-    expect(screen.getByText("Provisional — limited sample")).toBeInTheDocument();
+    expect(
+      screen.getByText("Provisional — limited sample"),
+    ).toBeInTheDocument();
   });
 
   it("shows an empty state when no candidate has appearances", () => {
@@ -320,7 +546,11 @@ describe("Star Player — mounted team profile card", () => {
     const result = selectStarPlayer("st-T1", snap, indexes);
     render(
       <MemoryRouter>
-        <StarPlayerCard result={result} seasonTeamId="st-T1" indexes={indexes} />
+        <StarPlayerCard
+          result={result}
+          seasonTeamId="st-T1"
+          indexes={indexes}
+        />
       </MemoryRouter>,
     );
     expect(screen.getByText("No Star Player yet")).toBeInTheDocument();

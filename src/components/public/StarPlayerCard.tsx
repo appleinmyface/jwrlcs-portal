@@ -142,14 +142,16 @@ export function StarPlayerCard({
 
       {/* Games played + series context */}
       <p className="mt-2 text-[11px] text-muted">
-        <span className="font-semibold text-foreground/80">{m.games}</span>{" "}
-        game{m.games === 1 ? "" : "s"} played for this team ·{" "}
+        <span className="font-semibold text-foreground/80">{m.games}</span> game
+        {m.games === 1 ? "" : "s"} played for this team ·{" "}
         <span className="font-semibold text-foreground/80">{m.series}</span>{" "}
         series · regular season
       </p>
 
       {/* Data-backed explanation */}
-      <p className="mt-2 text-xs leading-relaxed text-secondary">{explanation}</p>
+      <p className="mt-2 text-xs leading-relaxed text-secondary">
+        {explanation}
+      </p>
 
       {result.note && isProvisional && (
         <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
@@ -213,12 +215,13 @@ function StarPlayerScoringExpansion() {
           </p>
           <p className="mb-2">
             A Star Player is selected from individual performance for this team
-            during the selected season. Only appearances where the player&rsquo;s
-            stat row belongs to this team count; a traded player&rsquo;s
-            previous-team statistics are excluded. Distinct game IDs are counted;
-            duplicate stat rows never inflate appearances. For the active season,
-            a player who has left the team is not eligible. Regular-season
-            performance only (playoff/exhibition/draft/spectator phases excluded).
+            during the selected season. Only appearances where the
+            player&rsquo;s stat row belongs to this team count; a traded
+            player&rsquo;s previous-team statistics are excluded. Distinct game
+            IDs are counted; duplicate stat rows never inflate appearances. For
+            the active season, a player who has left the team is not eligible.
+            Regular-season performance only (playoff/exhibition/draft/spectator
+            phases excluded).
           </p>
           <p className="mb-2">
             {STAR_PLAYER_MIN_GAMES} games establish a selection. With fewer
@@ -259,14 +262,15 @@ function StarPlayerScoringExpansion() {
             brief appearance does not dominate via inflated averages. Shooting %
             is computed from total goals and shots, not averaged percentages.
             Goal participation uses team goals in the games the player appeared
-            in; a game with no team goals is a neutral prior, never a poor ratio.
+            in; a game with no team goals is a neutral prior, never a poor
+            ratio.
           </p>
           <p>
             Team wins, standings, captain designation, and MMR are never used.
             Demolition statistics may provide context but incomplete demolition
-            coverage never excludes an otherwise eligible player and never enters
-            the score. The impact score is distinct from the player&rsquo;s
-            Overall rating and award Race score.
+            coverage never excludes an otherwise eligible player and never
+            enters the score. The impact score is distinct from the
+            player&rsquo;s Overall rating and award Race score.
           </p>
         </div>
       )}

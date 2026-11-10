@@ -284,7 +284,9 @@ export function buildStarSnapshot(opts: StarBuildOpts = {}): PublicSnapshot {
   ]);
 
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
