@@ -351,6 +351,75 @@ describe("featured-leaderboard eligibility", () => {
     );
   });
 
+  it("backfills a full top-five from six+ eligible, dropping pre-filter outliers", () => {
+    // Six eligible 10-game players plus two 2-game outliers that rank ABOVE
+    // the eligible players before filtering. An implementation that limits
+    // BEFORE removing ineligible players would show the outliers and leave
+    // a gap; the correct result is exactly the five highest-ranked
+    // ELIGIBLE players in order.
+    const snap = buildFixture({ p1Games: 2, p2Games: 10, p3Games: 10 });
+    // Add four more 10-game players (p4..p7) and a second 2-game outlier (p8).
+    snap.snapshot.players.push(
+      mkPlayer("p4"),
+      mkPlayer("p5"),
+      mkPlayer("p6"),
+      mkPlayer("p7"),
+      mkPlayer("p8"),
+    );
+    snap.snapshot.memberships.push(
+      mkMembership("p4", "st-A", "starter"),
+      mkMembership("p5", "st-A", "starter"),
+      mkMembership("p6", "st-A", "starter"),
+      mkMembership("p7", "st-A", "starter"),
+      mkMembership("p8", "st-A", "starter"),
+    );
+    let gi = 200;
+    // Distinct per-game output so the ranking is deterministic:
+    // p7 > p6 > p5 > p4 > p3 > p2 (eligible), and the two outliers p1, p8
+    // rank above all of them on raw per-game goals.
+    const eligible: Array<[string, number]> = [
+      ["p2", 1],
+      ["p3", 2],
+      ["p4", 3],
+      ["p5", 4],
+      ["p6", 5],
+      ["p7", 6],
+    ];
+    for (const [pid, goals] of eligible) {
+      for (let i = 0; i < 10; i++) {
+        const gid = `g${gi++}`;
+        snap.snapshot.matches.push(mkMatch(`m-${gid}`, 1));
+        snap.snapshot.games.push(mkGame(gid, `m-${gid}`));
+        snap.snapshot.stats.push(
+          mkStat(gid, pid, "st-A", goals, 1, 1, 3, 200),
+        );
+      }
+    }
+    // p8: 2-game outlier with the highest per-game output of all.
+    for (let i = 0; i < 2; i++) {
+      const gid = `g${gi++}`;
+      snap.snapshot.matches.push(mkMatch(`m-${gid}`, 1));
+      snap.snapshot.games.push(mkGame(gid, `m-${gid}`));
+      snap.snapshot.stats.push(mkStat(gid, "p8", "st-A", 9, 1, 1, 3, 200));
+    }
+    const indexes = buildIndexes(snap.snapshot);
+    const elig = buildFeaturedEligibility(snap.snapshot, indexes, "all");
+    const leaders = computePlayerLeaderboard(snap.snapshot, indexes);
+    const top = rankFeaturedPlayers(leaders, elig, "avgGoals", true, false, 5);
+    // Exactly five eligible players; outliers excluded.
+    expect(top).toHaveLength(5);
+    expect(top.map((r) => r.playerId)).not.toContain("p1");
+    expect(top.map((r) => r.playerId)).not.toContain("p8");
+    // Ordered by per-game goals descending: p7, p6, p5, p4, p3.
+    expect(top.map((r) => r.playerId)).toEqual([
+      "p7",
+      "p6",
+      "p5",
+      "p4",
+      "p3",
+    ]);
+  });
+
   it("fewer than five eligible render fewer rows", () => {
     const { snapshot, indexes } = buildFixture({
       p1Games: 10,
@@ -555,5 +624,56 @@ describe("featured-leaderboard eligibility", () => {
       "all",
     );
     expect(seasonGames).toBe(10);
+  });
+
+  it("shooting percentage distinguishes a valid 0% from an unavailable no-shot row", () => {
+    // p1: 10 games, 0 goals from 20 shots → a VALID 0% (rankable).
+    // p2: 10 games, 0 goals from 0 shots → unavailable (no recorded shots).
+    // p3: 10 games, 5 goals from 20 shots → 25%.
+    const { snapshot, indexes } = buildFixture({
+      p1Games: 10,
+      p2Games: 10,
+      p3Games: 10,
+    });
+    const p1Stats = snapshot.stats.filter((s) => s.player_id === "p1");
+    const p2Stats = snapshot.stats.filter((s) => s.player_id === "p2");
+    const p3Stats = snapshot.stats.filter((s) => s.player_id === "p3");
+    for (const s of p1Stats) {
+      s.goals = 0;
+      s.shots = 2;
+    }
+    for (const s of p2Stats) {
+      s.goals = 0;
+      s.shots = 0;
+    }
+    // p3: alternate 0/1 goals so the total is 5 over 10 games, 2 shots each.
+    p3Stats.forEach((s, i) => {
+      s.goals = i % 2;
+      s.shots = 2;
+    });
+    const indexes2 = buildIndexes(snapshot);
+    const elig = buildFeaturedEligibility(snapshot, indexes2, "all");
+    const leaders = computePlayerLeaderboard(snapshot, indexes2);
+    // All three pass the 10-game participation gate.
+    expect(elig.get("p1")?.seasonGames).toBe(10);
+    expect(elig.get("p2")?.seasonGames).toBe(10);
+    expect(elig.get("p3")?.seasonGames).toBe(10);
+    // Shooting % ranking: p3 (25%) and p1 (valid 0%) are rankable; p2 (no
+    // shots) is unavailable and excluded. The valid 0% is NOT dropped by a
+    // "percentage greater than zero" check.
+    const top = rankFeaturedPlayers(
+      leaders,
+      elig,
+      "shootingPercentage",
+      true,
+      true,
+      5,
+    );
+    const ids = top.map((r) => r.playerId);
+    expect(ids).toContain("p3");
+    expect(ids).toContain("p1"); // valid 0% with recorded shots
+    expect(ids).not.toContain("p2"); // no recorded shots → unavailable
+    // p3 ranks above p1 (25% > 0%).
+    expect(ids.indexOf("p3")).toBeLessThan(ids.indexOf("p1"));
   });
 });

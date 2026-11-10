@@ -31,6 +31,21 @@ function rowValue(row: PlayerLeaderRow, key: string): number | null {
 }
 
 /**
+ * Whether a row's shooting-percentage value is available for ranking.
+ *
+ * Shooting % is computed from aggregate goals/shots (never averaged from
+ * per-game percentages): `shots > 0 ? (goals/shots)*100 : 0`. A 0% with
+ * recorded shots (0 goals from N>0 shots) is a VALID, rankable zero and must
+ * NOT be excluded. Only a no-shot row (shots === 0 → percentage 0) is
+ * unavailable. Using "percentage greater than zero" as the availability
+ * check would wrongly drop a legitimate 0%, so availability is decided by
+ * the recorded-shot count, not the percentage value.
+ */
+function shootingPctAvailable(row: PlayerLeaderRow): boolean {
+  return (row.shots ?? 0) > 0;
+}
+
+/**
  * Filter, rank, and limit player rows for a featured leaderboard card.
  *
  * `eligibility` is the season-to-date eligibility map (built from the
@@ -39,9 +54,10 @@ function rowValue(row: PlayerLeaderRow, key: string): number | null {
  * the demolition measured-game gate). `limit` is the display cap (5 for
  * secondary cards, 10 for the featured card).
  *
- * Unavailable metric values (null) and shooting-% with no shots (0) are
- * excluded from ranking. Eligibility is applied BEFORE ranking and BEFORE
- * the limit, so backfill is automatic.
+ * Unavailable metric values (null) and shooting-% with no recorded shots
+ * are excluded from ranking; a valid 0% (0 goals from N>0 shots) IS ranked.
+ * Eligibility is applied BEFORE ranking and BEFORE the limit, so backfill
+ * is automatic.
  */
 export function rankFeaturedPlayers(
   rows: PlayerLeaderRow[],
@@ -56,7 +72,7 @@ export function rankFeaturedPlayers(
       return false;
     const v = rowValue(r, metricKey);
     if (v == null) return false; // unavailable metric → excluded
-    if (isPct && v === 0) return false; // shooting % with no shots
+    if (isPct && !shootingPctAvailable(r)) return false; // no recorded shots
     return true;
   });
   const sorted = [...eligible].sort((a, b) => {
@@ -86,7 +102,7 @@ export function hasFeaturedEligiblePlayer(
       return false;
     const v = rowValue(r, metricKey);
     if (v == null) return false;
-    if (isPct && v === 0) return false;
+    if (isPct && !shootingPctAvailable(r)) return false;
     return true;
   });
 }

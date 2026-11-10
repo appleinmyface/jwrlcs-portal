@@ -72,13 +72,27 @@ function rowValue(row: AnyRow, key: string): number | null {
   return v == null ? null : v;
 }
 
+/**
+ * Whether a row's shooting-percentage value is available for ranking.
+ *
+ * Shooting % is computed from aggregate goals/shots: `shots > 0 ?
+ * (goals/shots)*100 : 0`. A 0% with recorded shots (0 goals from N>0 shots)
+ * is a VALID, rankable zero and must NOT be excluded — only a no-shot row
+ * (shots === 0) is unavailable. Availability is decided by the recorded-shot
+ * count, never by "percentage greater than zero".
+ */
+function shootingPctAvailable(row: AnyRow): boolean {
+  const shots = (row as unknown as Record<string, number | null>).shots;
+  return (shots ?? 0) > 0;
+}
+
 function fmtValue(
   v: number | null,
   isPct?: boolean,
   perGame?: boolean,
 ): string {
   if (v == null) return "—";
-  if (isPct) return v === 0 ? "—" : fmtPct(v);
+  if (isPct) return v === 0 ? "0.0%" : fmtPct(v);
   if (perGame) return fmtNum(v, 2);
   return fmtNum(v);
 }
@@ -112,11 +126,12 @@ export function FeaturedLeaderboard({
       );
     });
     // Exclude entries whose metric value is unavailable (null) or, for
-    // percentage metrics, a no-shot zero.
+    // shooting %, a no-shot row. A valid 0% (0 goals from N>0 shots) IS
+    // ranked.
     const rankable = gated.filter((r) => {
       const v = rowValue(r, metricKey);
       if (v == null) return false;
-      if (isPct && v === 0) return false;
+      if (isPct && !shootingPctAvailable(r)) return false;
       return true;
     });
     const sorted = [...rankable].sort((a, b) => {
