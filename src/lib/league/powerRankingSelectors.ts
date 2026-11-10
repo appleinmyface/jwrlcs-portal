@@ -52,6 +52,16 @@ export interface ResolvedRankingEntry {
   hasIncompleteCoverage: boolean;
   componentScores: Record<string, number>;
   rationale: string | null;
+  /**
+   * True when this entry's supporting statistics are unavailable — i.e. the
+   * edition is a published/historical publication whose cutoff cannot be
+   * established reliably (no `period_end` and no `ranking_date`). The stored
+   * Power Score, rank, and rationale remain authoritative and are shown, but
+   * the supporting statistics (series/games records, win %, per-game metrics,
+   * SoS, coverage) must render as an explicit unavailable state rather than
+   * the stored (unreliable) values or current totals.
+   */
+  supportUnavailable: boolean;
 }
 
 export interface ResolvedRankingEdition {
@@ -62,6 +72,25 @@ export interface ResolvedRankingEdition {
   calculationVersion: string;
   /** "preseason" | "regular_season" (defaults to regular_season when absent). */
   rankingType: "preseason" | "regular_season";
+  /**
+   * The statistical scope used for the recomputed supporting statistics:
+   *  - "live" — the explicitly current view; all completed regular-season
+   *    results are in scope (no cutoff).
+   *  - "historical" — a published edition scoped to its trustworthy cutoff
+   *    (`period_end` or `ranking_date`); only matches/games completed on or
+   *    before that cutoff are in scope.
+   *  - "unavailable" — a published edition whose cutoff cannot be established
+   *    reliably (no `period_end` and no `ranking_date`). Its stored Power
+   *    Score, rank, and rationale are preserved, but its supporting
+   *    statistics are NOT recomputed from current totals (that would
+   *    associate a historical score with later matches). `supportUnavailable`
+   *    is true and the page shows an explicit unavailable state.
+   */
+  supportScope: "live" | "historical" | "unavailable";
+  /** True when supporting statistics are unavailable for this edition. */
+  supportUnavailable: boolean;
+  /** The cutoff ISO timestamp used to scope the supporting stats, if any. */
+  cutoffIso: string | null;
 }
 
 /** Pick the newest published edition (ranking_date desc, edition_number desc). */
@@ -113,16 +142,44 @@ export function resolveRankingEdition(
   edition: PowerRankingEditionWithEntries,
   indexes: SnapshotIndexes,
   snap?: PublicSnapshot,
+  /**
+   * True ONLY for an explicitly live/current view — i.e. the page is showing
+   * the latest/current ranking and the user has not selected a specific
+   * historical edition. Being the latest published edition does NOT by itself
+   * make an edition live; the caller must assert this explicitly. When true,
+   * supporting statistics use all completed regular-season results (no
+   * cutoff). When false (a published/historical edition), the scope is
+   * derived from the edition's cutoff metadata: a trustworthy cutoff
+   * (`period_end` or `ranking_date`) scopes the stats; a missing cutoff marks
+   * the supporting statistics as unavailable rather than silently using
+   * current totals (which would associate a historical Power Score with
+   * later matches).
+   */
+  isLiveView = false,
 ): ResolvedRankingEdition {
   const ranked: ResolvedRankingEntry[] = [];
   const notRanked: ResolvedRankingEntry[] = [];
 
-  // Derive the publication cutoff so supporting statistics describe the SAME
-  // scope the stored Power Score was calculated over. A historical
-  // publication's records and explanation are never altered by later matches.
-  // The latest/current edition (no period_end/ranking_date) uses all completed
-  // results. See `editionCutoff` for the priority order.
-  const cutoff = editionCutoff(edition);
+  // Determine the statistical scope for the recomputed supporting statistics.
+  //
+  //  - Live/current view: no cutoff; all completed regular-season results are
+  //    in scope. This is the ONLY case where current totals are used.
+  //  - Published/historical edition with a trustworthy cutoff (period_end or
+  //    ranking_date): scope the stats to that cutoff so later matches never
+  //    alter an earlier publication's records or explanation.
+  //  - Published/historical edition WITHOUT a trustworthy cutoff: the cutoff
+  //    cannot be established reliably. The stored Power Score, rank, and
+  //    rationale are preserved, but the supporting statistics are NOT
+  //    recomputed from current totals. `supportUnavailable` is set so the
+  //    page shows an explicit unavailable state instead of silently
+  //    associating a historical score with later matches.
+  const cutoff = isLiveView ? null : editionCutoff(edition);
+  const supportUnavailable = !isLiveView && cutoff == null;
+  const supportScope: "live" | "historical" | "unavailable" = isLiveView
+    ? "live"
+    : supportUnavailable
+      ? "unavailable"
+      : "historical";
 
   for (const entry of edition.entries) {
     const stId = entry.season_team_id;
@@ -135,10 +192,14 @@ export function resolveRankingEdition(
       powerScore != null && prevScore != null ? powerScore - prevScore : null;
 
     // Recompute supporting statistics from the authoritative snapshot so the
-    // podium, table, breakdown, rationale, and coverage share one scope. When
-    // no snapshot is supplied, fall back to the stored metrics (defensive).
+    // podium, table, breakdown, rationale, and coverage share one scope — but
+    // ONLY when the scope can be established reliably. For a published edition
+    // whose cutoff cannot be established, do NOT recompute from current totals
+    // (that would associate a historical Power Score with later matches);
+    // instead surface an explicit unavailable state. When no snapshot is
+    // supplied, fall back to the stored metrics (defensive).
     const support =
-      snap && stId
+      snap && stId && !supportUnavailable
         ? computePowerRankingSupport(stId, snap, indexes, cutoff)
         : null;
     const merged: PowerRankingEntryRaw = support
@@ -164,6 +225,7 @@ export function resolveRankingEdition(
       hasIncompleteCoverage: coverage != null && coverage < 1,
       componentScores: parseComponentScores(entry.component_scores),
       rationale: entry.rationale,
+      supportUnavailable,
     };
     if (entry.rank == null) notRanked.push(resolved);
     else ranked.push(resolved);
@@ -186,6 +248,9 @@ export function resolveRankingEdition(
     methodology,
     calculationVersion: calcVersion,
     rankingType,
+    supportScope,
+    supportUnavailable,
+    cutoffIso: cutoff,
   };
 }
 

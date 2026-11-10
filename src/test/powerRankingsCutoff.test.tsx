@@ -1,15 +1,23 @@
 /**
- * Published-snapshot cutoff regressions for Power Rankings.
+ * Published-snapshot cutoff scope regressions for Power Rankings.
  *
  * Verifies that a historical publication's supporting statistics describe the
  * SAME scope its stored Power Score was calculated over — later matches must
- * NOT alter an earlier publication's records or explanation. Also verifies
- * the cutoff priority (period_end → ranking_date → none) and the missing-data
- * policy for matches with an unknown completion time.
+ * NOT alter an earlier publication's records or explanation. Also verifies:
+ *  - the cutoff priority (period_end → ranking_date → none),
+ *  - the missing-data policy for matches with an unknown completion time,
+ *  - the live/current view uses all completed results (explicit isLiveView),
+ *  - a published edition WITHOUT a trustworthy cutoff marks its supporting
+ *    statistics as unavailable (never silently using current totals), and a
+ *    later match does not populate that historical edition with current stats.
+ *  - the mounted page displays the unavailable state correctly.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { computePowerRankingSupport } from "@/lib/league/powerRankingSupport";
 import { resolveRankingEdition } from "@/lib/league/powerRankingSelectors";
+import PowerRankings from "@/pages/PowerRankings";
 import {
   buildIndexes,
   type PublicSnapshot,
@@ -200,6 +208,9 @@ function mkEdition(opts: {
   periodEnd?: string | null;
   rankingDate?: string | null;
   powerScore?: number;
+  storedSeriesWins?: number;
+  storedGoalsFor?: number;
+  rationale?: string;
 }): PowerRankingEditionWithEntries {
   return {
     id: "ed1",
@@ -233,14 +244,14 @@ function mkEdition(opts: {
         power_score: opts.powerScore ?? 80.0,
         previous_power_score: null,
         series_played: 0,
-        series_wins: 0,
+        series_wins: opts.storedSeriesWins ?? 0,
         series_losses: 0,
         series_win_pct: 0,
         games_played: 0,
         games_wins: 0,
         games_losses: 0,
         game_win_pct: 0,
-        goals_for: 0,
+        goals_for: opts.storedGoalsFor ?? 0,
         goals_against: 0,
         goal_differential: 0,
         goals_per_game: 0,
@@ -254,11 +265,43 @@ function mkEdition(opts: {
         strength_of_schedule: 0,
         stat_coverage: 1,
         component_scores: null,
-        rationale: "Early snapshot",
+        rationale: opts.rationale ?? "Early snapshot",
       },
     ],
   };
 }
+
+/* ── Mocks for Mounted Page Verification ─────────────────────────────── */
+
+const mockSnapState = vi.hoisted(() => ({
+  snapshot: null as PublicSnapshot | null,
+  indexes: null as ReturnType<typeof buildIndexes> | null,
+}));
+
+const mockPowerState = vi.hoisted(() => ({
+  editions: [] as PowerRankingEditionWithEntries[],
+  isLoading: false,
+  isError: false,
+  error: null as string | null,
+  isEmpty: false,
+}));
+
+vi.mock("@/lib/usePublicSnapshot", () => ({
+  usePublicSnapshot: () => ({
+    snapshot: mockSnapState.snapshot,
+    indexes: mockSnapState.indexes,
+    isLoading: false,
+    isError: false,
+    error: null,
+    usingCsv: false,
+  }),
+}));
+
+vi.mock("@/lib/usePowerRankings", () => ({
+  usePowerRankings: () => mockPowerState,
+  pickPublicDisplayEdition: (editions: PowerRankingEditionWithEntries[]) =>
+    editions[0] ?? null,
+}));
 
 /* ── Suite ──────────────────────────────────────────────────────────── */
 
@@ -280,10 +323,10 @@ describe("Power Rankings published-snapshot cutoff scope", () => {
     expect(res.team_score_per_game).toBe(300); // early stat only, not 300+500
   });
 
-  it("without a cutoff (latest edition), all completed matches are in scope", () => {
+  it("a live/current view (isLiveView) uses all completed matches", () => {
     const { snap, indexes } = buildCutoffSnapshot();
 
-    // Latest/current edition: no cutoff → both matches count.
+    // Live/current view: no cutoff → both matches count.
     const res = computePowerRankingSupport("st1", snap, indexes);
     expect(res.series_played).toBe(2);
     expect(res.games_played).toBe(2);
@@ -291,7 +334,7 @@ describe("Power Rankings published-snapshot cutoff scope", () => {
     expect(res.team_score_per_game).toBe(400); // (300 + 500) / 2
   });
 
-  it("resolveRankingEdition derives the cutoff from period_end then ranking_date", () => {
+  it("resolveRankingEdition scopes a historical edition by period_end then ranking_date", () => {
     const { snap, indexes } = buildCutoffSnapshot();
 
     // period_end (2026-09-10) takes priority over ranking_date (2026-09-15).
@@ -305,9 +348,13 @@ describe("Power Rankings published-snapshot cutoff scope", () => {
       snap,
     );
     const r = resolved.ranked[0];
+    expect(resolved.supportScope).toBe("historical");
+    expect(resolved.supportUnavailable).toBe(false);
+    expect(resolved.cutoffIso).toBe("2026-09-10");
     expect(r.entry.series_played).toBe(1);
     expect(r.entry.goals_for).toBe(3);
     expect(r.powerScore).toBe(80); // stored score preserved
+    expect(r.supportUnavailable).toBe(false);
 
     // ranking_date only (no period_end) → cutoff = ranking_date.
     const resolved2 = resolveRankingEdition(
@@ -315,17 +362,144 @@ describe("Power Rankings published-snapshot cutoff scope", () => {
       indexes,
       snap,
     );
+    expect(resolved2.supportScope).toBe("historical");
     expect(resolved2.ranked[0].entry.series_played).toBe(1);
     expect(resolved2.ranked[0].entry.goals_for).toBe(3);
 
-    // Neither period_end nor ranking_date → no cutoff (latest).
+    // Live/current view (isLiveView=true) → no cutoff, all matches count.
     const resolved3 = resolveRankingEdition(
       mkEdition({ periodEnd: null, rankingDate: null }),
       indexes,
       snap,
+      true, // explicitly live/current
     );
+    expect(resolved3.supportScope).toBe("live");
+    expect(resolved3.supportUnavailable).toBe(false);
+    expect(resolved3.cutoffIso).toBeNull();
     expect(resolved3.ranked[0].entry.series_played).toBe(2);
     expect(resolved3.ranked[0].entry.goals_for).toBe(8);
+  });
+
+  it("a published edition WITHOUT a trustworthy cutoff marks supporting stats unavailable (never current totals)", () => {
+    const { snap, indexes } = buildCutoffSnapshot();
+
+    // A published/historical edition with NO period_end and NO ranking_date.
+    // Its cutoff cannot be established, so supporting stats must NOT be
+    // recomputed from current totals (which would include the later match).
+    const edition = mkEdition({
+      periodEnd: null,
+      rankingDate: null,
+      powerScore: 77.7,
+      storedSeriesWins: 1,
+      storedGoalsFor: 3,
+      rationale: "Historical publication with missing cutoff metadata",
+    });
+    const resolved = resolveRankingEdition(edition, indexes, snap);
+
+    expect(resolved.supportScope).toBe("unavailable");
+    expect(resolved.supportUnavailable).toBe(true);
+    expect(resolved.cutoffIso).toBeNull();
+
+    const r = resolved.ranked[0];
+    // Stored authoritative ranking values are preserved.
+    expect(r.powerScore).toBe(77.7);
+    expect(r.rank).toBe(1);
+    expect(r.rationale).toBe(
+      "Historical publication with missing cutoff metadata",
+    );
+    // Supporting stats are NOT recomputed from current totals — the stored
+    // (unreliable) values remain on the entry, but supportUnavailable=true so
+    // the page renders them as an explicit unavailable state. Critically, the
+    // later match (goals_for would be 8 if current totals were used) does NOT
+    // populate this historical edition.
+    expect(r.supportUnavailable).toBe(true);
+    expect(r.entry.series_wins).toBe(1); // stored value, not recomputed
+    expect(r.entry.goals_for).toBe(3); // stored value, not 8 (current totals)
+  });
+
+  it("adding a later match does not silently populate a missing-cutoff historical edition with current stats", () => {
+    // Build a snapshot with ONLY the early match first, then add the later
+    // match and confirm the missing-cutoff historical edition is unaffected.
+    const season = mkSeason("s1");
+    const st1 = mkSeasonTeam("st1", "s1", "t1");
+    const st2 = mkSeasonTeam("st2", "s1", "t2");
+    const earlyMatch: PubMatch = {
+      ...mkMatch("m-early", "s1", "st1", "st2", "st1"),
+      completed_at: "2026-09-01T01:00:00Z",
+    };
+    const earlyGame = {
+      ...mkGame("g-early", "m-early", 1, "st1", "st2", 3, 1),
+      played_at: "2026-09-01T00:30:00Z",
+    };
+    const earlyStat = mkStat("st-early", "g-early", "p1", "st1", 3, 1, 2, 5, 300);
+
+    const baseSnap: PublicSnapshot = {
+      seasons: [season],
+      selectedSeasonId: "s1",
+      teams: [mkTeam("t1", "Early Team"), mkTeam("t2", "Opponent")],
+      seasonTeams: [st1, st2],
+      players: [
+        {
+          id: "p1",
+          display_name: "P1",
+          slug: "p1",
+          discord_username: null,
+          official_jwrl_rating: 1500,
+          country_code: null,
+        },
+      ],
+      accounts: [],
+      memberships: [],
+      matches: [earlyMatch],
+      games: [earlyGame],
+      stats: [earlyStat],
+      transactions: [],
+    };
+
+    const edition = mkEdition({
+      periodEnd: null,
+      rankingDate: null,
+      powerScore: 77.7,
+      storedSeriesWins: 1,
+      storedGoalsFor: 3,
+    });
+
+    // Before the later match: unavailable, stored values preserved.
+    const before = resolveRankingEdition(
+      edition,
+      buildIndexes(baseSnap),
+      baseSnap,
+    );
+    expect(before.supportUnavailable).toBe(true);
+    expect(before.ranked[0].entry.goals_for).toBe(3);
+
+    // Add a later match (completed 2026-09-22) to the snapshot.
+    const laterMatch: PubMatch = {
+      ...mkMatch("m-later", "s1", "st1", "st2", "st1"),
+      completed_at: "2026-09-22T01:00:00Z",
+    };
+    const laterGame = {
+      ...mkGame("g-later", "m-later", 1, "st1", "st2", 5, 0),
+      played_at: "2026-09-22T00:30:00Z",
+    };
+    const laterStat = mkStat("st-later", "g-later", "p1", "st1", 5, 2, 1, 6, 500);
+    const afterSnap: PublicSnapshot = {
+      ...baseSnap,
+      matches: [earlyMatch, laterMatch],
+      games: [earlyGame, laterGame],
+      stats: [earlyStat, laterStat],
+    };
+
+    const after = resolveRankingEdition(
+      edition,
+      buildIndexes(afterSnap),
+      afterSnap,
+    );
+    // The later match did NOT silently populate the historical edition with
+    // current totals. It remains unavailable with stored values preserved.
+    expect(after.supportUnavailable).toBe(true);
+    expect(after.ranked[0].entry.goals_for).toBe(3); // not 8
+    expect(after.ranked[0].entry.series_wins).toBe(1); // not 2
   });
 
   it("a match with a null completed_at is excluded under a cutoff (missing-data policy)", () => {
@@ -369,5 +543,49 @@ describe("Power Rankings published-snapshot cutoff scope", () => {
     const resNoCut = computePowerRankingSupport("st1", snap, indexes);
     expect(resNoCut.series_played).toBe(1);
     expect(resNoCut.games_played).toBe(1);
+  });
+
+  it("mounted page displays the unavailable state for a missing-cutoff historical edition", () => {
+    const { snap, indexes } = buildCutoffSnapshot();
+    mockSnapState.snapshot = snap;
+    mockSnapState.indexes = indexes;
+
+    // A published edition with no period_end and no ranking_date. The page
+    // never asserts a live view, so this edition is treated as a published
+    // snapshot with a missing cutoff → supporting stats unavailable.
+    mockPowerState.editions = [
+      mkEdition({
+        periodEnd: null,
+        rankingDate: null,
+        powerScore: 77.7,
+        storedSeriesWins: 1,
+        storedGoalsFor: 3,
+        rationale: "Missing cutoff historical edition",
+      }),
+    ];
+
+    render(
+      <MemoryRouter>
+        <PowerRankings />
+      </MemoryRouter>,
+    );
+
+    // The explicit unavailable banner is shown (may also appear in the scope
+    // label, so accept multiple matches).
+    expect(
+      screen.getAllByText(
+        "Historical supporting statistics are unavailable for this edition",
+      ).length,
+    ).toBeGreaterThan(0);
+
+    // The stored Power Score is still shown (authoritative).
+    expect(screen.getAllByText("77.7").length).toBeGreaterThan(0);
+
+    // The scope label discloses the unavailable scope (not omitted).
+    expect(
+      screen.getAllByText(
+        /Historical supporting statistics are unavailable for this edition/,
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 });

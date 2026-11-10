@@ -7,6 +7,19 @@
  * that edition, not a recalculation. Rank movement uses ▲/▼/—/NEW with
  * positive/negative/neutral colors plus text (never color alone).
  *
+ * Statistical scope (see resolveRankingEdition):
+ *  - Live/current view (the default latest edition, no explicit selection):
+ *    supporting statistics use all completed regular-season results.
+ *  - Historical edition with a trustworthy cutoff (period_end/ranking_date):
+ *    supporting statistics are scoped to that cutoff so later matches never
+ *    alter an earlier publication's records or explanation.
+ *  - Historical edition WITHOUT a trustworthy cutoff: the stored Power Score,
+ *    rank, and rationale are preserved and shown, but supporting statistics
+ *    are NOT recomputed from current totals (that would associate a
+ *    historical score with later matches). `supportUnavailable` is set and
+ *    the page shows an explicit unavailable state with the message
+ *    "Historical supporting statistics are unavailable for this edition."
+ *
  * Power-ranking query failure is supplemental and never blanks the rest of
  * the portal (handled at the hook level).
  */
@@ -55,6 +68,7 @@ import {
 } from "@/lib/league/powerRankingSelectors";
 import { rankingTypeOf } from "@/lib/supabase/powerRankings";
 import { PRESEASON_METHOD_EXPLANATION } from "@/lib/league/preseasonRanking";
+import { EntryBreakdown } from "@/components/public/PowerRankingBreakdown";
 import { cn } from "@/lib/utils";
 
 function MovementBadge({
@@ -111,6 +125,15 @@ function formatRankingDate(iso: string | null): string {
       });
 }
 
+/** Series/games record label, or "—" when supporting stats are unavailable. */
+function recordLabel(
+  e: ResolvedRankingEntry,
+  wins: number | null,
+  losses: number | null,
+): string {
+  return e.supportUnavailable ? "—" : `${wins ?? 0}–${losses ?? 0}`;
+}
+
 function TopThreeCard({ e }: { e: ResolvedRankingEntry }) {
   return (
     <div
@@ -137,141 +160,14 @@ function TopThreeCard({ e }: { e: ResolvedRankingEntry }) {
           {e.teamName}
         </p>
         <p className="text-xs text-muted tnum">
-          {e.entry.series_wins ?? 0}–{e.entry.series_losses ?? 0} series ·{" "}
-          {e.entry.games_wins ?? 0}–{e.entry.games_losses ?? 0} games
+          {recordLabel(e, e.entry.series_wins, e.entry.series_losses)} series ·{" "}
+          {recordLabel(e, e.entry.games_wins, e.entry.games_losses)} games
         </p>
       </div>
       <p className="text-display text-xl font-bold tnum text-primary">
         {fmtPowerScore(e.powerScore)}
       </p>
       <MovementBadge movement={e.movement} delta={e.rankDelta} />
-    </div>
-  );
-}
-
-function StatRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between border-b border-border/40 py-1.5 last:border-0">
-      <span className="text-xs text-muted">{label}</span>
-      <span className="text-xs font-semibold tnum text-foreground">
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function EntryBreakdown({ e }: { e: ResolvedRankingEntry }) {
-  return (
-    <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-      <div>
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted">
-          Per-Game Metrics
-        </p>
-        <StatRow
-          label="Goals For / Game"
-          value={fmtPerGame(e.entry.goals_per_game)}
-        />
-        <StatRow
-          label="Goals Against / Game"
-          value={fmtPerGame(e.entry.goals_against_per_game)}
-        />
-        <StatRow
-          label="Goal Diff / Game"
-          value={fmtPerGame(e.entry.goal_differential_per_game)}
-        />
-        <StatRow
-          label="Team Score / Game"
-          value={fmtPerGame(e.entry.team_score_per_game)}
-        />
-        <StatRow
-          label="Assists / Game"
-          value={fmtPerGame(e.entry.assists_per_game)}
-        />
-        <StatRow
-          label="Saves / Game"
-          value={fmtPerGame(e.entry.saves_per_game)}
-        />
-        <StatRow
-          label="Shots / Game"
-          value={fmtPerGame(e.entry.shots_per_game)}
-        />
-        <StatRow
-          label="Shooting %"
-          value={fmtRankPct(e.entry.shooting_percentage)}
-        />
-        <StatRow
-          label="Strength of Schedule"
-          value={fmtPerGame(e.entry.strength_of_schedule)}
-        />
-      </div>
-      <div>
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted">
-          Series & Games
-        </p>
-        <StatRow
-          label="Series Played"
-          value={String(e.entry.series_played ?? 0)}
-        />
-        <StatRow
-          label="Series W–L"
-          value={`${e.entry.series_wins ?? 0}–${e.entry.series_losses ?? 0}`}
-        />
-        <StatRow
-          label="Series Win %"
-          value={fmtRankPct(e.entry.series_win_pct)}
-        />
-        <StatRow
-          label="Games Played"
-          value={String(e.entry.games_played ?? 0)}
-        />
-        <StatRow
-          label="Games W–L"
-          value={`${e.entry.games_wins ?? 0}–${e.entry.games_losses ?? 0}`}
-        />
-        <StatRow label="Game Win %" value={fmtRankPct(e.entry.game_win_pct)} />
-        <StatRow label="Goals For" value={String(e.entry.goals_for ?? 0)} />
-        <StatRow
-          label="Goals Against"
-          value={String(e.entry.goals_against ?? 0)}
-        />
-        <StatRow
-          label="Goal Differential"
-          value={String(e.entry.goal_differential ?? 0)}
-        />
-        <StatRow
-          label="Stat Coverage"
-          value={
-            e.entry.stat_coverage != null
-              ? `${Math.round(e.entry.stat_coverage * 100)}%`
-              : "—"
-          }
-        />
-      </div>
-      {e.rationale && (
-        <div className="sm:col-span-2">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
-            Automated Rationale
-          </p>
-          <p className="text-xs text-secondary">{e.rationale}</p>
-        </div>
-      )}
-      {Object.keys(e.componentScores).length > 0 && (
-        <div className="sm:col-span-2">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
-            Component Scores
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {Object.entries(e.componentScores).map(([k, v]) => (
-              <span
-                key={k}
-                className="rounded border border-border bg-card-2 px-1.5 py-0.5 text-[10px] tnum text-muted"
-              >
-                {k}: {v.toFixed(2)}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -295,7 +191,21 @@ export default function PowerRankings() {
         ? editions.find((e) => e.id === selectedEditionId)
         : null) ?? pickPublicDisplayEdition(editions);
     if (!edition) return null;
-    return resolveRankingEdition(edition, indexes, snapshot ?? undefined);
+    // Every displayed edition is a PUBLISHED SNAPSHOT, not a live
+    // recalculation. Being the latest published edition does NOT automatically
+    // make an edition live. So the page never asserts a live view: a
+    // trustworthy cutoff (period_end/ranking_date) scopes the supporting
+    // statistics to that publication date, and a missing cutoff marks them
+    // unavailable (never silently using current totals, which would associate
+    // a historical Power Score with later matches). Current totals are
+    // reserved for an explicitly live/current view, which this page does not
+    // assert.
+    return resolveRankingEdition(
+      edition,
+      indexes,
+      snapshot ?? undefined,
+      false,
+    );
   }, [editions, selectedEditionId, indexes, snapshot]);
 
   if (snapLoading || isLoading) return <LoadingSkeleton rows={6} />;
@@ -323,6 +233,9 @@ export default function PowerRankings() {
     calculationVersion,
     edition,
     rankingType,
+    supportScope,
+    supportUnavailable,
+    cutoffIso,
   } = resolved;
   const seasonName =
     snapshot?.seasons.find((s) => s.id === snapshot.selectedSeasonId)?.name ??
@@ -332,6 +245,15 @@ export default function PowerRankings() {
   const description = isPreseason
     ? "Preseason team rankings based on the combined official MMR of active starters. This is a forecast — not a match-performance ranking."
     : "Statistics-only weekly team rankings, calculated automatically from published match and game statistics. No human voting or manual team ordering is used.";
+  // Scope label makes the statistical scope explicit. An omitted label is NOT
+  // sufficient disclosure — every non-preseason edition states its scope.
+  const scopeLabel = isPreseason
+    ? null
+    : supportUnavailable
+      ? "Historical supporting statistics are unavailable for this edition"
+      : supportScope === "live"
+        ? "Statistics reflect all completed regular-season results to date"
+        : `Statistics through ${formatRankingDate(cutoffIso)}`;
 
   return (
     <div>
@@ -382,13 +304,29 @@ export default function PowerRankings() {
           Published{" "}
           {formatRankingDate(edition.published_at ?? edition.ranking_date)}
           {!isPreseason && ` · Calculation version ${calculationVersion}`}
-          {!isPreseason &&
-            (edition.period_end ?? edition.ranking_date) &&
-            ` · Statistics through ${formatRankingDate(
-              edition.period_end ?? edition.ranking_date,
-            )}`}
+          {!isPreseason && scopeLabel && ` · ${scopeLabel}`}
         </p>
       </div>
+
+      {supportUnavailable && (
+        <div className="mb-5 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3">
+          <AlertTriangle
+            className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">
+              Historical supporting statistics are unavailable for this edition
+            </p>
+            <p className="mt-0.5 text-xs text-secondary">
+              The stored Power Score, rank, and movement remain authoritative,
+              but this publication does not carry a trustworthy calculation
+              cutoff, so its supporting statistics cannot be reliably
+              reconstructed without mixing in later matches.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Methodology panel */}
       <Accordion type="single" collapsible className="mb-6">
@@ -511,25 +449,35 @@ export default function PowerRankings() {
                       />
                     </td>
                     <td className="px-3 py-2.5 text-center tnum text-secondary">
-                      {e.entry.series_wins ?? 0}–{e.entry.series_losses ?? 0}
+                      {recordLabel(e, e.entry.series_wins, e.entry.series_losses)}
                     </td>
                     <td className="px-3 py-2.5 text-center tnum text-secondary">
-                      {e.entry.games_wins ?? 0}–{e.entry.games_losses ?? 0}
+                      {recordLabel(e, e.entry.games_wins, e.entry.games_losses)}
                     </td>
                     <td className="px-3 py-2.5 text-right tnum text-secondary">
-                      {fmtRankPct(e.entry.series_win_pct)}
+                      {e.supportUnavailable
+                        ? "—"
+                        : fmtRankPct(e.entry.series_win_pct)}
                     </td>
                     <td className="px-3 py-2.5 text-right tnum text-secondary">
-                      {fmtRankPct(e.entry.game_win_pct)}
+                      {e.supportUnavailable
+                        ? "—"
+                        : fmtRankPct(e.entry.game_win_pct)}
                     </td>
                     <td className="px-3 py-2.5 text-right tnum text-secondary">
-                      {fmtPerGame(e.entry.goal_differential_per_game)}
+                      {e.supportUnavailable
+                        ? "—"
+                        : fmtPerGame(e.entry.goal_differential_per_game)}
                     </td>
                     <td className="px-3 py-2.5 text-right tnum text-secondary">
-                      {fmtPerGame(e.entry.team_score_per_game)}
+                      {e.supportUnavailable
+                        ? "—"
+                        : fmtPerGame(e.entry.team_score_per_game)}
                     </td>
                     <td className="px-3 py-2.5 text-right tnum text-secondary">
-                      {fmtPerGame(e.entry.strength_of_schedule)}
+                      {e.supportUnavailable
+                        ? "—"
+                        : fmtPerGame(e.entry.strength_of_schedule)}
                     </td>
                   </tr>
                 ))}
@@ -573,9 +521,14 @@ export default function PowerRankings() {
                       </p>
                     )}
                     <p className="text-xs tnum text-muted">
-                      {e.entry.series_wins ?? 0}–{e.entry.series_losses ?? 0}{" "}
-                      series · {e.entry.games_wins ?? 0}–
-                      {e.entry.games_losses ?? 0} games
+                      {recordLabel(e, e.entry.series_wins, e.entry.series_losses)}{" "}
+                      series ·{" "}
+                      {recordLabel(
+                        e,
+                        e.entry.games_wins,
+                        e.entry.games_losses,
+                      )}{" "}
+                      games
                     </p>
                   </div>
                   <div className="text-right">
