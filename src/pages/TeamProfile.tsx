@@ -67,6 +67,8 @@ import {
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import { TeamPerformanceGrid } from "@/components/public/TeamPerformanceGrid";
 import { PlayerCardStatGrid } from "@/components/public/PlayerCardStatGrid";
+import { StarPlayerCard } from "@/components/public/StarPlayerCard";
+import { selectStarPlayer } from "@/lib/league/starPlayer";
 import { useArchetypes } from "@/lib/league/useArchetypes";
 import {
   ArchetypeBadge,
@@ -114,6 +116,17 @@ export default function TeamProfile() {
       team && snapshot && indexes && seasonTeamId
         ? computeTeamLeaders(seasonTeamId, snapshot, indexes)
         : [],
+    [team, snapshot, indexes, seasonTeamId],
+  );
+
+  // Star Player — one player selected by individual impact for this team and
+  // season (regular-season appearances for this team only). Independent of
+  // search, team filters, and the statistics week filter.
+  const starPlayer = useMemo(
+    () =>
+      team && snapshot && indexes && seasonTeamId
+        ? selectStarPlayer(seasonTeamId, snapshot, indexes)
+        : null,
     [team, snapshot, indexes, seasonTeamId],
   );
 
@@ -488,6 +501,16 @@ export default function TeamProfile() {
 
           {/* SIDEBAR */}
           <div className="space-y-6">
+            {/* STAR PLAYER — one player selected by individual impact for this
+                team and season. Regular-season appearances for this team only. */}
+            {starPlayer && (
+              <StarPlayerCard
+                result={starPlayer}
+                seasonTeamId={seasonTeamId!}
+                indexes={indexes}
+              />
+            )}
+
             {/* TEAM PLAY STYLE — full panel with description, defining rates,
                 and scouting explanation. Goals scored & conceded shown where
                 relevant. Season-wide classification. */}
