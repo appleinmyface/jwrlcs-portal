@@ -125,10 +125,10 @@ export type AwardDef = ActiveAwardDef | InformationalAwardDef;
  * offensive/defensive) that the UI renders into panels.
  */
 export type ActiveAwardKind =
-  "candidate" | "allStar" | "teamOffense" | "teamDefense";
+  | "candidate" | "allStar" | "teamOffense" | "teamDefense" | "substitute";
 
 /** Bump when any definition changes. */
-export const AWARD_RACE_VERSION = "2026-11-07-v1";
+export const AWARD_RACE_VERSION = "2026-11-10-v1";
 
 /** The featured award shown as the large card at the top of the race. */
 export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
@@ -150,6 +150,49 @@ export const ALL_STAR_SLOTS = 5;
  * enforces one-per-team representation.
  */
 export const AWARD_DISPLAY_LIMIT = 5;
+
+/* ── Substitute of the Season configuration ────────────────────────────── */
+
+/**
+ * Minimum distinct completed regular-season games a player must have
+ * actually participated in AS A SUBSTITUTE to qualify. Two games is
+ * sufficient — including two games within the same series. Distinct game IDs
+ * are counted; duplicate stat rows never inflate appearances.
+ */
+export const SUBSTITUTE_MIN_GAMES = 2;
+
+/**
+ * Composite component weights for the Substitute of the Season race score.
+ * They sum to 100:
+ *  - 60% sample-adjusted per-game individual impact (shrunk toward the
+ *    league average so a brief appearance does not dominate via inflated
+ *    averages).
+ *  - 30% total individual production across eligible substitute appearances
+ *    (rewards sustained contribution, not just one strong game).
+ *  - 10% sample confidence, increasing with games played with diminishing
+ *    returns (two games establishes eligibility, not full confidence).
+ */
+export const SUBSTITUTE_WEIGHTS = {
+  perGameImpact: 60,
+  totalProduction: 30,
+  sampleConfidence: 10,
+} as const;
+
+/**
+ * Prior games used to shrink a substitute's per-game rates toward the
+ * selected season's league average. A configurable prior of six games is the
+ * initial setting: adjusted_rate = (observed_total + prior_games ×
+ * league_average_rate) / (observed_games + prior_games).
+ */
+export const SUBSTITUTE_PRIOR_GAMES = 6;
+
+/**
+ * Diminishing-return constant for sample confidence:
+ * sample_confidence = 100 × substitute_games / (substitute_games + K).
+ * Two games establishes eligibility; it does not imply the same statistical
+ * confidence as ten games.
+ */
+export const SUBSTITUTE_SAMPLE_CONFIDENCE_K = 6;
 
 /** Active, ranked award definitions (weights must each sum to 100). */
 export const ACTIVE_AWARDS: ActiveAwardDef[] = [
@@ -482,6 +525,37 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
       },
     ],
   },
+  {
+    id: "bestSubstitute",
+    status: "active",
+    name: "Best Substitute of the Season",
+    description:
+      "Substitute contributions balanced for limited appearances: sample-adjusted per-game impact, total production, and sample confidence. Two substitute games qualify.",
+    accent: "6TH",
+    minGames: SUBSTITUTE_MIN_GAMES,
+    minSeries: 1,
+    variant: "substitute",
+    metrics: [
+      {
+        key: "scorePerGame",
+        label: "Sample-adjusted Score / Game",
+        weight: SUBSTITUTE_WEIGHTS.perGameImpact,
+        direction: "higher",
+      },
+      {
+        key: "scorePerGame",
+        label: "Total Production (score)",
+        weight: SUBSTITUTE_WEIGHTS.totalProduction,
+        direction: "higher",
+      },
+      {
+        key: "scorePerGame",
+        label: "Sample Confidence",
+        weight: SUBSTITUTE_WEIGHTS.sampleConfidence,
+        direction: "higher",
+      },
+    ],
+  },
 ];
 
 /** Informational awards — shown as cards with the exact missing data noted. */
@@ -526,15 +600,6 @@ export const INFORMATIONAL_AWARDS: InformationalAwardDef[] = [
     name: "Fortitude Award",
     accent: "FORT",
     reason: "Award criteria pending.",
-  },
-  {
-    id: "bestSubstitute",
-    status: "informational",
-    name: "Best Substitute of the Season",
-    accent: "6TH",
-    reason:
-      "Requires verified substitute status at the time of each appearance.",
-    guard: "Historical substitute status is not inferred from today's roster.",
   },
 ];
 

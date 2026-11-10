@@ -33,6 +33,7 @@ import {
   INFORMATIONAL_AWARDS,
 } from "@/lib/league/awardRaceConfig";
 import { AwardRaceCard } from "@/components/public/AwardRaceCard";
+import { SubstituteRaceCard } from "@/components/public/SubstituteRaceCard";
 import { AllStarPanel } from "@/components/public/AllStarPanel";
 import {
   Accordion,
@@ -124,6 +125,17 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
         {otherLiveIds.map((id) => {
           const result = races.get(id);
           if (!result) return null;
+          // The substitute race uses a dedicated card with substitute-specific
+          // metrics (games, production, per-game, limited-sample flag).
+          if (id === "bestSubstitute" && result.kind === "active") {
+            return (
+              <SubstituteRaceCard
+                key={id}
+                result={result}
+                indexes={indexes}
+              />
+            );
+          }
           return (
             <AwardRaceCard
               key={id}

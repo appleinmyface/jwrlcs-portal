@@ -40,6 +40,7 @@ import {
 } from "./awardRaceConfig";
 import { computeSecondManRace } from "./secondManRace";
 import { computeAllStarRace } from "./allStarRace";
+import { computeSubstituteRace } from "./substituteRace";
 
 /** Standard 3v3 — a team's stat rows are "complete" when all 3 are present. */
 export const AWARD_TEAM_SIZE = 3;
@@ -546,6 +547,10 @@ export function computeAwardRaces(
           indexes,
         ),
       );
+      continue;
+    }
+    if (award.variant === "substitute") {
+      byId.set(award.id, computeSubstituteRace(award, snap, indexes));
       continue;
     }
     byId.set(award.id, computeActiveRace(award, metricsByPlayer));
