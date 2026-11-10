@@ -539,13 +539,13 @@ export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
     ],
   },
   {
-    name: "Low-Event",
+    name: "Low-Volume",
     description:
-      "Produces relatively few shots and goals while also conceding few goals.",
+      "Produces relatively few shots and goals per game without strong defensive evidence.",
     weights: [
-      { metric: "H", weight: 35, direction: "low" },
-      { metric: "G", weight: 30, direction: "low" },
-      { metric: "C", weight: 35, direction: "low" },
+        { metric: "H", weight: 35, direction: "low" },
+        { metric: "G", weight: 30, direction: "low" },
+        { metric: "C", weight: 35, direction: "low" },
     ],
   },
   {

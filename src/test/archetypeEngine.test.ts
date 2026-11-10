@@ -347,13 +347,14 @@ describe("team play-style engine", () => {
     expect(a.status).toBe("developing");
   });
 
-  it("low combined scoring alone does NOT establish Lockdown — produces Low-Event", () => {
+  it("low combined scoring alone does NOT establish Lockdown — produces Low-Volume", () => {
     // Low goals scored AND low goals conceded, but saves are non-discriminating
     // (every team averages 2.0 saves/game). Lockdown requires strong save
     // production as evidence of defensive play; without a discriminating S
-    // component, low combined scoring classifies as Low-Event instead. This
-    // preserves the coverage that low combined scoring alone does not establish
-    // strong defensive performance.
+    // component, low combined scoring classifies as Low-Volume (a low-output
+    // identity) instead. This preserves the coverage that low combined scoring
+    // alone does not establish strong defensive performance — Low-Volume
+    // describes low shot/goal/concession volume, never a defensive claim.
     const subject = teamStats("low", {
       gamesPlayed: 10,
       seriesPlayed: 3,
@@ -367,8 +368,8 @@ describe("team play-style engine", () => {
       Boolean,
     ) as string[];
     // With non-discriminating saves, Lockdown cannot clear its S gate, so the
-    // team falls to Low-Event (low H/G/C) — not Lockdown.
-    expect(names).toContain("Low-Event");
+    // team falls to Low-Volume (low H/G/C) — not Lockdown.
+    expect(names).toContain("Low-Volume");
     expect(names).not.toContain("Lockdown");
   });
 

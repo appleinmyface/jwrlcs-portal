@@ -118,6 +118,125 @@ export function teamRegularSeasonGames(
   return out;
 }
 
+/**
+ * Provenance rank for resolving conflicting duplicate stat rows. Higher rank
+ * wins. The provenance field (migration 20261021173607) records the source of a
+ * stat value: "parser_verified" (replay-parsed, most trustworthy) > "manual"
+ * (admin-entered scoreboard) > "admin_corrected" (post-hoc correction) >
+ * "import" (legacy import) > "unknown"/absent (least trustworthy). When two
+ * rows disagree, the higher-provenance row is authoritative; array order
+ * never decides a player's contribution.
+ */
+const PROVENANCE_RANK: Record<string, number> = {
+  parser_verified: 5,
+  manual: 4,
+  admin_corrected: 3,
+  import: 2,
+  unknown: 1,
+};
+
+function statProvenanceRank(r: { id: string }): number {
+  // PubStat carries optional provenance fields; read defensively without
+  // importing the type's optional members here (the helper is structural).
+  const row = r as unknown as {
+    demolitions_inflicted_source?: string | null;
+    demolitions_taken_source?: string | null;
+  };
+  // Use the inflicted-source as the row's overall provenance proxy (the two
+  // provenance fields are set together by the import pipeline).
+  const src = (row.demolitions_inflicted_source ?? "").trim().toLowerCase();
+  return PROVENANCE_RANK[src] ?? 0;
+}
+
+/**
+ * Resolve the rows for one (game, team) into a single row per player.
+ *
+ *  - Genuinely equivalent duplicate records (identical goals/assists/score/
+ *    shots/saves) collapse to one — they never inflate appearances or totals.
+ *  - Conflicting records (same player, different values) resolve to the
+ *    highest-provenance row; provenance ties break deterministically by the
+ *    lowest stat-row id so array order never decides the contribution.
+ *  - When provenance cannot distinguish conflicting records (same rank, no
+ *    authoritative signal), the ambiguous observation is EXCLUDED from the
+ *    affected contribution calculation and the usable sample shrinks — we
+ *    never silently pick one or replace unknown statistics with zero.
+ *
+ * Returns the resolved rows (one per player) plus the set of player ids whose
+ * records were ambiguous and therefore excluded.
+ */
+function resolveTeamRows(
+  rows: { id: string }[],
+  seasonTeamId: string,
+): {
+  rows: { id: string }[];
+  excludedPlayers: Set<string>;
+} {
+  type Row = (typeof rows)[number] & {
+    player_id: string;
+    season_team_id: string | null;
+    goals: number;
+    assists: number;
+    score: number;
+    saves: number;
+    shots: number;
+  };
+  const teamRows = (rows as Row[]).filter(
+    (r) => r.season_team_id === seasonTeamId,
+  );
+  // Group by player.
+  const byPlayer = new Map<string, Row[]>();
+  for (const r of teamRows) {
+    const list = byPlayer.get(r.player_id) ?? [];
+    list.push(r);
+    byPlayer.set(r.player_id, list);
+  }
+  const resolved: Row[] = [];
+  const excludedPlayers = new Set<string>();
+  for (const [pid, list] of byPlayer) {
+    if (list.length === 1) {
+      resolved.push(list[0]);
+      continue;
+    }
+    // Collapse genuinely equivalent duplicates (identical contribution fields).
+    const equivalent = list.every((r) =>
+      r.goals === list[0].goals &&
+      r.assists === list[0].assists &&
+      r.score === list[0].score &&
+      r.shots === list[0].shots &&
+      r.saves === list[0].saves,
+    );
+    if (equivalent) {
+      // Keep the lowest-id row as the canonical representative.
+      resolved.push([...list].sort((a, b) => (a.id ?? "").localeCompare(b.id ?? ""))[0]);
+      continue;
+    }
+    // Conflicting records: resolve by provenance, then lowest id.
+    const ranked = [...list].sort((a, b) => {
+      const pa = statProvenanceRank(a);
+      const pb = statProvenanceRank(b);
+      if (pa !== pb) return pb - pa; // higher provenance first
+      return (a.id ?? "").localeCompare(b.id ?? ""); // deterministic tie-break
+    });
+    const best = ranked[0];
+    const bestRank = statProvenanceRank(best);
+    // If the top two share the same provenance rank AND disagree, the
+    // observation is ambiguous — exclude it rather than guess.
+    const second = ranked[1];
+    if (
+      second &&
+      statProvenanceRank(second) === bestRank &&
+      (second.goals !== best.goals ||
+        second.assists !== best.assists ||
+        second.score !== best.score)
+    ) {
+      excludedPlayers.add(pid);
+      continue;
+    }
+    resolved.push(best);
+  }
+  return { rows: resolved, excludedPlayers };
+}
+
 /* ── One Man Army ──────────────────────────────────────────────────────── */
 
 interface CandidateAcc {
@@ -180,27 +299,23 @@ export function evaluateOneManArmy(
 
     for (const g of games) {
       const rows = statsByGame.get(g.id) ?? [];
-      // Deterministic, array-order-independent row selection. Sort by stat row
-      // id (stable) so conflicting duplicate records resolve to the same row
-      // regardless of insertion order — array order never silently determines
-      // a player's contribution or the resulting archetype. Then dedupe by
-      // player within this game (keep the first row by id), so duplicate rows
-      // never inflate appearances or totals.
-      const orderedRows = [...rows].sort((a, b) =>
-        (a.id ?? "").localeCompare(b.id ?? ""),
+      // Resolve duplicate/conflicting records per player: equivalent
+      // duplicates collapse to one; conflicting records resolve to the
+      // highest-provenance row (deterministic tie-break by lowest id); an
+      // ambiguous conflict with no authoritative signal is excluded. This
+      // replaces an arbitrary id sort — array order never determines a
+      // player's contribution or the resulting archetype.
+      const { rows: resolvedRows, excludedPlayers } = resolveTeamRows(
+        rows,
+        seasonTeamId,
       );
-      const seenPlayer = new Set<string>();
-      const teamRows = orderedRows.filter((r) => {
-        if (r.season_team_id !== seasonTeamId) return false;
-        if (seenPlayer.has(r.player_id)) return false;
-        seenPlayer.add(r.player_id);
-        return true;
-      });
       // Require complete teammate statistics in this game: every participating
       // row must carry usable goals+assists+score. A partial teammate row
       // (missing score) would make the denominator incomplete and could
-      // manufacture an unsupported share — skip the whole game instead.
-      const hasCompleteRows = teamRows.every(
+      // manufacture an unsupported share — skip the whole game instead. An
+      // ambiguous (excluded) candidate row also skips this game for that
+      // candidate.
+      const hasCompleteRows = resolvedRows.every(
         (r) =>
           Number.isFinite(r.goals) &&
           Number.isInteger(r.goals) &&
@@ -208,8 +323,9 @@ export function evaluateOneManArmy(
           Number.isInteger(r.assists) &&
           Number.isFinite(r.score),
       );
-      if (teamRows.length === 0 || !hasCompleteRows) continue;
-      const candRow = teamRows.find((r) => r.player_id === pid);
+      if (resolvedRows.length === 0 || !hasCompleteRows) continue;
+      if (excludedPlayers.has(pid)) continue; // ambiguous candidate row
+      const candRow = resolvedRows.find((r) => r.player_id === pid);
       if (!candRow) continue; // candidate did not play in this game
 
       acc.games++;
@@ -221,7 +337,8 @@ export function evaluateOneManArmy(
       let gTeamGoals = 0;
       let gTeamAssists = 0;
       let gTeamScore = 0;
-      for (const r of teamRows) {
+      for (const r of resolvedRows) {
+        if (excludedPlayers.has(r.player_id)) continue; // ambiguous teammate
         gTeamGoals += r.goals;
         gTeamAssists += r.assists;
         gTeamScore += r.score;
@@ -374,12 +491,13 @@ export function evaluateThreeHeadedAttack(
     };
     for (const g of games) {
       const rows = statsByGame.get(g.id) ?? [];
-      const orderedRows = [...rows].sort((a, b) =>
-        (a.id ?? "").localeCompare(b.id ?? ""),
+      // Resolve duplicate/conflicting records per player (provenance-aware).
+      const { rows: resolvedRows, excludedPlayers } = resolveTeamRows(
+        rows,
+        seasonTeamId,
       );
-      const row = orderedRows.find(
-        (r) => r.season_team_id === seasonTeamId && r.player_id === pid,
-      );
+      if (excludedPlayers.has(pid)) continue; // ambiguous starter row
+      const row = resolvedRows.find((r) => r.player_id === pid);
       // Skip games where the starter's row is missing or incomplete — a partial
       // row must not contribute to a starter's totals.
       if (
@@ -407,16 +525,15 @@ export function evaluateThreeHeadedAttack(
 
   for (const g of games) {
     const rows = statsByGame.get(g.id) ?? [];
-    // Deterministic, array-order-independent dedupe by player within this game
-    // (keep the first row by id). Duplicate rows never inflate team totals.
-    const orderedRows = [...rows].sort((a, b) =>
-      (a.id ?? "").localeCompare(b.id ?? ""),
+    // Resolve duplicate/conflicting records per player (provenance-aware).
+    // Equivalent duplicates collapse; ambiguous conflicts are excluded so they
+    // never inflate team totals. Array order never decides a contribution.
+    const { rows: resolvedRows, excludedPlayers } = resolveTeamRows(
+      rows,
+      seasonTeamId,
     );
-    const seenPlayer = new Set<string>();
-    for (const r of orderedRows) {
-      if (r.season_team_id !== seasonTeamId) continue;
-      if (seenPlayer.has(r.player_id)) continue;
-      seenPlayer.add(r.player_id);
+    for (const r of resolvedRows) {
+      if (excludedPlayers.has(r.player_id)) continue;
       totalTeamGA += r.goals + r.assists;
     }
   }

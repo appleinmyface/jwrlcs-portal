@@ -596,16 +596,14 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     expect(Number.isFinite(ctx!.scoreShare)).toBe(true);
   });
 
-  it("conflicting duplicate records resolve deterministically (array order independent)", () => {
+  it("conflicting duplicate records with no provenance are excluded (reduced sample)", () => {
     // Two conflicting rows for the same player in the same game with different
-    // values. The evaluator must pick one deterministically (lowest stat id),
-    // not whichever happens to be first in the array. We insert the HIGHER
-    // value first and the LOWER value second; the lower-id row should win
-    // regardless of insertion order.
+    // values and NO provenance signal. Per the data-quality policy, an
+    // ambiguous observation with no authoritative revision is EXCLUDED from the
+    // affected contribution calculation rather than guessed — array order
+    // never decides the contribution. The candidate is evaluated over the
+    // remaining complete games (5 of 6).
     const base = omaFixture();
-    // For game g1, p1: add a conflicting row with id "stat-g1-p1-zzz" (higher
-    // id, inserted first) carrying inflated production, and keep the original
-    // "stat-g1-p1" (lower id) carrying DOM production. The lower-id row wins.
     const conflictStats = [
       ...base.snapshot.stats,
       {
@@ -621,7 +619,8 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
         is_mvp: false,
       },
     ];
-    // Reorder so the conflicting (higher-id) row comes FIRST in the array.
+    // Reorder so the conflicting (higher-id) row comes FIRST in the array —
+    // array order must not change the outcome.
     conflictStats.sort((a, b) => {
       if (
         a.game_id === "g1" &&
@@ -629,17 +628,79 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
         a.player_id === "p1" &&
         b.player_id === "p1"
       ) {
-        return -1; // conflict row first
+        return -1;
       }
       return 0;
     });
     const snap: PublicSnapshot = { ...base.snapshot, stats: conflictStats };
     const idx = buildIndexes(snap);
     const ctx = evaluateOneManArmy("st1", 6, snap, idx);
-    // The lower-id original row (DOM: 3g/3a) wins, so p1's share matches the
-    // base fixture — the inflated 99/99 row is ignored.
+    // The ambiguous game (g1) is excluded, so p1 is evaluated over 5 games.
+    expect(ctx).not.toBeNull();
+    expect(ctx!.playerId).toBe("p1");
+    expect(ctx!.gamesPlayed).toBe(5);
+    // The inflated 99/99 row did not inflate p1's totals (finite share).
+    expect(Number.isFinite(ctx!.goalAssistShare)).toBe(true);
+  });
+
+  it("conflicting duplicate records resolve to the higher-provenance row", () => {
+    // Two conflicting rows for the same player in the same game, but one carries
+    // a higher provenance ("parser_verified") than the other (none). The
+    // higher-provenance row is authoritative regardless of array order, so the
+    // game is retained (not excluded) and the candidate is evaluated over all
+    // 6 games using the authoritative values.
+    const base = omaFixture();
+    // Replace p1's g1 row with two conflicting rows: an authoritative
+    // (parser_verified) DOM row and a non-authoritative inflated row.
+    const withoutG1P1 = base.snapshot.stats.filter(
+      (s) => !(s.game_id === "g1" && s.player_id === "p1"),
+    );
+    const conflictStats = [
+      ...withoutG1P1,
+      {
+        id: "stat-g1-p1-low",
+        game_id: "g1",
+        player_id: "p1",
+        season_team_id: "st1",
+        score: 600,
+        goals: 3,
+        assists: 3,
+        saves: 0,
+        shots: 5,
+        is_mvp: false,
+        demolitions_inflicted_source: "parser_verified",
+      },
+      {
+        id: "stat-g1-p1-zzz",
+        game_id: "g1",
+        player_id: "p1",
+        season_team_id: "st1",
+        score: 9999,
+        goals: 99,
+        assists: 99,
+        saves: 0,
+        shots: 5,
+        is_mvp: false,
+      },
+    ];
+    // Insert the inflated (non-authoritative) row FIRST — order must not matter.
+    conflictStats.sort((a, b) => {
+      if (
+        a.game_id === "g1" &&
+        b.game_id === "g1" &&
+        a.player_id === "p1" &&
+        b.player_id === "p1"
+      ) {
+        return a.id === "stat-g1-p1-zzz" ? -1 : 1;
+      }
+      return 0;
+    });
+    const snap: PublicSnapshot = { ...base.snapshot, stats: conflictStats };
+    const idx = buildIndexes(snap);
+    const ctx = evaluateOneManArmy("st1", 6, snap, idx);
+    // The authoritative DOM row wins, so the game is retained (6 games) and the
+    // inflated 99/99 values are ignored.
     expect(ctx?.playerId).toBe("p1");
-    // p1's G+A over 6 games = 6*(3+3)=36; the inflated row did not inflate it.
     expect(ctx!.gamesPlayed).toBe(6);
   });
 
@@ -683,3 +744,50 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     expect(a.oneManArmy?.playerId).toBe("p1");
   });
 });
+
+  it("a high-output substitute that dilutes the starter below the gate yields NO carry", () => {
+    // Negative regression: the substitute's legitimate production stays in the
+    // team denominators (per spec). When that production is high enough to
+    // push the eligible starter (p1) below the 45% goals-plus-assists gate,
+    // One Man Army must NOT be awarded — the correct result is that nobody
+    // qualifies. Substitute production is NOT reduced to make a starter qualify.
+    const { snapshot, indexes } = buildConcentrationSnapshot({
+      starterPlayerIds: ["p1", "p2", "p3"],
+      games: [
+        // m1: p4 (substitute) produces heavily in both games, diluting p1.
+        ...[1, 2].map((i) => ({
+          id: `g${i}`,
+          matchId: "m1",
+          rows: [
+            { playerId: "p1", ...DOM },
+            { playerId: "p2", ...SUP },
+            { playerId: "p3", ...SUP },
+            { playerId: "p4", goals: 6, assists: 6, score: 1200 },
+          ],
+        })),
+        ...[3, 4].map((i) => ({
+          id: `g${i}`,
+          matchId: "m2",
+          rows: [
+            { playerId: "p1", ...DOM },
+            { playerId: "p2", ...SUP },
+            { playerId: "p3", ...SUP },
+          ],
+        })),
+        ...[5, 6].map((i) => ({
+          id: `g${i}`,
+          matchId: "m3",
+          rows: [
+            { playerId: "p1", ...DOM },
+            { playerId: "p2", ...SUP },
+            { playerId: "p3", ...SUP },
+          ],
+        })),
+      ],
+    });
+    const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
+    // p1's G+A = 6*(3+3) = 36. Team G+A = 36 + 12 [p2] + 12 [p3] + 24 [p4] = 84.
+    // p1 share = 36/84 ≈ 42.9% < 45% gate → no carry. The substitute is never a
+    // candidate, so nobody is named.
+    expect(ctx).toBeNull();
+  });
