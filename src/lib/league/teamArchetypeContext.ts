@@ -180,17 +180,35 @@ export function evaluateOneManArmy(
 
     for (const g of games) {
       const rows = statsByGame.get(g.id) ?? [];
-      // Dedupe stat rows by player within this game (keep first). Duplicate
-      // rows never inflate appearances or totals.
+      // Deterministic, array-order-independent row selection. Sort by stat row
+      // id (stable) so conflicting duplicate records resolve to the same row
+      // regardless of insertion order — array order never silently determines
+      // a player's contribution or the resulting archetype. Then dedupe by
+      // player within this game (keep the first row by id), so duplicate rows
+      // never inflate appearances or totals.
+      const orderedRows = [...rows].sort((a, b) =>
+        (a.id ?? "").localeCompare(b.id ?? ""),
+      );
       const seenPlayer = new Set<string>();
-      const teamRows = rows.filter((r) => {
+      const teamRows = orderedRows.filter((r) => {
         if (r.season_team_id !== seasonTeamId) return false;
         if (seenPlayer.has(r.player_id)) return false;
         seenPlayer.add(r.player_id);
         return true;
       });
-      // Require complete teammate statistics in this game.
-      if (teamRows.length === 0) continue;
+      // Require complete teammate statistics in this game: every participating
+      // row must carry usable goals+assists+score. A partial teammate row
+      // (missing score) would make the denominator incomplete and could
+      // manufacture an unsupported share — skip the whole game instead.
+      const hasCompleteRows = teamRows.every(
+        (r) =>
+          Number.isFinite(r.goals) &&
+          Number.isInteger(r.goals) &&
+          Number.isFinite(r.assists) &&
+          Number.isInteger(r.assists) &&
+          Number.isFinite(r.score),
+      );
+      if (teamRows.length === 0 || !hasCompleteRows) continue;
       const candRow = teamRows.find((r) => r.player_id === pid);
       if (!candRow) continue; // candidate did not play in this game
 
@@ -356,10 +374,22 @@ export function evaluateThreeHeadedAttack(
     };
     for (const g of games) {
       const rows = statsByGame.get(g.id) ?? [];
-      const row = rows.find(
+      const orderedRows = [...rows].sort((a, b) =>
+        (a.id ?? "").localeCompare(b.id ?? ""),
+      );
+      const row = orderedRows.find(
         (r) => r.season_team_id === seasonTeamId && r.player_id === pid,
       );
-      if (!row) continue;
+      // Skip games where the starter's row is missing or incomplete — a partial
+      // row must not contribute to a starter's totals.
+      if (
+        !row ||
+        !Number.isFinite(row.goals) ||
+        !Number.isInteger(row.goals) ||
+        !Number.isFinite(row.assists) ||
+        !Number.isInteger(row.assists)
+      )
+        continue;
       acc.games++;
       acc.seriesSet.add(g.match_id);
       acc.ga += row.goals + row.assists;
@@ -377,9 +407,13 @@ export function evaluateThreeHeadedAttack(
 
   for (const g of games) {
     const rows = statsByGame.get(g.id) ?? [];
-    // Dedupe stat rows by player within this game (keep first).
+    // Deterministic, array-order-independent dedupe by player within this game
+    // (keep the first row by id). Duplicate rows never inflate team totals.
+    const orderedRows = [...rows].sort((a, b) =>
+      (a.id ?? "").localeCompare(b.id ?? ""),
+    );
     const seenPlayer = new Set<string>();
-    for (const r of rows) {
+    for (const r of orderedRows) {
       if (r.season_team_id !== seasonTeamId) continue;
       if (seenPlayer.has(r.player_id)) continue;
       seenPlayer.add(r.player_id);

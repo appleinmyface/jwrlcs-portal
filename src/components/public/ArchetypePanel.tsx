@@ -249,9 +249,7 @@ export function ArchetypePanel({
           {/* Lineup-context disclosure when concentration data was unavailable. */}
           {!assignment.oneManArmy &&
             !assignment.threeHeadedAttack &&
-            assignment.fallbackReason?.includes(
-              "Lineup-concentration",
-            ) && (
+            assignment.fallbackReason?.includes("Lineup-concentration") && (
               <p className="mt-1 text-[10px] text-muted">
                 Lineup-concentration archetypes (One Man Army, Three-Headed
                 Attack) are unavailable without per-game lineup context.
@@ -325,7 +323,9 @@ function OneManArmyBlock({
           ` Next contributor: ${ctx.nextPlayerName} (${fmtPct(
             ctx.nextGoalAssistShare * 100,
           )} of goals and assists).`}
-        {" Describes statistical concentration of production — not that teammates are incapable or that the team cannot win without this player."}
+        {
+          " Describes statistical concentration of production — not that teammates are incapable or that the team cannot win without this player."
+        }
       </p>
     </div>
   );

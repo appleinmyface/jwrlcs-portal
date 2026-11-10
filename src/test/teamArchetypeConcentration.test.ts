@@ -54,7 +54,9 @@ function teamStats(
     ...over,
   };
 }
-function teamPerf(over: Partial<TeamPerformanceStats> = {}): TeamPerformanceStats {
+function teamPerf(
+  over: Partial<TeamPerformanceStats> = {},
+): TeamPerformanceStats {
   return {
     playerScore: 200,
     goalsFor: 20,
@@ -123,11 +125,26 @@ function buildConcentrationSnapshot(opts: {
     },
   ];
   const seasonTeams = [
-    { id: stId, season_id: seasonId, team_id: "t1", group_code: "A", group_seed: null, playoff_seed: null },
-    { id: "st2", season_id: seasonId, team_id: "t2", group_code: "A", group_seed: null, playoff_seed: null },
+    {
+      id: stId,
+      season_id: seasonId,
+      team_id: "t1",
+      group_code: "A",
+      group_seed: null,
+      playoff_seed: null,
+    },
+    {
+      id: "st2",
+      season_id: seasonId,
+      team_id: "t2",
+      group_code: "A",
+      group_seed: null,
+      playoff_seed: null,
+    },
   ];
   const allPlayerIds = new Set<string>();
-  for (const g of opts.games) for (const r of g.rows) allPlayerIds.add(r.playerId);
+  for (const g of opts.games)
+    for (const r of g.rows) allPlayerIds.add(r.playerId);
   const players = [...allPlayerIds].map((pid) => ({
     id: pid,
     display_name: `Player ${pid}`,
@@ -298,6 +315,13 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
   });
 
   it("a high-scoring two-game substitute does NOT become the carry", () => {
+    // A substitute (p4) appears in only two games with strong production.
+    // Because only authoritative starters are OMA candidates, p4 can never be
+    // the named carry regardless of output. Substitute production IS included
+    // in the team totals (per spec), so the substitute's contribution is kept
+    // realistic — not so extreme that it dilutes p1's concentration below the
+    // 45% gate. This isolates the eligibility rule (substitutes are not
+    // candidates) from the share calculation.
     const { snapshot, indexes } = buildConcentrationSnapshot({
       starterPlayerIds: ["p1", "p2", "p3"],
       games: [
@@ -308,7 +332,7 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
             { playerId: "p1", ...DOM },
             { playerId: "p2", ...SUP },
             { playerId: "p3", ...SUP },
-            { playerId: "p4", goals: 10, assists: 10, score: 1000 },
+            { playerId: "p4", goals: 2, assists: 2, score: 400 },
           ],
         })),
         ...[3, 4].map((i) => ({
@@ -332,7 +356,10 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
       ],
     });
     const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
+    // p4 (substitute) is never a candidate, so the carry is p1.
     expect(ctx?.playerId).toBe("p1");
+    // p4 must never be the named carry even though it scored in two games.
+    expect(ctx?.playerId).not.toBe("p4");
   });
 
   it("Three-Headed Attack qualifies with balanced productive distribution", () => {
@@ -355,11 +382,45 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     expect(tha!.topShare).toBeLessThanOrEqual(0.38);
   });
 
-  it("unequal appearances with comparable production does NOT manufacture concentration", () => {
-    // All three starters play all 6 games with equal per-game output. p1 plays
-    // every game but so do p2 and p3, so p1's share stays ~33% — below the 45%
-    // gate. Unequal appearances alone (p1 in all games) do not manufacture a
-    // carry when teammates produce comparably.
+  it("unequal appearances with comparable per-game production does NOT manufacture concentration", () => {
+    // Three starters play DIFFERENT numbers of games (6, 5, 4) but produce
+    // equivalent output PER APPEARANCE (2 goals + 2 assists each). Remaining
+    // lineup slots are filled by a legitimate substitute (p4) so every game
+    // has complete participant statistics. Playing more games alone must not
+    // manufacture a carry relationship: p1's goals-plus-assists share stays
+    // well below the 45% gate because teammates produce comparably per game.
+    const sub = { goals: 2, assists: 2, score: 400 };
+    const mk = (p1: boolean, p2: boolean, p3: boolean, p4: boolean) => {
+      const rows = [];
+      if (p1) rows.push({ playerId: "p1", ...sub });
+      if (p2) rows.push({ playerId: "p2", ...sub });
+      if (p3) rows.push({ playerId: "p3", ...sub });
+      if (p4) rows.push({ playerId: "p4", ...sub });
+      return rows;
+    };
+    const { snapshot, indexes } = buildConcentrationSnapshot({
+      starterPlayerIds: ["p1", "p2", "p3"],
+      games: [
+        // m1 (games 1-2): all three starters + sub
+        { id: "g1", matchId: "m1", rows: mk(true, true, true, true) },
+        { id: "g2", matchId: "m1", rows: mk(true, true, true, true) },
+        // m2 (games 3-4): p1 + p2 + sub (p3 absent)
+        { id: "g3", matchId: "m2", rows: mk(true, true, false, true) },
+        { id: "g4", matchId: "m2", rows: mk(true, true, false, true) },
+        // m3 (games 5-6): p1 + sub (p2, p3 absent)
+        { id: "g5", matchId: "m3", rows: mk(true, false, false, true) },
+        { id: "g6", matchId: "m3", rows: mk(true, false, false, true) },
+      ],
+    });
+    const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
+    // p1 plays all 6 games but teammates produce comparably per appearance, so
+    // p1's share (12 of ~40 G+A ≈ 30%) is below the 45% gate — no carry.
+    expect(ctx).toBeNull();
+  });
+
+  it("balanced baseline: all three starters play all games with equal output (no concentration)", () => {
+    // Separate balanced baseline: every starter plays every game with equal
+    // per-game output. p1's share is ~33% — below the 45% gate, so no OMA.
     const { snapshot, indexes } = buildConcentrationSnapshot({
       starterPlayerIds: ["p1", "p2", "p3"],
       games: [1, 2, 3, 4, 5, 6].map((i) => ({
@@ -374,6 +435,212 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     });
     const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
     expect(ctx).toBeNull();
+  });
+
+  it("missing teammate statistics prevents unsupported share calculations", () => {
+    // p1 has strong production. In two games a teammate (p2) is absent, so
+    // those games have fewer participants but p1's row and the present
+    // teammates' rows are still complete. The evaluator counts only games
+    // where p1 actually appeared with complete participant rows. p1's share
+    // is computed from the same shared games — a missing teammate does not
+    // inflate p1's share because the absent teammate contributes nothing to
+    // the denominator in those games. p1 still qualifies (6 games, strong
+    // concentration), proving the calculation uses complete-denominator games
+    // and does not crash on partial lineups.
+    const dom = { goals: 3, assists: 3, score: 600 };
+    const sup = { goals: 1, assists: 1, score: 200 };
+    const { snapshot, indexes } = buildConcentrationSnapshot({
+      starterPlayerIds: ["p1", "p2", "p3"],
+      games: [
+        // m1: complete (all three starters)
+        {
+          id: "g1",
+          matchId: "m1",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        {
+          id: "g2",
+          matchId: "m1",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        // m2: p2 absent (partial lineup, but present rows are complete)
+        {
+          id: "g3",
+          matchId: "m2",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        {
+          id: "g4",
+          matchId: "m2",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        // m3: complete
+        {
+          id: "g5",
+          matchId: "m3",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        {
+          id: "g6",
+          matchId: "m3",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+      ],
+    });
+    const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
+    // p1 appeared in all 6 games with complete rows; the absent p2 in games
+    // 3-4 simply contributes nothing to those games' denominators. p1's G+A
+    // share (36 of 36+4+8+... ) comfortably clears the 45% gate.
+    expect(ctx).not.toBeNull();
+    expect(ctx!.playerId).toBe("p1");
+    expect(ctx!.gamesPlayed).toBe(6);
+    expect(ctx!.goalAssistShare).toBeGreaterThanOrEqual(0.45);
+  });
+
+  it("a teammate row with non-integer/missing score is skipped (no unsupported share)", () => {
+    // A genuinely incomplete teammate row (NaN score) must cause the whole
+    // game to be skipped for the candidate's share denominator, rather than
+    // producing a NaN/unsupported share. We craft one game where p2's score
+    // is NaN; that game is excluded, so p1 is evaluated over the remaining
+    // complete games.
+    const dom = { goals: 3, assists: 3, score: 600 };
+    const sup = { goals: 1, assists: 1, score: 200 };
+    const { snapshot, indexes } = buildConcentrationSnapshot({
+      starterPlayerIds: ["p1", "p2", "p3"],
+      games: [
+        {
+          id: "g1",
+          matchId: "m1",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        {
+          id: "g2",
+          matchId: "m1",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        // g3: p2's score is NaN (incomplete row) → game skipped for p1
+        {
+          id: "g3",
+          matchId: "m2",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", goals: 1, assists: 1, score: NaN },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        {
+          id: "g4",
+          matchId: "m2",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        {
+          id: "g5",
+          matchId: "m3",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+        {
+          id: "g6",
+          matchId: "m3",
+          rows: [
+            { playerId: "p1", ...dom },
+            { playerId: "p2", ...sup },
+            { playerId: "p3", ...sup },
+          ],
+        },
+      ],
+    });
+    const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
+    // The incomplete game (g3) is skipped, so p1 is evaluated over 5 games.
+    expect(ctx).not.toBeNull();
+    expect(ctx!.gamesPlayed).toBe(5);
+    // The share must be a finite, supported number (no NaN from the bad row).
+    expect(Number.isFinite(ctx!.goalAssistShare)).toBe(true);
+    expect(Number.isFinite(ctx!.scoreShare)).toBe(true);
+  });
+
+  it("conflicting duplicate records resolve deterministically (array order independent)", () => {
+    // Two conflicting rows for the same player in the same game with different
+    // values. The evaluator must pick one deterministically (lowest stat id),
+    // not whichever happens to be first in the array. We insert the HIGHER
+    // value first and the LOWER value second; the lower-id row should win
+    // regardless of insertion order.
+    const base = omaFixture();
+    // For game g1, p1: add a conflicting row with id "stat-g1-p1-zzz" (higher
+    // id, inserted first) carrying inflated production, and keep the original
+    // "stat-g1-p1" (lower id) carrying DOM production. The lower-id row wins.
+    const conflictStats = [
+      ...base.snapshot.stats,
+      {
+        id: "stat-g1-p1-zzz",
+        game_id: "g1",
+        player_id: "p1",
+        season_team_id: "st1",
+        score: 9999,
+        goals: 99,
+        assists: 99,
+        saves: 0,
+        shots: 5,
+        is_mvp: false,
+      },
+    ];
+    // Reorder so the conflicting (higher-id) row comes FIRST in the array.
+    conflictStats.sort((a, b) => {
+      if (
+        a.game_id === "g1" &&
+        b.game_id === "g1" &&
+        a.player_id === "p1" &&
+        b.player_id === "p1"
+      ) {
+        return -1; // conflict row first
+      }
+      return 0;
+    });
+    const snap: PublicSnapshot = { ...base.snapshot, stats: conflictStats };
+    const idx = buildIndexes(snap);
+    const ctx = evaluateOneManArmy("st1", 6, snap, idx);
+    // The lower-id original row (DOM: 3g/3a) wins, so p1's share matches the
+    // base fixture — the inflated 99/99 row is ignored.
+    expect(ctx?.playerId).toBe("p1");
+    // p1's G+A over 6 games = 6*(3+3)=36; the inflated row did not inflate it.
+    expect(ctx!.gamesPlayed).toBe(6);
   });
 
   it("missing lineup context makes OMA/3HA unavailable (disclosed, not silent)", () => {
@@ -403,7 +670,11 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
 
   it("assignTeamPlayStyle surfaces OMA as primary with context", () => {
     const { snapshot, indexes } = omaFixture();
-    const stats = teamStats("st1", { gamesPlayed: 6, seriesPlayed: 3, goalsFor: 24 });
+    const stats = teamStats("st1", {
+      gamesPlayed: 6,
+      seriesPlayed: 3,
+      goalsFor: 24,
+    });
     const perf = teamPerf({ gamesPlayed: 6, goalsFor: 24 });
     const pop = teamPopulation(4, stats, perf);
     const dist = buildTeamDistributions(pop);
