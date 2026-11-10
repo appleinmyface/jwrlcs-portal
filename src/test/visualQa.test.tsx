@@ -360,6 +360,22 @@ describe("Sidebar scrollbar hidden", () => {
 // ── Admin header does not clip ──
 
 describe("Admin header does not clip", () => {
+  // AdminLayout renders two <header> elements: a compact mobile header
+  // (h-14, lg:hidden) and a desktop header (min-h-[72px], hidden lg:flex)
+  // that contains the breadcrumb. The clipping invariant applies to the
+  // desktop header — the one that holds the breadcrumb — not the mobile
+  // header, which is intentionally compact and holds no breadcrumb.
+  function desktopHeader(container: HTMLElement) {
+    const headers = container.querySelectorAll("header");
+    expect(headers.length).toBeGreaterThanOrEqual(2);
+    // The desktop header is the one with min-h and the breadcrumb inside.
+    const withMinH = Array.from(headers).find((h) =>
+      h.className.includes("min-h-"),
+    );
+    expect(withMinH).toBeDefined();
+    return withMinH!;
+  }
+
   it("the admin header uses min-height (not a fixed height) so the breadcrumb is never clipped", () => {
     // The prior defect: header used h-16 (fixed 64px) which clipped the
     // breadcrumb against the top edge. The fix uses min-h + vertical padding
@@ -367,9 +383,8 @@ describe("Admin header does not clip", () => {
     const { container } = renderAdmin(
       <AdminLayout title="Dashboard">Content</AdminLayout>,
     );
-    const header = container.querySelector("header");
-    expect(header).not.toBeNull();
-    const cls = header!.className;
+    const header = desktopHeader(container);
+    const cls = header.className;
     // Must NOT use a fixed h-16 that could clip; must use min-height.
     expect(cls).toContain("min-h-");
     expect(cls).not.toMatch(/\bh-16\b/);
@@ -381,20 +396,20 @@ describe("Admin header does not clip", () => {
     );
     const crumb = container.querySelector('nav[aria-label="Breadcrumb"]');
     expect(crumb).not.toBeNull();
-    // The breadcrumb must be inside <header>, which is inside the main column.
-    const header = container.querySelector("header");
-    expect(header?.contains(crumb)).toBe(true);
+    // The breadcrumb must be inside the desktop <header>, which is inside
+    // the main column.
+    const header = desktopHeader(container);
+    expect(header.contains(crumb)).toBe(true);
   });
 
   it("the header is not a clipping wrapper (overflow is visible)", () => {
     const { container } = renderAdmin(
       <AdminLayout title="Dashboard">Content</AdminLayout>,
     );
-    const header = container.querySelector("header");
-    expect(header).not.toBeNull();
+    const header = desktopHeader(container);
     // The header must not use overflow-hidden, which would clip the
     // breadcrumb and focus rings.
-    expect(header!.className).not.toContain("overflow-hidden");
+    expect(header.className).not.toContain("overflow-hidden");
   });
 });
 
