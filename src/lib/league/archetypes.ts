@@ -86,6 +86,26 @@ export interface ArchetypeScore {
   }[];
 }
 
+export interface OneManArmyContext {
+  playerId: string;
+  playerSlug: string | null;
+  playerName: string;
+  goalAssistShare: number;
+  scoreShare: number;
+  leadMargin: number;
+  nextPlayerName: string | null;
+  nextGoalAssistShare: number | null;
+  seriesCount: number;
+  gamesPlayed: number;
+}
+
+export interface ThreeHeadedAttackContext {
+  starterCount: number;
+  topShare: number;
+  starterShares: { playerId: string; playerName: string; share: number }[];
+  gamesPlayed: number;
+}
+
 export interface ArchetypeAssignment {
   archetype: ArchetypeDef | null;
   match: number;
@@ -112,6 +132,10 @@ export interface ArchetypeAssignment {
   mmr?: MmrContext | null;
   /** Why no archetype qualified (for the fallback disclosure). */
   fallbackReason?: string;
+  /** Detailed context when One Man Army is classified. */
+  oneManArmy?: OneManArmyContext | null;
+  /** Detailed context when Three-Headed Attack is classified. */
+  threeHeadedAttack?: ThreeHeadedAttackContext | null;
 }
 
 /* ── league benchmark context ─────────────────────────────────────────── */

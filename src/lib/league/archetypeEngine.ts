@@ -25,6 +25,8 @@ import type {
   MmrContext,
   TeammateContext,
   WeightComponent,
+  OneManArmyContext,
+  ThreeHeadedAttackContext,
 } from "./archetypes";
 // Re-export the shared configuration types so this module is the public API for
 // the engine; consumers import { ArchetypeAssignment } from "./archetypeEngine".
@@ -37,6 +39,8 @@ export type {
   MmrContext,
   TeammateContext,
   WeightComponent,
+  OneManArmyContext,
+  ThreeHeadedAttackContext,
 } from "./archetypes";
 import {
   PLAYER_ARCHETYPES,
@@ -46,8 +50,16 @@ import {
   percentileRank,
 } from "./archetypes";
 import type { PlayerSeasonStats } from "./playerStats";
-import type { TeamSeasonStats } from "./teamStats";
+import type { TeamSeasonStats, TeamPerformanceStats } from "./teamStats";
 import { shootingPercentage } from "./publicStatsHelpers";
+import type {
+  PublicSnapshot,
+  SnapshotIndexes,
+} from "@/lib/supabase/publicSnapshotTypes";
+import {
+  evaluateOneManArmy,
+  evaluateThreeHeadedAttack,
+} from "./teamArchetypeContext";
 
 export type PlayerMetricKey = "G" | "A" | "S" | "H" | "E" | "D" | "T";
 export type TeamMetricKey = "G" | "C" | "A" | "S" | "H" | "E" | "D" | "T";
@@ -457,57 +469,19 @@ export function assignPlayerArchetype(
   );
 }
 
-export function assignTeamPlayStyle(
-  stats: TeamSeasonStats,
-  perf: {
-    goalsAgainst: number;
-    assists: number;
-    saves: number;
-    shots: number;
-    playerGoals: number;
-    avgDemosInflicted: number | null;
-    avgDemosTaken: number | null;
-  } | null,
-  distributions: TeamDistributions,
-  opts: AssignOptions = {},
-): ArchetypeAssignment {
-  const minGames = opts.minGames ?? 5;
-  const vec = teamMetricVector(stats, perf);
+// Team play-style assignment (sample gates, Demolition Crew coverage,
+// One Man Army / Three-Headed Attack concentration, Mixed Style fallback) lives
+// in ./teamArchetypeAssign so this module stays focused on the shared scoring
+// primitives. Re-exported here so consumers keep importing from the engine.
+export {
+  assignTeamPlayStyle,
+  TeamAssignContext,
+  TEAM_MIN_GAMES,
+  TEAM_MIN_SERIES,
+  DEMO_CREW_MIN_GAMES,
+  DEMO_CREW_MIN_COVERAGE,
+} from "./teamArchetypeAssign";
 
-  if (
-    stats.gamesPlayed < minGames ||
-    stats.seriesPlayed < 2 ||
-    distributions.eligibleCount < 4
-  ) {
-    return {
-      archetype: null,
-      match: 0,
-      secondary: null,
-      secondaryMatch: null,
-      status: "developing",
-      components: [],
-      unavailableMetrics: unavailableTeam(stats, perf),
-      fallbackReason: teamDevelopingReason(stats, distributions, minGames),
-    };
-  }
-
-  const qualifying = TEAM_PLAY_STYLES.map((a) =>
-    scoreArchetype(a, vec.values, vec.available as Set<string>, distributions),
-  )
-    .filter((s): s is ArchetypeScore => s !== null)
-    .filter((s) => archetypeQualifies(s, vec.values, distributions))
-    .sort((a, b) => b.match - a.match);
-
-  return finalize(
-    qualifying,
-    stats.gamesPlayed,
-    unavailableTeam(stats, perf),
-    {},
-    qualifying.length === 0
-      ? teamNoQualifyReason(stats, distributions)
-      : undefined,
-  );
-}
 
 function finalize(
   qualifying: ArchetypeScore[],
@@ -621,7 +595,7 @@ function unavailablePlayer(stats: PlayerSeasonStats): Metric[] {
   return out;
 }
 
-function unavailableTeam(
+export function unavailableTeam(
   stats: TeamSeasonStats,
   perf: {
     avgDemosInflicted: number | null;
@@ -640,9 +614,9 @@ function unavailableTeam(
 export const PLAYER_FALLBACK = "Balanced Contributor";
 export const PLAYER_FALLBACK_DESC =
   "No strong specialization is established from the available statistics. This describes current results, not a skill rating.";
-export const TEAM_FALLBACK = "Balanced Approach";
+export const TEAM_FALLBACK = "Mixed Style";
 export const TEAM_FALLBACK_DESC =
-  "No strong specialization is established from the available statistics. This describes current results, not a skill rating.";
+  "Balanced statistical profile across scoring, playmaking, defense, and physical play without a single defining specialization.";
 
 export function developingNote(gamesPlayed: number, minGames: number): string {
   return `Style developing — more match data needed (${gamesPlayed}/${minGames} games).`;

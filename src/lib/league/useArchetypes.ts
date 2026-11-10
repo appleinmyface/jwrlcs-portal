@@ -156,7 +156,10 @@ export function useArchetypes(
         (e) => e.stats.seasonTeamId === seasonTeamId,
       );
       const result = entry
-        ? assignTeamPlayStyle(entry.stats, entry.perf, teamDistributions)
+        ? assignTeamPlayStyle(entry.stats, entry.perf, teamDistributions, {}, {
+            snapshot,
+            indexes,
+          })
         : EMPTY_TEAM;
       teamCache.set(seasonTeamId, result);
       return result;

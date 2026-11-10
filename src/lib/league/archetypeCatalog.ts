@@ -334,12 +334,78 @@ export const PLAYER_ARCHETYPES: ArchetypeDef[] = [
 
 export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
   {
-    name: "Lockdown",
-    description:
-      "Plays low-scoring games while conceding relatively few goals.",
+    name: "Offensive Juggernaut",
+    description: "Scores frequently while generating sustained shot volume.",
     weights: [
-      { metric: "C", weight: 60, direction: "low" },
-      { metric: "G", weight: 40, direction: "low" },
+      { metric: "G", weight: 55, direction: "high" },
+      { metric: "H", weight: 45, direction: "high" },
+    ],
+  },
+  {
+    name: "Clinical Finishers",
+    description:
+      "Converts chances efficiently with a high aggregate shooting percentage and strong goal output.",
+    weights: [
+      { metric: "E", weight: 45, direction: "high" },
+      { metric: "G", weight: 35, direction: "high" },
+      { metric: "H", weight: 20, direction: "high" },
+    ],
+  },
+  {
+    name: "Playmaking Unit",
+    description:
+      "Generates offensive output through a high percentage of assisted team goals.",
+    weights: [
+      { metric: "A", weight: 60, direction: "high" },
+      { metric: "G", weight: 25, direction: "high" },
+      { metric: "H", weight: 15, direction: "high" },
+    ],
+  },
+  {
+    name: "Lockdown",
+    description: "Consistently limits opposition goals conceded per game.",
+    weights: [
+      { metric: "C", weight: 65, direction: "low" },
+      { metric: "S", weight: 35, direction: "high" },
+    ],
+  },
+  {
+    name: "Shootout Squad",
+    description:
+      "Scores frequently while also conceding at a high rate, producing high combined goals per game.",
+    weights: [
+      { metric: "G", weight: 50, direction: "high" },
+      { metric: "C", weight: 50, direction: "high" },
+    ],
+  },
+  {
+    name: "Demolition Crew",
+    description:
+      "Consistently inflicts heavy physical disruptions per game with verified demolition coverage.",
+    weights: [
+      { metric: "D", weight: 60, direction: "high" },
+      { metric: "H", weight: 25, direction: "high" },
+      { metric: "G", weight: 15, direction: "high" },
+    ],
+  },
+  {
+    name: "Three-Headed Attack",
+    description:
+      "Offensive production distributed evenly across three participating starters.",
+    weights: [
+      { metric: "G", weight: 40, direction: "high" },
+      { metric: "A", weight: 35, direction: "high" },
+      { metric: "H", weight: 25, direction: "high" },
+    ],
+  },
+  {
+    name: "One Man Army",
+    description:
+      "Repeated concentration of team production in one established starter with a substantial contribution gap to teammates.",
+    weights: [
+      { metric: "G", weight: 50, direction: "high" },
+      { metric: "A", weight: 30, direction: "high" },
+      { metric: "H", weight: 20, direction: "high" },
     ],
   },
   {
@@ -442,15 +508,6 @@ export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
       { metric: "D", weight: 40, direction: "high" },
       { metric: "S", weight: 35, direction: "high" },
       { metric: "G", weight: 25, direction: "low" },
-    ],
-  },
-  {
-    name: "Shootout Squad",
-    description: "Scores frequently in games where opponents also score often.",
-    weights: [
-      { metric: "G", weight: 45, direction: "high" },
-      { metric: "C", weight: 40, direction: "high" },
-      { metric: "H", weight: 15, direction: "high" },
     ],
   },
   {
