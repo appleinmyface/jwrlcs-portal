@@ -33,7 +33,7 @@ function MovementTag({ movement }: { movement: RankMovement }) {
 }
 
 export function DashboardPowerRankings() {
-  const { indexes } = usePublicSnapshot();
+  const { snapshot, indexes } = usePublicSnapshot();
   const { editions, isEmpty } = usePowerRankings(
     // Hook requires a season id; pass undefined to load all published editions,
     // then resolve the latest below.
@@ -44,9 +44,13 @@ export function DashboardPowerRankings() {
     if (!indexes || isEmpty || editions.length === 0) return null;
     const edition = pickLatestEdition(editions);
     if (!edition) return null;
-    const resolved = resolveRankingEdition(edition, indexes);
+    const resolved = resolveRankingEdition(
+      edition,
+      indexes,
+      snapshot ?? undefined,
+    );
     return resolved.ranked.slice(0, 3);
-  }, [editions, isEmpty, indexes]);
+  }, [editions, isEmpty, indexes, snapshot]);
 
   if (!topThree || topThree.length === 0) return null;
 

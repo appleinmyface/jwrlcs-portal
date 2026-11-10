@@ -295,8 +295,8 @@ export default function PowerRankings() {
         ? editions.find((e) => e.id === selectedEditionId)
         : null) ?? pickPublicDisplayEdition(editions);
     if (!edition) return null;
-    return resolveRankingEdition(edition, indexes);
-  }, [editions, selectedEditionId, indexes]);
+    return resolveRankingEdition(edition, indexes, snapshot ?? undefined);
+  }, [editions, selectedEditionId, indexes, snapshot]);
 
   if (snapLoading || isLoading) return <LoadingSkeleton rows={6} />;
   if (snapError) return <ErrorState message="Unable to load league data." />;

@@ -5,8 +5,19 @@
  * UUID (never by name). Derives rank movement, score change, and incomplete-
  * coverage warnings from the stored snapshot. The browser never calculates
  * authoritative Power Scores — it only reads the automated values.
+ *
+ * Supporting statistics (series/games records, per-game metrics, SoS,
+ * coverage) are RECOMPUTED from the authoritative public snapshot via
+ * `computePowerRankingSupport` and merged onto each resolved entry. The stored
+ * `metrics` jsonb is not a reliable display source (it is frequently empty or
+ * missing keys while the Power Score and rationale are populated), so the
+ * recomputed values guarantee the podium, table, breakdown, rationale, and
+ * coverage indicator all describe the same team and statistical scope. The
+ * stored `power_score`, `rank`, `previous_rank`, `rationale`, and
+ * `component_scores` remain the authoritative ranking values.
  */
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import type { PublicSnapshot } from "@/lib/supabase/publicSnapshotTypes";
 import type {
   PowerRankingEditionWithEntries,
   PowerRankingEntryRaw,
@@ -16,6 +27,7 @@ import {
   TEAM_STAT_V1_METHODOLOGY,
   DEFAULT_CALCULATION_VERSION,
 } from "@/lib/supabase/powerRankingTypes";
+import { computePowerRankingSupport } from "./powerRankingSupport";
 
 export type RankMovement = "up" | "down" | "none" | "new";
 
@@ -86,10 +98,18 @@ function parseComponentScores(raw: unknown): Record<string, number> {
 /**
  * Resolve an edition's entries through the snapshot indexes. Entries with a
  * null rank (no eligible completed games) are separated into `notRanked`.
+ *
+ * Supporting statistics are recomputed from the authoritative snapshot and
+ * merged onto each entry, replacing the unreliable stored `metrics` jsonb for
+ * display. The stored `power_score`, `rank`, `previous_rank`, `rationale`,
+ * and `component_scores` are preserved as the authoritative ranking values.
+ * `snap` may be omitted only when callers intentionally want the raw stored
+ * metrics (none currently do); the public path always passes the snapshot.
  */
 export function resolveRankingEdition(
   edition: PowerRankingEditionWithEntries,
   indexes: SnapshotIndexes,
+  snap?: PublicSnapshot,
 ): ResolvedRankingEdition {
   const ranked: ResolvedRankingEntry[] = [];
   const notRanked: ResolvedRankingEntry[] = [];
@@ -103,17 +123,27 @@ export function resolveRankingEdition(
     const prevScore = entry.previous_power_score;
     const scoreChange =
       powerScore != null && prevScore != null ? powerScore - prevScore : null;
-    const coverage = entry.stat_coverage ?? null;
+
+    // Recompute supporting statistics from the authoritative snapshot so the
+    // podium, table, breakdown, rationale, and coverage share one scope. When
+    // no snapshot is supplied, fall back to the stored metrics (defensive).
+    const support =
+      snap && stId ? computePowerRankingSupport(stId, snap, indexes) : null;
+    const merged: PowerRankingEntryRaw = support
+      ? { ...entry, ...support }
+      : entry;
+    const coverage = merged.stat_coverage ?? null;
+
     const resolved: ResolvedRankingEntry = {
-      entry,
+      entry: merged,
       seasonTeamId: stId,
       teamName: team?.name ?? "Unknown team",
       teamSlug: team?.slug ?? null,
       logoUrl: team?.logo_url ?? undefined,
       color: team?.primary_color ?? undefined,
       abbrev: team?.abbreviation ?? "—",
-      rank: entry.rank ?? 0,
-      previousRank: entry.previous_rank,
+      rank: merged.rank ?? 0,
+      previousRank: merged.previous_rank,
       powerScore,
       previousPowerScore: prevScore,
       movement,

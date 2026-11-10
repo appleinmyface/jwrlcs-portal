@@ -127,8 +127,8 @@ export default function AdminPowerRankings() {
         ? editions.find((e) => e.id === selectedEditionId)
         : null) ?? pickLatestEdition(editions);
     if (!edition) return null;
-    return resolveRankingEdition(edition, indexes);
-  }, [editions, selectedEditionId, indexes]);
+    return resolveRankingEdition(edition, indexes, snapshot ?? undefined);
+  }, [editions, selectedEditionId, indexes, snapshot]);
 
   const seasonId = snapshot?.selectedSeasonId ?? "";
 
