@@ -382,6 +382,11 @@ export default function PowerRankings() {
           Published{" "}
           {formatRankingDate(edition.published_at ?? edition.ranking_date)}
           {!isPreseason && ` · Calculation version ${calculationVersion}`}
+          {!isPreseason &&
+            (edition.period_end ?? edition.ranking_date) &&
+            ` · Statistics through ${formatRankingDate(
+              edition.period_end ?? edition.ranking_date,
+            )}`}
         </p>
       </div>
 

@@ -27,7 +27,10 @@ import {
   TEAM_STAT_V1_METHODOLOGY,
   DEFAULT_CALCULATION_VERSION,
 } from "@/lib/supabase/powerRankingTypes";
-import { computePowerRankingSupport } from "./powerRankingSupport";
+import {
+  computePowerRankingSupport,
+  editionCutoff,
+} from "./powerRankingSupport";
 
 export type RankMovement = "up" | "down" | "none" | "new";
 
@@ -114,6 +117,13 @@ export function resolveRankingEdition(
   const ranked: ResolvedRankingEntry[] = [];
   const notRanked: ResolvedRankingEntry[] = [];
 
+  // Derive the publication cutoff so supporting statistics describe the SAME
+  // scope the stored Power Score was calculated over. A historical
+  // publication's records and explanation are never altered by later matches.
+  // The latest/current edition (no period_end/ranking_date) uses all completed
+  // results. See `editionCutoff` for the priority order.
+  const cutoff = editionCutoff(edition);
+
   for (const entry of edition.entries) {
     const stId = entry.season_team_id;
     const st = stId ? indexes.seasonTeamsById.get(stId) : undefined;
@@ -128,7 +138,9 @@ export function resolveRankingEdition(
     // podium, table, breakdown, rationale, and coverage share one scope. When
     // no snapshot is supplied, fall back to the stored metrics (defensive).
     const support =
-      snap && stId ? computePowerRankingSupport(stId, snap, indexes) : null;
+      snap && stId
+        ? computePowerRankingSupport(stId, snap, indexes, cutoff)
+        : null;
     const merged: PowerRankingEntryRaw = support
       ? { ...entry, ...support }
       : entry;

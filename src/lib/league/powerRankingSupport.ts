@@ -120,16 +120,63 @@ function teamGoalsAgainst(game: PubGame, seasonTeamId: string): number {
 }
 
 /**
+ * Derive the cutoff timestamp for a published edition. The supporting
+ * statistics for a historical publication must describe the SAME scope the
+ * stored Power Score was calculated over, so later matches never alter an
+ * earlier publication's records or explanation. The cutoff is, in priority
+ * order:
+ *   1. `period_end` — the explicit end of the calculation window, when stored.
+ *   2. `ranking_date` — the publication date (matches completed on or before
+ *      this date were eligible for the calculation).
+ *   3. `null` — no cutoff (the latest/current edition: use all completed
+ *      regular-season results).
+ *
+ * `completed_at` (matches) and `played_at` (games) are compared against this
+ * cutoff. A match/game with a null timestamp is treated as in-scope only when
+ * no cutoff is set; with a cutoff it is excluded because its completion time
+ * cannot be established reliably (per the missing-data policy).
+ */
+export function editionCutoff(
+  edition: { period_end?: string | null; ranking_date?: string | null } | null,
+): string | null {
+  if (!edition) return null;
+  const pe = (edition.period_end ?? "").trim();
+  if (pe) return pe;
+  const rd = (edition.ranking_date ?? "").trim();
+  if (rd) return rd;
+  return null;
+}
+
+/** True when `ts` is on or before `cutoff` (inclusive, date-only tolerant). */
+function onOrBefore(ts: string | null, cutoff: string): boolean {
+  if (!ts) return false; // unknown completion time → excluded under a cutoff
+  // Compare as ISO strings; both are UTC ISO-8601 so lexical compare is valid.
+  // Tolerate a date-only cutoff (e.g. "2026-09-01") by treating it as the start
+  // of that day's results through end of day.
+  const a = ts;
+  const b = cutoff.length === 10 ? `${cutoff}T23:59:59Z` : cutoff;
+  return a <= b;
+}
+
+/**
  * Compute the supporting statistics for one season team from the authoritative
  * snapshot. Pure; no network requests. Returns verified zeros for a team with
  * completed matches but no completed games, and `null` percentages only when
  * the relevant denominator is genuinely zero.
+ *
+ * `cutoffIso` (from `editionCutoff`) restricts the scope to matches/games
+ * completed on or before the published edition's cutoff, so a historical
+ * publication's supporting statistics are not contaminated by later matches.
+ * Omit it for the latest/current edition to use all completed results.
  */
 export function computePowerRankingSupport(
   seasonTeamId: string,
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
+  cutoffIso?: string | null,
 ): PowerRankingSupportStats {
+  const cutoff = cutoffIso ? cutoffIso.trim() || null : null;
+
   // Eligible regular-season completed games involving this team.
   const eligibleGames = collectEligibleRegularGames(snap, indexes);
   const teamGames: PubGame[] = [];
@@ -138,6 +185,7 @@ export function computePowerRankingSupport(
       g.blue_season_team_id === seasonTeamId ||
       g.orange_season_team_id === seasonTeamId
     ) {
+      if (cutoff && !onOrBefore(g.played_at, cutoff)) continue;
       teamGames.push(g);
     }
   }
@@ -148,6 +196,10 @@ export function computePowerRankingSupport(
     .filter((m) => {
       const phase = (m.phase ?? "").trim().toLowerCase();
       return !EXCLUDED_PHASES.has(phase);
+    })
+    .filter((m) => {
+      if (!cutoff) return true;
+      return onOrBefore(m.completed_at, cutoff);
     });
 
   let seriesWins = 0;
@@ -200,6 +252,8 @@ export function computePowerRankingSupport(
 
   // Strength of schedule: mean opponent series win % over completed
   // regular-season series (opponent win % excludes games vs. this team).
+  // Opponent records are computed through the SAME cutoff so a historical
+  // publication's SoS reflects opponents' records at that time, not later.
   const oppWinPcts: number[] = [];
   for (const m of teamMatches) {
     const oppId =
@@ -207,7 +261,13 @@ export function computePowerRankingSupport(
         ? m.away_season_team_id
         : m.home_season_team_id;
     if (!oppId) continue;
-    const oppStats = opponentSeriesRecord(oppId, seasonTeamId, snap, indexes);
+    const oppStats = opponentSeriesRecord(
+      oppId,
+      seasonTeamId,
+      snap,
+      indexes,
+      cutoff,
+    );
     if (oppStats.played > 0) oppWinPcts.push(oppStats.winPct);
   }
   const strengthOfSchedule =
@@ -266,13 +326,16 @@ const EXCLUDED_PHASES = new Set([
 /**
  * Compute an opponent's series record over completed regular-season series,
  * EXCLUDING series against `excludeTeamId` (so the head-to-head does not
- * contaminate the opponent's strength). Returns a win % in 0–100.
+ * contaminate the opponent's strength). Returns a win % in 0–100. When
+ * `cutoff` is set, only series completed on or before the cutoff are counted,
+ * so a historical publication's SoS reflects opponents' records at that time.
  */
 function opponentSeriesRecord(
   oppId: string,
   excludeTeamId: string,
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
+  cutoff?: string | null,
 ): { played: number; winPct: number } {
   const oppMatches = (indexes.matchesBySeasonTeamId.get(oppId) ?? [])
     .filter(isCompletedMatch)
@@ -287,6 +350,10 @@ function opponentSeriesRecord(
           ? m.away_season_team_id
           : m.home_season_team_id;
       return other !== excludeTeamId;
+    })
+    .filter((m) => {
+      if (!cutoff) return true;
+      return onOrBefore(m.completed_at, cutoff);
     });
   let wins = 0;
   for (const m of oppMatches) {
