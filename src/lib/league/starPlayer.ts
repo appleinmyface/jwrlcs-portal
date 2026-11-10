@@ -170,21 +170,57 @@ export interface StarPlayerResult {
 /* ── roster resolution ─────────────────────────────────────────────────── */
 
 /**
- * Resolve the set of player IDs rostered to this season team whose membership
- * is active and not ended. For the active season this excludes players who
- * have left the team. The snapshot is already scoped to the selected season,
- * so historical roster context is respected automatically.
+ * True when the selected season is the league's current in-progress season.
+ * The snapshot is loaded for one `selectedSeasonId`; a season whose `status`
+ * is "active" is the live season. Season filtering alone does NOT resolve
+ * starter eligibility, because a historical season may still carry
+ * memberships whose `ended_at` is set (a player who left mid-season was still
+ * part of that historical roster), so the active-season `ended_at` exclusion
+ * must only apply to the active season — historical seasons use the full
+ * historical roster context.
  */
-export function teamRosterPlayerIds(
+function isSelectedSeasonActive(
+  snap: PublicSnapshot,
+  indexes: SnapshotIndexes,
+): boolean {
+  const s = snap.selectedSeasonId
+    ? indexes.seasonsById.get(snap.selectedSeasonId)
+    : null;
+  // No season metadata (or a non-string status) is treated as active so the
+  // safe, current-roster exclusion applies by default.
+  return s ? (s.status ?? "").trim().toLowerCase() === "active" : true;
+}
+
+/**
+ * Resolve the set of player IDs occupying an authoritative STARTING roster
+ * spot for this season team — i.e. active memberships with
+ * `membership_role === "starter"`.
+ *
+ * Starter status is taken ONLY from the roster role field, never inferred from
+ * MMR, statistics, games played, or display names. A captain is eligible only
+ * because (and when) they occupy a starting roster spot — `is_captain` alone
+ * never establishes eligibility, and the admin rules require a captain to be a
+ * starter. Substitutes, coaches, and non-active / ended memberships are
+ * excluded BEFORE candidate scoring and selection, so a substitute can never
+ * become the fallback Star Player.
+ *
+ * For the active season, a player who has left the team (`ended_at` set) is
+ * excluded. For historical seasons, the full historical roster context is
+ * used — present-day active/ended membership filters do not incorrectly
+ * exclude a historical starter who left mid-season.
+ */
+export function teamStarterPlayerIds(
   seasonTeamId: string,
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
 ): Set<string> {
   const out = new Set<string>();
   const mems = indexes.membershipsBySeasonTeamId.get(seasonTeamId) ?? [];
+  const isActiveSeason = isSelectedSeasonActive(snap, indexes);
   for (const m of mems) {
+    if ((m.membership_role ?? "").trim().toLowerCase() !== "starter") continue;
     if ((m.membership_status ?? "").toLowerCase() !== "active") continue;
-    if (m.ended_at !== null) continue;
+    if (isActiveSeason && m.ended_at !== null) continue;
     out.add(m.player_id);
   }
   return out;
@@ -195,16 +231,22 @@ export function teamRosterPlayerIds(
 /**
  * Build raw per-player accumulators over eligible regular-season games,
  * counting ONLY appearances where the stat row's season_team_id equals this
- * team's season_team_id AND the player is on the current roster. A traded
- * player's previous-team rows (different season_team_id) never count here.
- * Distinct game IDs are counted; duplicate stat rows do not inflate games.
+ * team's season_team_id AND the player is an authoritative starter on the
+ * current/historical roster for this season team. A traded player's
+ * previous-team rows (different season_team_id) never count here, and a
+ * substitute never counts as a Star Player candidate even on a fallback
+ * selection. Distinct game IDs are counted; duplicate stat rows do not
+ * inflate games. Substitute goals/assists remain in legitimate team totals
+ * (the per-game team-goals sum uses every stat row for this team, not only
+ * starters), so filtering candidates never removes substitute production
+ * from the contextual team statistics.
  */
 export function buildStarPlayerAccumulators(
   seasonTeamId: string,
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
 ): Map<string, StarPlayerAccumulator> {
-  const roster = teamRosterPlayerIds(seasonTeamId, snap, indexes);
+  const starters = teamStarterPlayerIds(seasonTeamId, snap, indexes);
   const eligibleGames = collectEligibleRegularGames(snap, indexes);
   const statsByGame = indexes.statisticsByGameId;
 
@@ -242,7 +284,9 @@ export function buildStarPlayerAccumulators(
     const rows = statsByGame.get(game.id) ?? [];
 
     // Team goals (summed player goals) for this team in this game — the
-    // goal-participation denominator proxy.
+    // goal-participation denominator proxy. Every stat row for this team
+    // counts, INCLUDING substitutes, so filtering candidates never removes
+    // substitute production from the contextual team statistic.
     let teamGoals = 0;
     for (const r of rows) {
       if (r.season_team_id === seasonTeamId) teamGoals += r.goals;
@@ -254,8 +298,9 @@ export function buildStarPlayerAccumulators(
       if (seenPlayer.has(r.player_id)) continue;
       // Only this team's rows count (excludes traded-player previous-team rows).
       if (r.season_team_id !== seasonTeamId) continue;
-      // Only rostered players count.
-      if (!roster.has(r.player_id)) continue;
+      // Only authoritative starters count as Star Player candidates.
+      // Substitutes are excluded before scoring and selection.
+      if (!starters.has(r.player_id)) continue;
       seenPlayer.add(r.player_id);
 
       const acc = ensure(r.player_id);
@@ -524,11 +569,19 @@ export function computeStarPlayerScores(
 /**
  * Select the Star Player for one team and season.
  *
- * Returns the leading candidate with an established/provisional/empty status.
- * Established requires ≥ STAR_PLAYER_MIN_GAMES distinct valid appearances;
- * otherwise the leading candidate (if any) is shown as provisional. The
- * representation rule is never violated to fill the slot — an empty roster
- * with no usable appearances produces an honest empty state.
+ * Builds the eligible STARTER population first, then applies the
+ * established/provisional/empty tier BEFORE final normalization and ranking:
+ *  - If at least one eligible starter has ≥ STAR_PLAYER_MIN_GAMES distinct
+ *    valid appearances, the selection is made only among those established
+ *    candidates. A two-game provisional candidate (or a substitute) can never
+ *    displace an established eligible starter.
+ *  - Only when NO eligible starter meets four appearances is a provisional
+ *    selection made — the leading starter with usable statistics (≥1 game).
+ *  - If no eligible starter has usable appearances, an honest empty state is
+ *    shown. A substitute is never the fallback selection.
+ *
+ * Eligibility is decided before ranking so the selection tier reflects the
+ * candidate population, not just the top of an unfiltered list.
  */
 export function selectStarPlayer(
   seasonTeamId: string,
@@ -538,9 +591,10 @@ export function selectStarPlayer(
   const accs = buildStarPlayerAccumulators(seasonTeamId, snap, indexes);
   const ranked = computeStarPlayerScores(accs);
   const candidateCount = ranked.length;
-  const establishedCount = ranked.filter(
+  const established = ranked.filter(
     (r) => r.metrics.games >= STAR_PLAYER_MIN_GAMES,
-  ).length;
+  );
+  const establishedCount = established.length;
 
   if (candidateCount === 0) {
     return {
@@ -549,17 +603,16 @@ export function selectStarPlayer(
       ranked: [],
       candidateCount: 0,
       establishedCount: 0,
-      note: "No rostered player has valid regular-season appearances for this team yet.",
+      note: "No eligible starter has valid regular-season appearances for this team yet.",
     };
   }
 
-  const top = ranked[0];
-  const isEstablished = top.metrics.games >= STAR_PLAYER_MIN_GAMES;
-
-  if (isEstablished) {
+  // Prefer an established starter. Only fall back to provisional when no
+  // eligible starter reaches the established threshold.
+  if (establishedCount > 0) {
     return {
       status: "established",
-      player: top,
+      player: established[0],
       ranked,
       candidateCount,
       establishedCount,
@@ -567,13 +620,16 @@ export function selectStarPlayer(
     };
   }
 
+  // No established starter; show the leading provisional candidate (still a
+  // starter with usable appearances — substitutes were excluded upstream).
+  const top = ranked[0];
   return {
     status: "provisional",
     player: top,
     ranked,
     candidateCount,
     establishedCount,
-    note: `Provisional — limited sample. The leading candidate has ${top.metrics.games} game${top.metrics.games === 1 ? "" : "s"} played; ${STAR_PLAYER_MIN_GAMES} establish an established selection.`,
+    note: `Provisional — limited sample. The leading starter has ${top.metrics.games} game${top.metrics.games === 1 ? "" : "s"} played; ${STAR_PLAYER_MIN_GAMES} establish an established selection.`,
   };
 }
 
