@@ -8,7 +8,10 @@
  */
 import { describe, it, expect } from "vitest";
 import type { PlayerSeasonStats } from "@/lib/league/playerStats";
-import type { TeamSeasonStats } from "@/lib/league/teamStats";
+import type {
+  TeamSeasonStats,
+  TeamPerformanceStats,
+} from "@/lib/league/teamStats";
 import {
   assignPlayerArchetype,
   assignTeamPlayStyle,
@@ -71,15 +74,7 @@ function playerPopulation(
   return pop;
 }
 
-type TeamPerf = {
-  goalsAgainst: number;
-  assists: number;
-  saves: number;
-  shots: number;
-  playerGoals: number;
-  avgDemosInflicted: number | null;
-  avgDemosTaken: number | null;
-};
+type TeamPerf = TeamPerformanceStats;
 
 function teamStats(
   seasonTeamId: string,
@@ -113,13 +108,24 @@ function teamStats(
 
 function teamPerf(over: Partial<TeamPerf> = {}): TeamPerf {
   return {
+    playerScore: 200,
+    goalsFor: 20,
     goalsAgainst: 20,
     assists: 20,
     saves: 20,
     shots: 60,
     playerGoals: 20,
+    shootingPercentage: 33.3,
+    gamesPlayed: 10,
+    demolitionsInflicted: null,
+    demolitionsTaken: null,
     avgDemosInflicted: null,
     avgDemosTaken: null,
+    demosGamesWithVerified: 0,
+    demosTotalEligible: 10,
+    demosInflictedCoveredGames: 0,
+    demosTakenCoveredGames: 0,
+    demosEligibleTeamGames: 10,
     ...over,
   };
 }

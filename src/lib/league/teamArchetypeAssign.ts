@@ -220,7 +220,8 @@ export function assignTeamPlayStyle(
       match: 0,
       secondary: null,
       secondaryMatch: null,
-      status: stats.gamesPlayed < PROVISIONAL_GAMES ? "provisional" : "assigned",
+      status:
+        stats.gamesPlayed < PROVISIONAL_GAMES ? "provisional" : "assigned",
       components: [],
       unavailableMetrics: unavail,
       oneManArmy: omaContext,

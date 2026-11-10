@@ -111,7 +111,10 @@ export function EntryBreakdown({ e }: { e: ResolvedRankingEntry }) {
               label="Games W–L"
               value={`${e.entry.games_wins ?? 0}–${e.entry.games_losses ?? 0}`}
             />
-            <StatRow label="Game Win %" value={fmtRankPct(e.entry.game_win_pct)} />
+            <StatRow
+              label="Game Win %"
+              value={fmtRankPct(e.entry.game_win_pct)}
+            />
             <StatRow label="Goals For" value={String(e.entry.goals_for ?? 0)} />
             <StatRow
               label="Goals Against"

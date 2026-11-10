@@ -431,7 +431,17 @@ describe("Power Rankings published-snapshot cutoff scope", () => {
       ...mkGame("g-early", "m-early", 1, "st1", "st2", 3, 1),
       played_at: "2026-09-01T00:30:00Z",
     };
-    const earlyStat = mkStat("st-early", "g-early", "p1", "st1", 3, 1, 2, 5, 300);
+    const earlyStat = mkStat(
+      "st-early",
+      "g-early",
+      "p1",
+      "st1",
+      3,
+      1,
+      2,
+      5,
+      300,
+    );
 
     const baseSnap: PublicSnapshot = {
       seasons: [season],
@@ -482,7 +492,17 @@ describe("Power Rankings published-snapshot cutoff scope", () => {
       ...mkGame("g-later", "m-later", 1, "st1", "st2", 5, 0),
       played_at: "2026-09-22T00:30:00Z",
     };
-    const laterStat = mkStat("st-later", "g-later", "p1", "st1", 5, 2, 1, 6, 500);
+    const laterStat = mkStat(
+      "st-later",
+      "g-later",
+      "p1",
+      "st1",
+      5,
+      2,
+      1,
+      6,
+      500,
+    );
     const afterSnap: PublicSnapshot = {
       ...baseSnap,
       matches: [earlyMatch, laterMatch],

@@ -475,13 +475,12 @@ export function assignPlayerArchetype(
 // primitives. Re-exported here so consumers keep importing from the engine.
 export {
   assignTeamPlayStyle,
-  TeamAssignContext,
   TEAM_MIN_GAMES,
   TEAM_MIN_SERIES,
   DEMO_CREW_MIN_GAMES,
   DEMO_CREW_MIN_COVERAGE,
 } from "./teamArchetypeAssign";
-
+export type { TeamAssignContext } from "./teamArchetypeAssign";
 
 function finalize(
   qualifying: ArchetypeScore[],

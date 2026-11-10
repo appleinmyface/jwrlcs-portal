@@ -36,10 +36,7 @@ import type {
 import { isCompletedGame } from "./publicStatsHelpers";
 import { playerDisplayName, playerSlug } from "./matchAndDisplay";
 import { teamStarterPlayerIds } from "./starPlayer";
-import type {
-  OneManArmyContext,
-  ThreeHeadedAttackContext,
-} from "./archetypes";
+import type { OneManArmyContext, ThreeHeadedAttackContext } from "./archetypes";
 
 /* ── configuration (transparent, tunable, disclosed in the UI) ──────────── */
 
@@ -205,9 +202,7 @@ export function evaluateOneManArmy(
         if (r.player_id !== pid && starters.has(r.player_id)) {
           acc.teammateGATotals.set(
             r.player_id,
-            (acc.teammateGATotals.get(r.player_id) ?? 0) +
-              r.goals +
-              r.assists,
+            (acc.teammateGATotals.get(r.player_id) ?? 0) + r.goals + r.assists,
           );
         }
       }

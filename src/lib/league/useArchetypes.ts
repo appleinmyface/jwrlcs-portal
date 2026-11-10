@@ -108,15 +108,7 @@ export function useArchetypes(
         return {
           team: team as PubTeam,
           stats,
-          perf: {
-            goalsAgainst: perf.goalsAgainst,
-            assists: perf.assists,
-            saves: perf.saves,
-            shots: perf.shots,
-            playerGoals: perf.playerGoals,
-            avgDemosInflicted: perf.avgDemosInflicted,
-            avgDemosTaken: perf.avgDemosTaken,
-          },
+          perf,
         };
       })
       .filter((e) => e.team);
@@ -156,10 +148,16 @@ export function useArchetypes(
         (e) => e.stats.seasonTeamId === seasonTeamId,
       );
       const result = entry
-        ? assignTeamPlayStyle(entry.stats, entry.perf, teamDistributions, {}, {
-            snapshot,
-            indexes,
-          })
+        ? assignTeamPlayStyle(
+            entry.stats,
+            entry.perf,
+            teamDistributions,
+            {},
+            {
+              snapshot,
+              indexes,
+            },
+          )
         : EMPTY_TEAM;
       teamCache.set(seasonTeamId, result);
       return result;

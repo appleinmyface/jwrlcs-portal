@@ -449,7 +449,11 @@ export default function PowerRankings() {
                       />
                     </td>
                     <td className="px-3 py-2.5 text-center tnum text-secondary">
-                      {recordLabel(e, e.entry.series_wins, e.entry.series_losses)}
+                      {recordLabel(
+                        e,
+                        e.entry.series_wins,
+                        e.entry.series_losses,
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-center tnum text-secondary">
                       {recordLabel(e, e.entry.games_wins, e.entry.games_losses)}
@@ -521,13 +525,13 @@ export default function PowerRankings() {
                       </p>
                     )}
                     <p className="text-xs tnum text-muted">
-                      {recordLabel(e, e.entry.series_wins, e.entry.series_losses)}{" "}
-                      series ·{" "}
                       {recordLabel(
                         e,
-                        e.entry.games_wins,
-                        e.entry.games_losses,
+                        e.entry.series_wins,
+                        e.entry.series_losses,
                       )}{" "}
+                      series ·{" "}
+                      {recordLabel(e, e.entry.games_wins, e.entry.games_losses)}{" "}
                       games
                     </p>
                   </div>
