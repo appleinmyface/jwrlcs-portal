@@ -745,49 +745,49 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
   });
 });
 
-  it("a high-output substitute that dilutes the starter below the gate yields NO carry", () => {
-    // Negative regression: the substitute's legitimate production stays in the
-    // team denominators (per spec). When that production is high enough to
-    // push the eligible starter (p1) below the 45% goals-plus-assists gate,
-    // One Man Army must NOT be awarded — the correct result is that nobody
-    // qualifies. Substitute production is NOT reduced to make a starter qualify.
-    const { snapshot, indexes } = buildConcentrationSnapshot({
-      starterPlayerIds: ["p1", "p2", "p3"],
-      games: [
-        // m1: p4 (substitute) produces heavily in both games, diluting p1.
-        ...[1, 2].map((i) => ({
-          id: `g${i}`,
-          matchId: "m1",
-          rows: [
-            { playerId: "p1", ...DOM },
-            { playerId: "p2", ...SUP },
-            { playerId: "p3", ...SUP },
-            { playerId: "p4", goals: 6, assists: 6, score: 1200 },
-          ],
-        })),
-        ...[3, 4].map((i) => ({
-          id: `g${i}`,
-          matchId: "m2",
-          rows: [
-            { playerId: "p1", ...DOM },
-            { playerId: "p2", ...SUP },
-            { playerId: "p3", ...SUP },
-          ],
-        })),
-        ...[5, 6].map((i) => ({
-          id: `g${i}`,
-          matchId: "m3",
-          rows: [
-            { playerId: "p1", ...DOM },
-            { playerId: "p2", ...SUP },
-            { playerId: "p3", ...SUP },
-          ],
-        })),
-      ],
-    });
-    const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
-    // p1's G+A = 6*(3+3) = 36. Team G+A = 36 + 12 [p2] + 12 [p3] + 24 [p4] = 84.
-    // p1 share = 36/84 ≈ 42.9% < 45% gate → no carry. The substitute is never a
-    // candidate, so nobody is named.
-    expect(ctx).toBeNull();
+it("a high-output substitute that dilutes the starter below the gate yields NO carry", () => {
+  // Negative regression: the substitute's legitimate production stays in the
+  // team denominators (per spec). When that production is high enough to
+  // push the eligible starter (p1) below the 45% goals-plus-assists gate,
+  // One Man Army must NOT be awarded — the correct result is that nobody
+  // qualifies. Substitute production is NOT reduced to make a starter qualify.
+  const { snapshot, indexes } = buildConcentrationSnapshot({
+    starterPlayerIds: ["p1", "p2", "p3"],
+    games: [
+      // m1: p4 (substitute) produces heavily in both games, diluting p1.
+      ...[1, 2].map((i) => ({
+        id: `g${i}`,
+        matchId: "m1",
+        rows: [
+          { playerId: "p1", ...DOM },
+          { playerId: "p2", ...SUP },
+          { playerId: "p3", ...SUP },
+          { playerId: "p4", goals: 6, assists: 6, score: 1200 },
+        ],
+      })),
+      ...[3, 4].map((i) => ({
+        id: `g${i}`,
+        matchId: "m2",
+        rows: [
+          { playerId: "p1", ...DOM },
+          { playerId: "p2", ...SUP },
+          { playerId: "p3", ...SUP },
+        ],
+      })),
+      ...[5, 6].map((i) => ({
+        id: `g${i}`,
+        matchId: "m3",
+        rows: [
+          { playerId: "p1", ...DOM },
+          { playerId: "p2", ...SUP },
+          { playerId: "p3", ...SUP },
+        ],
+      })),
+    ],
   });
+  const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
+  // p1's G+A = 6*(3+3) = 36. Team G+A = 36 + 12 [p2] + 12 [p3] + 24 [p4] = 84.
+  // p1 share = 36/84 ≈ 42.9% < 45% gate → no carry. The substitute is never a
+  // candidate, so nobody is named.
+  expect(ctx).toBeNull();
+});

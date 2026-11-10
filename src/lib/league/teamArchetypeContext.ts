@@ -32,6 +32,7 @@
 import type {
   PublicSnapshot,
   SnapshotIndexes,
+  PubStat,
 } from "@/lib/supabase/publicSnapshotTypes";
 import { isCompletedGame } from "./publicStatsHelpers";
 import { playerDisplayName, playerSlug } from "./matchAndDisplay";
@@ -135,16 +136,10 @@ const PROVENANCE_RANK: Record<string, number> = {
   unknown: 1,
 };
 
-function statProvenanceRank(r: { id: string }): number {
-  // PubStat carries optional provenance fields; read defensively without
-  // importing the type's optional members here (the helper is structural).
-  const row = r as unknown as {
-    demolitions_inflicted_source?: string | null;
-    demolitions_taken_source?: string | null;
-  };
+function statProvenanceRank(r: PubStat): number {
   // Use the inflicted-source as the row's overall provenance proxy (the two
   // provenance fields are set together by the import pipeline).
-  const src = (row.demolitions_inflicted_source ?? "").trim().toLowerCase();
+  const src = (r.demolitions_inflicted_source ?? "").trim().toLowerCase();
   return PROVENANCE_RANK[src] ?? 0;
 }
 
@@ -165,32 +160,21 @@ function statProvenanceRank(r: { id: string }): number {
  * records were ambiguous and therefore excluded.
  */
 function resolveTeamRows(
-  rows: { id: string }[],
+  rows: PubStat[],
   seasonTeamId: string,
 ): {
-  rows: { id: string }[];
+  rows: PubStat[];
   excludedPlayers: Set<string>;
 } {
-  type Row = (typeof rows)[number] & {
-    player_id: string;
-    season_team_id: string | null;
-    goals: number;
-    assists: number;
-    score: number;
-    saves: number;
-    shots: number;
-  };
-  const teamRows = (rows as Row[]).filter(
-    (r) => r.season_team_id === seasonTeamId,
-  );
+  const teamRows = rows.filter((r) => r.season_team_id === seasonTeamId);
   // Group by player.
-  const byPlayer = new Map<string, Row[]>();
+  const byPlayer = new Map<string, PubStat[]>();
   for (const r of teamRows) {
     const list = byPlayer.get(r.player_id) ?? [];
     list.push(r);
     byPlayer.set(r.player_id, list);
   }
-  const resolved: Row[] = [];
+  const resolved: PubStat[] = [];
   const excludedPlayers = new Set<string>();
   for (const [pid, list] of byPlayer) {
     if (list.length === 1) {
@@ -198,16 +182,19 @@ function resolveTeamRows(
       continue;
     }
     // Collapse genuinely equivalent duplicates (identical contribution fields).
-    const equivalent = list.every((r) =>
-      r.goals === list[0].goals &&
-      r.assists === list[0].assists &&
-      r.score === list[0].score &&
-      r.shots === list[0].shots &&
-      r.saves === list[0].saves,
+    const equivalent = list.every(
+      (r) =>
+        r.goals === list[0].goals &&
+        r.assists === list[0].assists &&
+        r.score === list[0].score &&
+        r.shots === list[0].shots &&
+        r.saves === list[0].saves,
     );
     if (equivalent) {
       // Keep the lowest-id row as the canonical representative.
-      resolved.push([...list].sort((a, b) => (a.id ?? "").localeCompare(b.id ?? ""))[0]);
+      resolved.push(
+        [...list].sort((a, b) => (a.id ?? "").localeCompare(b.id ?? ""))[0],
+      );
       continue;
     }
     // Conflicting records: resolve by provenance, then lowest id.

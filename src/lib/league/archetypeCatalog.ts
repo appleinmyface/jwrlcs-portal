@@ -543,9 +543,9 @@ export const TEAM_PLAY_STYLES: ArchetypeDef[] = [
     description:
       "Produces relatively few shots and goals per game without strong defensive evidence.",
     weights: [
-        { metric: "H", weight: 35, direction: "low" },
-        { metric: "G", weight: 30, direction: "low" },
-        { metric: "C", weight: 35, direction: "low" },
+      { metric: "H", weight: 35, direction: "low" },
+      { metric: "G", weight: 30, direction: "low" },
+      { metric: "C", weight: 35, direction: "low" },
     ],
   },
   {
