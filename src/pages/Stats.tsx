@@ -90,7 +90,7 @@ import {
   featuredMetricNote,
 } from "@/lib/league/statsEligibility";
 
-type Entity = "players" | "teams" | "awards";
+type Entity = "players" | "teams";
 
 export default function Stats() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv, invalidate } =
@@ -226,10 +226,9 @@ export default function Stats() {
   const hasData = playerLeaders.length > 0 || teamLeaders.length > 0;
   // A week with no eligible published completed results shows an honest empty
   // state instead of zeroed tables. Awards Race is season-wide (no week scope).
-  const weekHasResults =
-    entity === "awards" || scoped.isAllWeeks
-      ? true
-      : weekScopeHasCompletedGames(scoped);
+  const weekHasResults = scoped.isAllWeeks
+    ? true
+    : weekScopeHasCompletedGames(scoped);
   const scopeLabel = buildScopeLabel(snapshot, weekValue);
   // ONE shared category set drives both views; switching Players ↔ Teams
   // changes only the ranked entities and calculations, not the categories.
@@ -286,20 +285,13 @@ export default function Stats() {
         description="Explore player and team leaders, totals, and per-game performance."
       />
 
-      {/* Control panel. Awards Race is full-season regular-season only, so the
-          Per Game / Totals mode, minimum-games, sort-direction, and week
-          controls are hidden while that tab is active — their state is
-          preserved for the other tabs. */}
+      {/* Control panel. The Per Game / Totals mode, minimum-games,
+          sort-direction, and week controls apply to the player and team
+          statistic views. (Awards Race now lives on the dedicated /awards
+          route.) */}
       <div className="mb-5 rounded-lg border border-border bg-card-grad card-edge p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          {entity === "awards" ? (
-            <div className="flex items-center gap-2 text-xs font-medium text-muted">
-              <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="tnum">{scopeLabel} · Full Season</span>
-            </div>
-          ) : (
-            <StatModeToggle value={mode} onChange={setMode} />
-          )}
+          <StatModeToggle value={mode} onChange={setMode} />
           <SegmentedEntityControl
             value={entity}
             onChange={(v) => setEntity(v)}
@@ -307,15 +299,13 @@ export default function Stats() {
             options={[
               { value: "players", label: "Players" },
               { value: "teams", label: "Teams" },
-              { value: "awards", label: "Awards Race" },
             ]}
           />
         </div>
 
-        {/* Active scope + competition-week filter. The week control only applies
-            to the Players/Teams statistic views; Awards Race is season-wide so
-            the control is hidden (and labeled "Full-season rankings" there). */}
-        {entity !== "awards" && (
+        {/* Active scope + competition-week filter. The week control applies
+            to the Players/Teams statistic views. */}
+        (
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-center gap-2 text-xs font-medium text-muted">
               <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
@@ -346,9 +336,8 @@ export default function Stats() {
         )}
       </div>
 
-      {/* Filters — hidden on the Awards Race tab (full-season, no per-game
-          filters). State is preserved for the Players/Teams tabs. */}
-      {entity !== "awards" && (
+      {/* Filters for the Players/Teams statistic views. */}
+      (
         <div className="mb-5 space-y-3">
           <div className="flex items-center justify-between lg:hidden">
             <button
@@ -456,9 +445,7 @@ export default function Stats() {
         </div>
       )}
 
-      {entity === "awards" ? (
-        <AwardRaceSection snapshot={snapshot} indexes={indexes} />
-      ) : !weekHasResults ? (
+      {!weekHasResults ? (
         <EmptyState
           title={`No published results for ${scopeLabel.split(" · ").pop()}`}
           message="This competition week has no eligible completed games yet. Try All Weeks or another week."

@@ -15,6 +15,7 @@ import SchedulePage from "./pages/Schedule";
 import PlayoffsPage from "./pages/Playoffs";
 import PlayersPage from "./pages/Players";
 import StatsPage from "./pages/Stats";
+import AwardsPage from "./pages/Awards";
 import MatchDetailsPage from "./pages/MatchDetails";
 import LeagueInfoPage from "./pages/LeagueInfo";
 import TransactionsPage from "./pages/Transactions";
@@ -197,6 +198,7 @@ const App = () => (
                       <Route path="/playoffs" element={<PlayoffsPage />} />
                       <Route path="/players" element={<PlayersPage />} />
                       <Route path="/stats" element={<StatsPage />} />
+                      <Route path="/awards" element={<AwardsPage />} />
                       <Route
                         path="/matches/:matchId"
                         element={<MatchDetailsPage />}

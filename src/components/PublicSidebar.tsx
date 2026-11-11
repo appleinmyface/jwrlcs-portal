@@ -41,6 +41,7 @@ const PRIMARY_NAV = [
   { to: "/schedule", label: "Schedule", icon: CalendarDays },
   { to: "/standings", label: "Standings", icon: ListOrdered },
   { to: "/stats", label: "Stats", icon: Activity },
+  { to: "/awards", label: "Awards", icon: Trophy },
   { to: "/playoffs", label: "Playoffs", icon: Swords },
 ];
 
