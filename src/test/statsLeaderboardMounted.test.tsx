@@ -193,7 +193,9 @@ function buildSnapshot(opts: BuildOpts): {
     }
   }
   const snapshot: PublicSnapshot = {
-    seasons: [{ id: "s1", name: "Season 1", season_number: 1, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 1", season_number: 1, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
@@ -236,9 +238,11 @@ describe("Stats featured leaderboards — mounted component behavior", () => {
       </MemoryRouter>,
     );
     // p1 (2-game outlier) is excluded from the featured list.
-    const section = screen.getByRole("heading", {
-      name: "Goals / Game",
-    }).closest("section")!;
+    const section = screen
+      .getByRole("heading", {
+        name: "Goals / Game",
+      })
+      .closest("section")!;
     expect(within(section).queryByText("p1")).toBeNull();
     // Eligible players are present.
     expect(within(section).getByText("p2")).toBeInTheDocument();
@@ -267,9 +271,11 @@ describe("Stats featured leaderboards — mounted component behavior", () => {
         />
       </MemoryRouter>,
     );
-    const section = screen.getByRole("heading", {
-      name: "Total Goals",
-    }).closest("section")!;
+    const section = screen
+      .getByRole("heading", {
+        name: "Total Goals",
+      })
+      .closest("section")!;
     expect(within(section).queryByText("p1")).toBeNull();
     expect(within(section).getByText("p2")).toBeInTheDocument();
   });
@@ -298,9 +304,11 @@ describe("Stats featured leaderboards — mounted component behavior", () => {
         />
       </MemoryRouter>,
     );
-    const section = screen.getByRole("heading", {
-      name: "Goals / Game",
-    }).closest("section")!;
+    const section = screen
+      .getByRole("heading", {
+        name: "Goals / Game",
+      })
+      .closest("section")!;
     // p1 (10 games) qualifies; p2 (9 games) does not, even though p2 has the
     // higher per-game rate.
     expect(within(section).getByText("p1")).toBeInTheDocument();
@@ -331,9 +339,11 @@ describe("Stats featured leaderboards — mounted component behavior", () => {
         />
       </MemoryRouter>,
     );
-    const section = screen.getByRole("heading", {
-      name: "Goals / Game",
-    }).closest("section")!;
+    const section = screen
+      .getByRole("heading", {
+        name: "Goals / Game",
+      })
+      .closest("section")!;
     expect(within(section).getByText("p1")).toBeInTheDocument();
   });
 
@@ -347,7 +357,11 @@ describe("Stats featured leaderboards — mounted component behavior", () => {
     render(
       <MemoryRouter>
         <LeaderboardCard
-          category={{ key: "avgGoals", label: "Goals / Game", icon: () => null }}
+          category={{
+            key: "avgGoals",
+            label: "Goals / Game",
+            icon: () => null,
+          }}
           rows={leaders}
           perGame
           indexes={indexes}
@@ -388,9 +402,11 @@ describe("Stats featured leaderboards — mounted component behavior", () => {
         />
       </MemoryRouter>,
     );
-    const section = screen.getByRole("heading", {
-      name: "Goals / Game",
-    }).closest("section")!;
+    const section = screen
+      .getByRole("heading", {
+        name: "Goals / Game",
+      })
+      .closest("section")!;
     expect(
       within(section).getByText(/No qualified leaders yet/i),
     ).toBeInTheDocument();
@@ -408,7 +424,11 @@ describe("Stats featured leaderboards — mounted component behavior", () => {
     render(
       <MemoryRouter>
         <LeaderboardCard
-          category={{ key: "avgGoals", label: "Goals / Game", icon: () => null }}
+          category={{
+            key: "avgGoals",
+            label: "Goals / Game",
+            icon: () => null,
+          }}
           rows={leaders}
           perGame
           indexes={indexes}

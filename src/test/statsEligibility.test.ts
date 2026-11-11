@@ -390,9 +390,7 @@ describe("featured-leaderboard eligibility", () => {
         const gid = `g${gi++}`;
         snap.snapshot.matches.push(mkMatch(`m-${gid}`, 1));
         snap.snapshot.games.push(mkGame(gid, `m-${gid}`));
-        snap.snapshot.stats.push(
-          mkStat(gid, pid, "st-A", goals, 1, 1, 3, 200),
-        );
+        snap.snapshot.stats.push(mkStat(gid, pid, "st-A", goals, 1, 1, 3, 200));
       }
     }
     // p8: 2-game outlier with the highest per-game output of all.
@@ -411,13 +409,7 @@ describe("featured-leaderboard eligibility", () => {
     expect(top.map((r) => r.playerId)).not.toContain("p1");
     expect(top.map((r) => r.playerId)).not.toContain("p8");
     // Ordered by per-game goals descending: p7, p6, p5, p4, p3.
-    expect(top.map((r) => r.playerId)).toEqual([
-      "p7",
-      "p6",
-      "p5",
-      "p4",
-      "p3",
-    ]);
+    expect(top.map((r) => r.playerId)).toEqual(["p7", "p6", "p5", "p4", "p3"]);
   });
 
   it("fewer than five eligible render fewer rows", () => {

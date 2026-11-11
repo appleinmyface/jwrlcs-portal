@@ -1,6 +1,6 @@
 /**
  * Stats.tsx integration test — proves the production wiring of the 10-game
- * featured-leaderboard eligibility gate end-to-end.
+ * featured-leaderboard eligibility gate end-to-end through the MOUNTED page.
  *
  * This renders the REAL mounted `Stats` page component (not just the
  * eligibility helper or a single card). It mocks only the network/auth shell
@@ -12,16 +12,29 @@
  * and candidates are NOT prefiltered — the page computes everything from
  * the snapshot exactly as in production.
  *
+ * Select UI adapter: the shared Radix `@/components/ui/select` is replaced
+ * with a test-local native `<select>` adapter that preserves the production
+ * component's controlled-value, change-callback, disabled-state, and option
+ * contracts (`value`, `onValueChange`, `disabled`, `SelectItem value`/label).
+ * This lets the test drive the week / mode controls via real DOM events
+ * without relying on Radix's pointer-capture portal interactions (which
+ * jsdom does not implement). The adapter does NOT verify Radix's native
+ * browser interactions; it verifies the Stats page's state changes and the
+ * production data wiring (eligibility + week scoping + leaderboards + table).
+ *
  * Verified behaviors:
  *  - A two-game outlier is excluded from featured leaderboards but remains
  *    in the full player statistics table.
  *  - A player with exactly 10 qualifying appearances can appear.
  *  - Per Game and Totals modes both enforce eligibility.
- *  - Changing the selected week updates eligibility without counting later
- *    weeks (a Week-1 selection never qualifies a player via Week-2 games).
+ *  - Selecting an earlier week excludes later appearances (a Week-1
+ *    selection never qualifies a player via Week-2 games).
+ *  - Selecting a later week allows a player who reaches the threshold by
+ *    that week.
  *
  * No real league results. Pure fixtures built from the snapshot types.
  */
+import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -38,6 +51,140 @@ import {
 } from "@/lib/supabase/publicSnapshotTypes";
 import { SUBSTITUTE_MIN_GAMES } from "@/lib/league/awardRaceConfig";
 import { MIN_FEATURED_GAMES } from "@/lib/league/statsEligibility";
+
+/* ── test-local Select adapter (native <select>, preserves contracts) ──── */
+/*
+ * Replaces the shared Radix Select with a native control that honors the
+ * same props the Stats page passes: `value`, `onValueChange`, `disabled`,
+ * and the `SelectItem` children's `value`/label. The trigger keeps the
+ * `aria-label` and `combobox` role so the page's controls remain queryable
+ * by the same selectors production uses. This is a TEST-ONLY adapter — the
+ * production `@/components/ui/select` is untouched.
+ */
+type SelectProps = {
+  value?: string;
+  onValueChange?: (v: string) => void;
+  disabled?: boolean;
+  children?: React.ReactNode;
+};
+type SelectItemProps = {
+  value: string;
+  children?: React.ReactNode;
+};
+
+/**
+ * Walk the Select's children to extract (a) the trigger's aria-label and
+ * (b) the SelectItem option set (value + label), mirroring the production
+ * option set exactly. The native <select> then carries the trigger's
+ * aria-label + combobox role so the page's controls remain queryable by the
+ * same accessible-name selectors production uses.
+ */
+function collectSelectMeta(node: React.ReactNode): {
+  ariaLabel?: string;
+  options: { value: string; label: string }[];
+} {
+  let ariaLabel: string | undefined;
+  const options: { value: string; label: string }[] = [];
+  const walk = (n: React.ReactNode) => {
+    if (n == null) return;
+    if (Array.isArray(n)) {
+      n.forEach(walk);
+      return;
+    }
+    if (typeof n !== "object") return;
+    const el = n as {
+      type?: unknown;
+      props?: {
+        value?: string;
+        "aria-label"?: string;
+        children?: React.ReactNode;
+      } | null;
+    };
+    if (el.type === SelectTrigger && el.props?.["aria-label"]) {
+      ariaLabel = el.props["aria-label"];
+    }
+    if (el.type === SelectItem && el.props?.value != null) {
+      options.push({
+        value: el.props.value,
+        label: collectText(el.props.children),
+      });
+    }
+    if (el.props?.children) walk(el.props.children);
+  };
+  walk(node);
+  return { ariaLabel, options };
+}
+
+function Select({ value, onValueChange, disabled, children }: SelectProps) {
+  const { ariaLabel, options } = collectSelectMeta(children);
+  return (
+    <select
+      aria-label={ariaLabel}
+      role="combobox"
+      value={value ?? ""}
+      disabled={disabled}
+      onChange={(e) => onValueChange?.(e.target.value)}
+      data-testid="native-select"
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+function collectText(node: React.ReactNode): string {
+  if (node == null) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(collectText).join("");
+  if (typeof node === "object" && node) {
+    const el = node as { props?: { children?: React.ReactNode } | null };
+    if (el.props?.children) return collectText(el.props.children);
+  }
+  return "";
+}
+// SelectTrigger is cosmetic here — Select extracts its aria-label and
+// renders the native control. Kept as a passthrough so the production JSX
+// tree (Select > SelectTrigger > SelectValue, Select > SelectContent) is
+// unchanged.
+function SelectTrigger({
+  "aria-label": _ariaLabel,
+  className: _className,
+  children: _children,
+}: {
+  className?: string;
+  "aria-label"?: string;
+  children?: React.ReactNode;
+}) {
+  return null;
+}
+function SelectValue({ placeholder: _placeholder }: { placeholder?: string }) {
+  return null;
+}
+function SelectContent({
+  children: _children,
+}: {
+  children?: React.ReactNode;
+}) {
+  return null;
+}
+function SelectItem({ value: _value, children: _children }: SelectItemProps) {
+  return null;
+}
+
+vi.mock("@/components/ui/select", () => ({
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+  SelectGroup: () => null,
+  SelectLabel: () => null,
+  SelectSeparator: () => null,
+  SelectScrollUpButton: () => null,
+  SelectScrollDownButton: () => null,
+}));
 
 /* ── fixture builders ─────────────────────────────────────────────────── */
 
@@ -351,6 +498,16 @@ function secondaryLists(): HTMLElement[] {
   return Array.from(section.querySelectorAll("ol"));
 }
 
+/** Change the competition-week control by its accessible name. */
+function selectWeek(label: string) {
+  const weekSelect = screen.getByRole("combobox", {
+    name: "Filter by competition week",
+  });
+  fireEvent.change(weekSelect, {
+    target: { value: label === "all" ? "all" : label },
+  });
+}
+
 describe("Stats page — 10-game eligibility integration (mounted Stats.tsx)", () => {
   beforeEach(() => {
     currentSnapshot = null;
@@ -422,7 +579,7 @@ describe("Stats page — 10-game eligibility integration (mounted Stats.tsx)", (
     ).toBeGreaterThan(0);
   });
 
-  it("changing the selected week recalculates eligibility without counting later weeks", () => {
+  it("selecting an earlier week excludes later appearances (Week 1)", () => {
     currentSnapshot = buildWeekSnapshot();
     renderStats();
     // Default: All Weeks. LATE has 10 season-total games → eligible and
@@ -432,26 +589,42 @@ describe("Stats page — 10-game eligibility integration (mounted Stats.tsx)", (
     expect(within(section).getByText("QUAL10")).toBeInTheDocument();
     expect(within(section).getByText("LATE")).toBeInTheDocument();
 
-    // Select Week 1 via the competition-week Select. Radix Select opens on
-    // pointerDown; fire a pointer-down + down + enter sequence to open the
-    // listbox and choose the option. The Week 1 option text is rendered in
-    // the portal once open.
-    const weekTrigger = screen.getByRole("combobox", {
-      name: "Filter by competition week",
-    });
-    fireEvent.pointerDown(weekTrigger, {
-      pointerType: "mouse",
-      button: 0,
-    });
-    // The Week 1 option appears in the portal (exact match to avoid the
-    // "Week 1" substring inside "All Weeks").
-    const week1Option = screen.getByText("Week 1", { exact: true });
-    fireEvent.click(week1Option);
-
+    // Select Week 1 via the competition-week control (native select adapter).
+    selectWeek("1");
     section = featuredSection();
     expect(within(section).getByText("QUAL10")).toBeInTheDocument();
     // LATE is excluded under Week 1 (only 2 games through week 1).
     expect(within(section).queryByText("LATE")).toBeNull();
+  });
+
+  it("selecting a later week allows a player who reaches the threshold by that week (Week 2)", () => {
+    currentSnapshot = buildWeekSnapshot();
+    renderStats();
+    // Start from Week 1: LATE is excluded (only 2 games through week 1).
+    selectWeek("1");
+    let section = featuredSection();
+    expect(within(section).queryByText("LATE")).toBeNull();
+    expect(within(section).getByText("QUAL10")).toBeInTheDocument();
+
+    // Move to Week 2: LATE now has 10 games through week 2 (2 + 8) → eligible.
+    selectWeek("2");
+    section = featuredSection();
+    expect(within(section).getByText("QUAL10")).toBeInTheDocument();
+    expect(within(section).getByText("LATE")).toBeInTheDocument();
+  });
+
+  it("All Weeks restores season-to-date eligibility after a week selection", () => {
+    currentSnapshot = buildWeekSnapshot();
+    renderStats();
+    // Week 1 excludes LATE.
+    selectWeek("1");
+    let section = featuredSection();
+    expect(within(section).queryByText("LATE")).toBeNull();
+    // Back to All Weeks: LATE is eligible again (10 season-total games).
+    selectWeek("all");
+    section = featuredSection();
+    expect(within(section).getByText("QUAL10")).toBeInTheDocument();
+    expect(within(section).getByText("LATE")).toBeInTheDocument();
   });
 
   it("preserves the substitute award's separate two-game minimum", () => {
