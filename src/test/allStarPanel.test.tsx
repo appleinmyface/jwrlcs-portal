@@ -1,10 +1,11 @@
 /**
- * Mounted render test: the Awards Race view renders both All-Star panels
- * (Group A + Group B) with their player entries, correct labels, and profile
- * links. Verifies the actual mounted component path, not just the selector.
+ * Mounted render test: the Awards Race view renders the JWRLCS All-Star Class
+ * panel with its First Team, Second Team, and All-Star tiers, correct labels,
+ * and profile links. Verifies the actual mounted component path, not just the
+ * selector.
  */
 import { describe, it, expect } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AwardRaceSection } from "@/components/public/AwardRaceSection";
 import {
@@ -223,8 +224,8 @@ function buildTwoGroupSnapshot(): PublicSnapshot {
   };
 }
 
-describe("AwardRaceSection — All-Star honor-team panels mounted", () => {
-  it("renders both First Team and Second Team All-Star panels with five entries each", () => {
+describe("AwardRaceSection — All-Star Class panel mounted", () => {
+  it("renders the All-Star Class with First Team, Second Team, and All-Star tiers", () => {
     const snap = buildTwoGroupSnapshot();
     const indexes = buildIndexes(snap);
     render(
@@ -236,57 +237,36 @@ describe("AwardRaceSection — All-Star honor-team panels mounted", () => {
     // Section heading.
     expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
 
-    // Both panel titles.
-    const firstPanel = screen.getByRole("heading", {
-      name: "First Team All-star",
-    });
-    const secondPanel = screen.getByRole("heading", {
-      name: "Second Team All-star",
-    });
-    expect(firstPanel).toBeInTheDocument();
-    expect(secondPanel).toBeInTheDocument();
+    // Panel title (JWRLCS All-Star Class).
+    expect(
+      screen.getByRole("heading", { name: "JWRLCS All-Star Class" }),
+    ).toBeInTheDocument();
 
-    // Each panel renders five player profile links (player names link to
-    // /players/:slug). With 10 league teams and a one-per-team cap, First
-    // Team spans 5 distinct teams and Second Team spans a fresh 5.
-    const firstSection = firstPanel.closest("section")!;
-    const secondSection = secondPanel.closest("section")!;
-    const firstLinks = within(firstSection).getAllByRole("link", {
-      name: /^[AB]\d+$/,
-    });
-    const secondLinks = within(secondSection).getAllByRole("link", {
-      name: /^[AB]\d+$/,
-    });
-    expect(firstLinks).toHaveLength(5);
-    expect(secondLinks).toHaveLength(5);
+    // Tier sub-headings.
+    expect(screen.getByText("First Team All-JWRLCS")).toBeInTheDocument();
+    expect(screen.getByText("Second Team All-JWRLCS")).toBeInTheDocument();
+    expect(screen.getByText("All-Star Class")).toBeInTheDocument();
 
-    // No player appears on both panels.
-    const firstHrefs = new Set(
-      firstLinks
-        .map((l) => l.getAttribute("href"))
-        .filter((h): h is string => h != null),
-    );
-    for (const l of secondLinks) {
-      expect(firstHrefs.has(l.getAttribute("href") ?? "")).toBe(false);
-    }
+    // Player profile links are present (player names link to /players/:slug).
+    const playerLinks = screen.getAllByRole("link", { name: /^[AB]\d+$/ });
+    expect(playerLinks.length).toBeGreaterThan(0);
 
     // "Race score" label appears (not a raw stat label).
     const raceScoreLabels = screen.getAllByText(/Race score/i);
     expect(raceScoreLabels.length).toBeGreaterThan(0);
 
-    // Selection-rule explanation is present (appears in each panel).
-    expect(
-      screen.getAllByText(/Maximum one player per league team/i).length,
-    ).toBeGreaterThan(0);
+    // Provisional notice is present.
+    expect(screen.getByText(/provisional model/i)).toBeInTheDocument();
 
-    // All-Star Game separation note is present.
+    // Unrestricted All-Star Game draft explanation is present.
     expect(screen.getByText(/captain-led draft/i)).toBeInTheDocument();
+    expect(screen.getByText(/regardless of regular-season group/i)).toBeInTheDocument();
 
     // No "NaN" anywhere.
     expect(screen.queryByText(/NaN/)).toBeNull();
   });
 
-  it("renders unfilled slots when fewer than five qualify", () => {
+  it("renders unfilled slots when fewer than twenty qualify", () => {
     // Keep only 2 series per team pairing (2 games < 10-game minimum) →
     // no eligible players → developing, awaiting slots.
     const snap = buildTwoGroupSnapshot();
@@ -300,7 +280,6 @@ describe("AwardRaceSection — All-Star honor-team panels mounted", () => {
         <AwardRaceSection snapshot={snap} indexes={indexes} />
       </MemoryRouter>,
     );
-    // Both panels still render (section present), with awaiting slots.
     expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
     expect(
       screen.getAllByText(/Awaiting eligible player/i).length,

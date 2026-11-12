@@ -3,8 +3,9 @@
  *
  * The implementation is split into focused modules:
  *  - allStarRaceAccumulators.ts — accumulators, baselines, shrinkage, metrics.
- *  - allStarRaceScoring.ts      — the 40/30/20/10 scoring model + honor-team
- *                                 selection (First/Second Team All-star).
+ *  - allStarRaceScoring.ts      — the 40/30/20/10 scoring model + JWRLCS
+ *                                 All-Star Class selection (First/Second Team
+ *                                 tiers derived from one ranking).
  *  - allStarRaceIdentity.ts     — league-team resolution.
  *
  * This barrel re-exports the public API the rest of the app and tests import
@@ -19,8 +20,7 @@ export { playerLeagueTeamId } from "./allStarRaceIdentity";
 export {
   computeAllStarRace,
   computeAllStarScores,
-  computeHonorTeamRace,
-  selectHonorTeam,
+  computeAllStarClassRace,
 } from "./allStarRaceScoring";
 export {
   buildAllStarAccumulators,

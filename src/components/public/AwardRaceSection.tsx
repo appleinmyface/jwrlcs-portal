@@ -58,16 +58,16 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
   const featuredId: AwardId = FEATURED_AWARD_ID;
   const featured = races.get(featuredId);
 
-  // The four other live races, in the configured display order. All-Star
-  // honor-team awards (First/Second Team) render in their own dedicated
-  // section below the MVP card.
+  // The four other live races, in the configured display order. The All-Star
+  // Class award renders in its own dedicated section below the MVP card.
   const otherLiveIds: AwardId[] = ACTIVE_AWARDS.filter(
-    (a) => a.id !== featuredId && a.variant !== "honorTeam",
+    (a) => a.id !== featuredId && a.variant !== "allStarClass",
   ).map((a) => a.id);
 
-  // All-Star honor-team panels (First Team + Second Team), in configured order.
+  // All-Star Class panel (JWRLCS All-Star Class with First/Second Team tiers),
+  // in configured order.
   const allStarIds: AwardId[] = ACTIVE_AWARDS.filter(
-    (a) => a.variant === "honorTeam",
+    (a) => a.variant === "allStarClass",
   ).map((a) => a.id);
 
   return (
@@ -106,10 +106,10 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
         />
       )}
 
-      {/* All-Star Honors — First Team and Second Team panels, immediately
-          below the featured MVP. League-wide season honors (not the All-Star
-          Game roster). Live projections from published regular-season results.
-          Desktop: balanced side-by-side; mobile: stacked with ≥16px gutters. */}
+      {/* All-Star Honors — JWRLCS All-Star Class with First/Second Team tiers,
+          immediately below the featured MVP. League-wide projected selections
+          from one ranking (not the All-Star Game roster). Live projections from
+          published regular-season results. */}
       <AllStarSelections
         allStarIds={allStarIds}
         races={races}
@@ -194,10 +194,13 @@ function AllStarSelections({
             All-Star Honors
           </h2>
           <p className="text-xs text-muted">
-            League-wide season honors — up to five players on First Team and
-            five more on Second Team by the dedicated All-Star race score, with
-            a maximum of one player per league team on each honor team. These
-            are projected selections, not finalized official awards.
+            JWRLCS All-Star Class — up to twenty league-wide projected
+            All-Stars from one ranking. Positions 1–5 are also First Team
+            All-JWRLCS; 6–10 are also Second Team All-JWRLCS; 11–20 are
+            All-Stars without a team designation. There is no
+            one-player-per-league-team restriction. These are projected
+            selections under the current provisional model — the official
+            ranking formula and participation requirement are not finalized.
           </p>
         </div>
       </div>
@@ -221,9 +224,15 @@ function AllStarSelections({
 function AllStarGameNote() {
   return (
     <p className="rounded-lg border border-border bg-card-2/30 px-3 py-2 text-[11px] leading-relaxed text-muted">
-      All-Star Game rosters are chosen separately through a captain-led draft
-      within each competition group. First/Second Team honors do not grant an
-      automatic All-Star Game roster position.
+      The All-Star Game is a separate event from these honors. Its rosters are
+      chosen through a captain-led draft: the highest-ranked selected All-Star
+      from Group A becomes one captain and the highest-ranked selected All-Star
+      from Group B becomes the other. Captains are automatically placed on
+      their own teams and alternate picks from the remaining eligible All-Star
+      pool; players may be drafted regardless of regular-season group. First
+      and Second Team honors do not grant an automatic All-Star Game roster
+      position. The interactive draft, roster size, and first-pick procedure
+      remain separate work.
     </p>
   );
 }

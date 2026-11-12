@@ -78,17 +78,12 @@ export interface ActiveAwardDef {
   accent: string;
   /**
    * Result shape the UI renders. Defaults to "candidate" (a ranked list).
-   * "allStar" selects the top N per group; "honorTeam" selects league-wide
-   * First/Second Team All-Star honors with a one-player-per-team cap;
-   * "teamOffense"/"teamDefense" rank teams by the shared offensive/defensive
-   * rating model.
+   * "allStarClass" selects up to 20 league-wide All-Stars from one ranking and
+   * derives First Team (1–5), Second Team (6–10), and All-Star Class (11–20)
+   * tiers from that same ordering; "teamOffense"/"teamDefense" rank teams by
+   * the shared offensive/defensive rating model.
    */
   variant?: ActiveAwardKind;
-  /**
-   * For honor-team All-Star awards: which honor team this panel selects
-   * ("first" | "second"). First Team has stronger visual emphasis.
-   */
-  honorTeam?: "first" | "second";
 }
 
 /** An informational award card — no automated ranking is fabricated. */
@@ -105,8 +100,7 @@ export interface InformationalAwardDef {
 
 export type AwardId =
   | "regularSeasonMvp"
-  | "allStarFirstTeam"
-  | "allStarSecondTeam"
+  | "allStarClass"
   | "offensiveTeamOfSeason"
   | "defensiveTeamOfSeason"
   | "offensiveEngine"
@@ -124,14 +118,13 @@ export type AwardDef = ActiveAwardDef | InformationalAwardDef;
 
 /**
  * The kind of result an active award produces. Most awards return a ranked
- * candidate list; All-Star and team-award variants expose typed facets
- * (offensive/defensive) that the UI renders into panels. "honorTeam" selects
- * league-wide First/Second Team All-Star honors with a one-player-per-team cap.
+ * candidate list; "allStarClass" produces the league-wide JWRLCS All-Star
+ * Class (up to 20 players) from one ranking, with First Team (1–5), Second
+ * Team (6–10), and All-Star (11–20) tiers derived from that same ordering.
  */
 export type ActiveAwardKind =
   | "candidate"
-  | "allStar"
-  | "honorTeam"
+  | "allStarClass"
   | "teamOffense"
   | "teamDefense"
   | "substitute";
@@ -143,26 +136,22 @@ export const AWARD_RACE_VERSION = "2026-11-12-v1";
 export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
 
 /**
- * Number of selections per All-Star honor team. First Team All-Star and
- * Second Team All-Star each select up to this many eligible players
- * league-wide. Five is a hard maximum per honor team, including when scores
- * are tied.
+ * Maximum number of players in the JWRLCS All-Star Class — the league-wide
+ * All-Star recognition drawn from one ranking. Twenty is a hard maximum,
+ * including when scores are tied. First Team (1–5) and Second Team (6–10) are
+ * subsets of this class; positions 11–20 are All-Stars without a team
+ * designation. There is no one-player-per-league-team restriction.
  */
-export const ALL_STAR_SLOTS = 5;
+export const ALL_STAR_CLASS_SIZE = 20;
 
-/**
- * Maximum number of distinct league teams that may be represented on one
- * honor team. At most one player from each league team may appear on a given
- * honor team; a league team may have one player on First Team and a different
- * player on Second Team.
- */
-export const ALL_STAR_MAX_TEAMS_PER_HONOR = 5;
+/** First Team All-JWRLCS tier size — positions 1–5 of the All-Star Class. */
+export const ALL_STAR_FIRST_TEAM_SIZE = 5;
 
-/** All-Star Starter slots (positions 1–3 within a group). */
-export const ALL_STAR_STARTER_SLOTS = 3;
+/** Second Team All-JWRLCS tier size — positions 6–10 of the All-Star Class. */
+export const ALL_STAR_SECOND_TEAM_SIZE = 5;
 
-/** All-Star Reserve slots (positions 4–5 within a group). */
-export const ALL_STAR_RESERVE_SLOTS = 2;
+/** Backwards-compatible alias for the per-tier size (5). */
+export const ALL_STAR_SLOTS = ALL_STAR_FIRST_TEAM_SIZE;
 
 /**
  * Shared display limit for ordinary ranked award races (MVP, Offensive Engine,
@@ -279,6 +268,37 @@ export const SUBSTITUTE_PRIOR_GAMES = 6;
  */
 export const SUBSTITUTE_SAMPLE_CONFIDENCE_K = 6;
 
+/**
+ * Shared broad-contribution metric set (weights sum to 100) used by the MVP
+ * race and the All-Star Class race. Extracted once so the two definitions
+ * cannot drift.
+ */
+const MVP_STYLE_METRICS: AwardMetric[] = [
+  { key: "goalsPerGame", label: "Goals / Game", weight: 25, direction: "higher" },
+  {
+    key: "assistsPerGame",
+    label: "Assists / Game",
+    weight: 20,
+    direction: "higher",
+  },
+  { key: "savesPerGame", label: "Saves / Game", weight: 15, direction: "higher" },
+  {
+    key: "shootingPct",
+    label: "Shooting %",
+    weight: 10,
+    direction: "higher",
+    minSamples: 20,
+  },
+  { key: "scorePerGame", label: "Score / Game", weight: 10, direction: "higher" },
+  {
+    key: "shareTeamGoalsAssists",
+    label: "Share of Team Goals + Assists",
+    weight: 10,
+    direction: "higher",
+  },
+  { key: "teamWinPct", label: "Team Game-Win %", weight: 10, direction: "higher" },
+];
+
 /** Active, ranked award definitions (weights must each sum to 100). */
 export const ACTIVE_AWARDS: ActiveAwardDef[] = [
   {
@@ -290,165 +310,19 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     accent: "MVP",
     minGames: 10,
     minSeries: 3,
-    metrics: [
-      {
-        key: "goalsPerGame",
-        label: "Goals / Game",
-        weight: 25,
-        direction: "higher",
-      },
-      {
-        key: "assistsPerGame",
-        label: "Assists / Game",
-        weight: 20,
-        direction: "higher",
-      },
-      {
-        key: "savesPerGame",
-        label: "Saves / Game",
-        weight: 15,
-        direction: "higher",
-      },
-      {
-        key: "shootingPct",
-        label: "Shooting %",
-        weight: 10,
-        direction: "higher",
-        minSamples: 20,
-      },
-      {
-        key: "scorePerGame",
-        label: "Score / Game",
-        weight: 10,
-        direction: "higher",
-      },
-      {
-        key: "shareTeamGoalsAssists",
-        label: "Share of Team Goals + Assists",
-        weight: 10,
-        direction: "higher",
-      },
-      {
-        key: "teamWinPct",
-        label: "Team Game-Win %",
-        weight: 10,
-        direction: "higher",
-      },
-    ],
+    metrics: MVP_STYLE_METRICS,
   },
   {
-    id: "allStarFirstTeam",
+    id: "allStarClass",
     status: "active",
-    name: "First Team All-star",
+    name: "JWRLCS All-Star Class",
     description:
-      "Up to five league-wide season honors by the dedicated All-star race score. Maximum one player per league team. Live projections from published regular-season results.",
-    accent: "1ST",
+      "Up to twenty league-wide projected All-Stars from one ranking. Positions 1–5 are also First Team All-JWRLCS; 6–10 are also Second Team All-JWRLCS; 11–20 are All-Stars without a team designation. Provisional — the official ranking formula and participation requirement are not finalized.",
+    accent: "AS",
     minGames: ALL_STAR_MIN_GAMES,
     minSeries: ALL_STAR_MIN_SERIES,
-    variant: "honorTeam",
-    honorTeam: "first",
-    metrics: [
-      {
-        key: "goalsPerGame",
-        label: "Goals / Game",
-        weight: 25,
-        direction: "higher",
-      },
-      {
-        key: "assistsPerGame",
-        label: "Assists / Game",
-        weight: 20,
-        direction: "higher",
-      },
-      {
-        key: "savesPerGame",
-        label: "Saves / Game",
-        weight: 15,
-        direction: "higher",
-      },
-      {
-        key: "shootingPct",
-        label: "Shooting %",
-        weight: 10,
-        direction: "higher",
-        minSamples: 20,
-      },
-      {
-        key: "scorePerGame",
-        label: "Score / Game",
-        weight: 10,
-        direction: "higher",
-      },
-      {
-        key: "shareTeamGoalsAssists",
-        label: "Share of Team Goals + Assists",
-        weight: 10,
-        direction: "higher",
-      },
-      {
-        key: "teamWinPct",
-        label: "Team Game-Win %",
-        weight: 10,
-        direction: "higher",
-      },
-    ],
-  },
-  {
-    id: "allStarSecondTeam",
-    status: "active",
-    name: "Second Team All-star",
-    description:
-      "Up to five additional league-wide season honors by the dedicated All-star race score. Maximum one player per league team; a player cannot be selected to both teams. Live projections from published regular-season results.",
-    accent: "2ND",
-    minGames: ALL_STAR_MIN_GAMES,
-    minSeries: ALL_STAR_MIN_SERIES,
-    variant: "honorTeam",
-    honorTeam: "second",
-    metrics: [
-      {
-        key: "goalsPerGame",
-        label: "Goals / Game",
-        weight: 25,
-        direction: "higher",
-      },
-      {
-        key: "assistsPerGame",
-        label: "Assists / Game",
-        weight: 20,
-        direction: "higher",
-      },
-      {
-        key: "savesPerGame",
-        label: "Saves / Game",
-        weight: 15,
-        direction: "higher",
-      },
-      {
-        key: "shootingPct",
-        label: "Shooting %",
-        weight: 10,
-        direction: "higher",
-        minSamples: 20,
-      },
-      {
-        key: "scorePerGame",
-        label: "Score / Game",
-        weight: 10,
-        direction: "higher",
-      },
-      {
-        key: "shareTeamGoalsAssists",
-        label: "Share of Team Goals + Assists",
-        weight: 10,
-        direction: "higher",
-      },
-      {
-        key: "teamWinPct",
-        label: "Team Game-Win %",
-        weight: 10,
-        direction: "higher",
-      },
-    ],
+    variant: "allStarClass",
+    metrics: MVP_STYLE_METRICS,
   },
   {
     id: "offensiveEngine",

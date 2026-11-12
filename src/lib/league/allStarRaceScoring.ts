@@ -1,24 +1,25 @@
 /**
  * All-Star race scoring — dedicated 40/30/20/10 model.
  *
- * Scores are computed against the full eligible league-wide population. The
- * two honor teams — First Team All-star and Second Team All-star — are then
- * selected from that single comparable ranking:
+ * Scores are computed against the full eligible league-wide population (both
+ * competition groups together, never separately normalized and concatenated).
+ * The JWRLCS All-Star Class is then selected from that single comparable
+ * ranking:
  *
  *  1. Score and sort the complete eligible population using full precision.
- *  2. Walk that ranking to select First Team, skipping candidates whose league
- *     team is already represented there, until five players are selected or
- *     the pool is exhausted.
- *  3. Remove only the selected First Team players.
- *  4. Walk the remaining ranking to select Second Team, using a fresh set of
- *     represented league teams.
+ *  2. Take the first ALL_STAR_CLASS_SIZE (20) players — the All-Star Class.
+ *     There is NO one-player-per-league-team restriction; multiple teammates
+ *     may appear together in either honor tier.
+ *  3. Derive the honor tiers from that same ordering:
+ *       - First Team All-JWRLCS  = positions 1–5
+ *       - Second Team All-JWRLCS = positions 6–10
+ *       - All-Star (no team)     = positions 11–20
  *
- * A player skipped for First Team because a teammate was selected remains
- * eligible for Second Team. Each honor team may contain at most one player
- * from each league team; a league team can have one player on First Team and a
- * different player on Second Team. An individual player cannot appear on both.
- * Players from both competition groups compete in the same selection pool —
- * there are no group quotas and no team is guaranteed a representative.
+ * The scoring calculation is separate from the recognition boundaries, so a
+ * later scoring update feeds the same structure without a selection-system
+ * rewrite. The ranking method and participation requirement are PROVISIONAL —
+ * the official formula is not finalized — so all selections are projected, not
+ * official awards.
  *
  * Component weights (sum to 100, centralized in awardRaceConfig):
  *  - 40% individual statistical performance (balanced scoring/playmaking/
@@ -39,7 +40,9 @@ import type {
 } from "@/lib/supabase/publicSnapshotTypes";
 import type { ActiveAwardDef } from "@/lib/league/awardRaceConfig";
 import {
-  ALL_STAR_SLOTS,
+  ALL_STAR_CLASS_SIZE,
+  ALL_STAR_FIRST_TEAM_SIZE,
+  ALL_STAR_SECOND_TEAM_SIZE,
   ALL_STAR_MIN_GAMES,
   ALL_STAR_MIN_SERIES,
   ALL_STAR_TEAM_WIN_CAP,
@@ -75,17 +78,18 @@ export { playerLeagueTeamId };
 export interface AllStarScored extends AwardCandidate {
   metrics: AllStarMetrics;
   /**
-   * Selection position within the honor team (1–5). First Team and Second
-   * Team each number from 1; this is a display position, not a Starter/
-   * Reserve designation.
+   * Recognition tier derived from the single league-wide ranking position:
+   *  - "first"  = positions 1–5 (First Team All-JWRLCS)
+   *  - "second" = positions 6–10 (Second Team All-JWRLCS)
+   *  - "class"  = positions 11–20 (All-Star, no team designation)
    */
-  selectionRole: "starter" | "reserve";
+  tier: "first" | "second" | "class";
 }
 
 /**
  * All-Star race result. Extends ActiveRaceResult, narrowing candidates to the
  * dedicated AllStarScored model (40/30/20/10 metrics). The producer guarantees
- * this invariant: the honor-team selectors only ever build AllStarScored
+ * this invariant: the All-Star Class selector only ever builds AllStarScored
  * candidates, so the panel may narrow without an unsafe cast.
  */
 export interface AllStarRaceResult extends ActiveRaceResult {
@@ -299,7 +303,7 @@ export function computeAllStarScores(
       games: m.games,
       series: m.series,
       metrics: m,
-      selectionRole: "starter" as const,
+      tier: "class" as const,
     };
   });
 
@@ -316,64 +320,50 @@ export function computeAllStarScores(
   return assignRanks(scored);
 }
 
-/* ── honor-team selection ─────────────────────────────────────────────────── */
+/* ── All-Star Class selection ──────────────────────────────────────────────── */
 
 /**
- * Walk a full-precision ranking and select up to `limit` players, skipping any
- * candidate whose league team is already represented in `representedTeams`.
- * `excludePlayers` removes candidates already selected to another honor team
- * (so a First-Team selection cannot also be selected to Second Team).
- *
- * Returns the selected candidates (in selection order) and the set of league
- * team ids that ended up represented. Selection searches beyond the initial
- * top `limit` to fill eligible places — a player skipped because a teammate
- * was already selected remains in the walk.
+ * Tier for a 1-based position within the All-Star Class:
+ *  - positions 1–5  → "first"  (First Team All-JWRLCS)
+ *  - positions 6–10 → "second" (Second Team All-JWRLCS)
+ *  - positions 11–20 → "class" (All-Star, no team designation)
  */
-export function selectHonorTeam(
-  ranked: AllStarScored[],
-  indexes: SnapshotIndexes,
-  limit: number,
-  representedTeams: Set<string>,
-  excludePlayers: Set<string>,
-): { selected: AllStarScored[]; represented: Set<string> } {
-  const represented = new Set(representedTeams);
-  const selected: AllStarScored[] = [];
-  for (const candidate of ranked) {
-    if (selected.length >= limit) break;
-    if (excludePlayers.has(candidate.playerId)) continue;
-    const teamId = playerLeagueTeamId(candidate.playerId, indexes);
-    // A player whose league team cannot be resolved cannot bypass the
-    // representation limit; treat an unresolved affiliation as its own
-    // singleton bucket so at most one such player is selected.
-    const bucket = teamId ?? `__unresolved__:${candidate.playerId}`;
-    if (represented.has(bucket)) continue;
-    represented.add(bucket);
-    selected.push({ ...candidate, selectionRole: "starter" });
-  }
-  return { selected, represented };
+function tierForPosition(position: number): AllStarScored["tier"] {
+  if (position <= ALL_STAR_FIRST_TEAM_SIZE) return "first";
+  if (position <= ALL_STAR_FIRST_TEAM_SIZE + ALL_STAR_SECOND_TEAM_SIZE)
+    return "second";
+  return "class";
 }
 
-/** Assign sequential selection positions (1-based) to the selected list. */
+/**
+ * Assign sequential 1-based positions and the derived recognition tier to the
+ * selected list. The tier follows directly from the single league-wide
+ * ranking position — it is NOT a separate selection pass.
+ */
 function withPositions(selected: AllStarScored[]): AllStarScored[] {
-  return selected.map((c, i) => ({
-    ...c,
-    selectionRole: i < 3 ? "starter" : "reserve",
-    rank: i + 1,
-  }));
+  return selected.map((c, i) => {
+    const position = i + 1;
+    return { ...c, tier: tierForPosition(position), rank: position };
+  });
 }
 
 /**
- * Compute one All-Star honor-team race (First or Second Team).
+ * Compute the JWRLCS All-Star Class race.
  *
- * Scores the full eligible league-wide population once. First Team walks the
- * ranking with a one-player-per-team cap. Second Team removes the First Team
- * selections and walks the remaining ranking with a fresh represented-teams
- * set. Five is a hard maximum per honor team, including when scores are tied.
+ * Scores the full eligible league-wide population once (both competition
+ * groups together, never separately normalized). The All-Star Class is the
+ * first ALL_STAR_CLASS_SIZE (20) players of that single ranking — there is NO
+ * one-player-per-league-team restriction, so multiple teammates may appear
+ * together in either honor tier. First Team (1–5) and Second Team (6–10) are
+ * derived from the same ordering; positions 11–20 are All-Stars without a team
+ * designation. Twenty is a hard maximum, including when scores are tied.
  *
- * `firstTeamPlayerIds` must be empty for the First Team award and the set of
- * First Team selected player ids for the Second Team award.
+ * The scoring calculation is separate from the recognition boundaries, so a
+ * later scoring update feeds the same structure without a selection-system
+ * rewrite. All selections are PROVISIONAL — the official ranking formula and
+ * participation requirement are not finalized.
  */
-export function computeHonorTeamRace(
+export function computeAllStarClassRace(
   award: ActiveAwardDef,
   _mvpAward: ActiveAwardDef,
   _metricsByPlayer: Map<string, PlayerAwardMetrics>,
@@ -381,7 +371,6 @@ export function computeHonorTeamRace(
   _qualifiesForAward: (m: PlayerAwardMetrics, a: ActiveAwardDef) => boolean,
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
-  firstTeamPlayerIds: Set<string>,
 ): AllStarRaceResult {
   const accs = buildAllStarAccumulators(snap, indexes);
   const allScored = computeAllStarScores(accs);
@@ -401,44 +390,29 @@ export function computeHonorTeamRace(
     };
   }
 
-  const { selected } = selectHonorTeam(
-    allScored,
-    indexes,
-    ALL_STAR_SLOTS,
-    new Set<string>(),
-    firstTeamPlayerIds,
-  );
-
-  const candidates = withPositions(selected);
+  const candidates = withPositions(allScored.slice(0, ALL_STAR_CLASS_SIZE));
 
   const cutoffScore =
-    candidates.length === ALL_STAR_SLOTS
-      ? candidates[ALL_STAR_SLOTS - 1].raceScore
+    candidates.length === ALL_STAR_CLASS_SIZE
+      ? candidates[ALL_STAR_CLASS_SIZE - 1].raceScore
       : null;
-  // A tie at the cutoff is disclosed: count remaining candidates (excluding
-  // those already selected to First Team) that share the cutoff score.
+  // A tie at the cutoff is disclosed (not expanded past the 20-player limit):
+  // count remaining candidates that share the cutoff score.
   const tiedAtCutoff =
     cutoffScore == null
       ? 0
       : allScored
-          .filter(
-            (r) =>
-              !firstTeamPlayerIds.has(r.playerId) &&
-              !candidates.some((c) => c.playerId === r.playerId),
-          )
+          .filter((r) => !candidates.some((c) => c.playerId === r.playerId))
           .filter((r) => Math.abs(r.raceScore - cutoffScore) < 1e-12).length;
 
   const status: ActiveRaceResult["status"] =
-    candidates.length >= ALL_STAR_SLOTS ? "active" : "developing";
-
-  const honorLabel =
-    award.honorTeam === "second" ? "Second Team" : "First Team";
+    candidates.length >= ALL_STAR_CLASS_SIZE ? "active" : "developing";
 
   const missingData =
-    candidates.length < ALL_STAR_SLOTS
-      ? `Limited field — ${candidates.length} selection${candidates.length === 1 ? "" : "s"} on ${honorLabel}. ${ALL_STAR_SLOTS - candidates.length} slot${ALL_STAR_SLOTS - candidates.length === 1 ? "" : "s"} remain awaiting an eligible player from an unrepresented league team.`
+    candidates.length < ALL_STAR_CLASS_SIZE
+      ? `Limited field — ${candidates.length} projected All-Star${candidates.length === 1 ? "" : "s"}. ${ALL_STAR_CLASS_SIZE - candidates.length} slot${ALL_STAR_CLASS_SIZE - candidates.length === 1 ? "" : "s"} remain awaiting an eligible player.`
       : tiedAtCutoff > 0
-        ? `Exact tie at the fifth slot — ${tiedAtCutoff} more candidate${tiedAtCutoff === 1 ? "" : "s"} share the cutoff score. Sample size (games) is the deterministic tiebreaker.`
+        ? `Exact tie at the 20th slot — ${tiedAtCutoff} more candidate${tiedAtCutoff === 1 ? "" : "s"} share the cutoff score. Sample size (games) is the deterministic tiebreaker.`
         : null;
 
   return {
@@ -456,10 +430,9 @@ export function computeHonorTeamRace(
 /* ── backwards-compatible entry (kept for the barrel / tests) ──────────────── */
 
 /**
- * Compute the full league-wide All-Star ranking (no selection limit, no
- * one-per-team cap). Kept as a public, testable entry point over the shared
- * eligible population. The honor-team races are produced by
- * `computeHonorTeamRace` above.
+ * Compute the full league-wide All-Star ranking (no selection limit). Kept as
+ * a public, testable entry point over the shared eligible population. The
+ * All-Star Class race is produced by `computeAllStarClassRace` above.
  */
 export function computeAllStarRace(
   award: ActiveAwardDef,
@@ -470,30 +443,13 @@ export function computeAllStarRace(
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
 ): AllStarRaceResult {
-  const accs = buildAllStarAccumulators(snap, indexes);
-  const allScored = computeAllStarScores(accs);
-  const eligibleCount = allScored.length;
-  if (eligibleCount === 0) {
-    return {
-      kind: "active",
-      award,
-      status: "developing",
-      candidates: [],
-      qualifiedCount: 0,
-      populationSize: 0,
-      tiedAtCutoff: 0,
-      missingData: `No player has met the minimum ${ALL_STAR_MIN_GAMES}-game / ${ALL_STAR_MIN_SERIES}-series requirement yet.`,
-    };
-  }
-  const candidates = withPositions(allScored.slice(0, ALL_STAR_SLOTS));
-  return {
-    kind: "active",
+  return computeAllStarClassRace(
     award,
-    status: candidates.length >= ALL_STAR_SLOTS ? "active" : "developing",
-    candidates,
-    qualifiedCount: allScored.length,
-    populationSize: eligibleCount,
-    tiedAtCutoff: 0,
-    missingData: null,
-  };
+    _mvpAward,
+    _metricsByPlayer,
+    _mvpPopulationSize,
+    _qualifiesForAward,
+    snap,
+    indexes,
+  );
 }

@@ -249,20 +249,18 @@ describe("Awards page integration", () => {
       screen.getByRole("heading", { name: /Season 8 Awards/i }),
     ).toBeInTheDocument();
 
-    // AwardRaceSection is mounted: All-Star Honors section + both panels.
+    // AwardRaceSection is mounted: All-Star Honors section + class panel.
     expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "First Team All-star" }),
+      screen.getByRole("heading", { name: "JWRLCS All-Star Class" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Second Team All-star" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("First Team All-JWRLCS")).toBeInTheDocument();
+    expect(screen.getByText("Second Team All-JWRLCS")).toBeInTheDocument();
 
-    // Representation rule + All-Star Game separation note present.
-    expect(
-      screen.getAllByText(/Maximum one player per league team/i).length,
-    ).toBeGreaterThan(0);
+    // Provisional notice + unrestricted All-Star Game draft explanation.
+    expect(screen.getByText(/provisional model/i)).toBeInTheDocument();
     expect(screen.getByText(/captain-led draft/i)).toBeInTheDocument();
+    expect(screen.getByText(/regardless of regular-season group/i)).toBeInTheDocument();
 
     // No NaN.
     expect(screen.queryByText(/NaN/)).toBeNull();

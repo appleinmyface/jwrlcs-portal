@@ -39,7 +39,7 @@ import {
   type AwardDef,
 } from "./awardRaceConfig";
 import { computeSecondManRace } from "./secondManRace";
-import { computeAllStarRace, computeHonorTeamRace } from "./allStarRace";
+import { computeAllStarClassRace } from "./allStarRace";
 import type { AllStarRaceResult } from "./allStarRace";
 import { computeSubstituteRace } from "./substituteRace";
 
@@ -518,45 +518,22 @@ export function computeAwardRaces(
   const mvpResult = computeActiveRace(mvpAward, metricsByPlayer);
   byId.set(mvpAward.id, mvpResult);
 
-  // Honor-team All-Star awards: First Team is computed first, then Second
-  // Team removes the First Team selections and walks the remaining ranking
-  // with a fresh one-player-per-team cap. Both honor teams draw from the same
-  // league-wide eligible population (no group quotas).
-  const firstTeamAward = ACTIVE_AWARDS.find((a) => a.id === "allStarFirstTeam");
-  const secondTeamAward = ACTIVE_AWARDS.find(
-    (a) => a.id === "allStarSecondTeam",
-  );
-  let firstTeamPlayerIds = new Set<string>();
-  if (firstTeamAward) {
-    const firstResult = computeHonorTeamRace(
-      firstTeamAward,
-      mvpAward,
-      metricsByPlayer,
-      mvpResult.populationSize,
-      qualifiesForAward,
-      snap,
-      indexes,
-      new Set<string>(),
-    );
-    byId.set(firstTeamAward.id, firstResult);
-    if (firstResult.kind === "active") {
-      firstTeamPlayerIds = new Set(
-        firstResult.candidates.map((c) => c.playerId),
-      );
-    }
-  }
-  if (secondTeamAward) {
+  // JWRLCS All-Star Class: one league-wide ranking, up to 20 projected
+  // All-Stars. First Team (1–5) and Second Team (6–10) are tiers derived from
+  // that same ordering; positions 11–20 are All-Stars without a team
+  // designation. There is no one-player-per-team restriction.
+  const allStarClassAward = ACTIVE_AWARDS.find((a) => a.id === "allStarClass");
+  if (allStarClassAward) {
     byId.set(
-      secondTeamAward.id,
-      computeHonorTeamRace(
-        secondTeamAward,
+      allStarClassAward.id,
+      computeAllStarClassRace(
+        allStarClassAward,
         mvpAward,
         metricsByPlayer,
         mvpResult.populationSize,
         qualifiesForAward,
         snap,
         indexes,
-        firstTeamPlayerIds,
       ),
     );
   }
@@ -578,22 +555,7 @@ export function computeAwardRaces(
       );
       continue;
     }
-    if (award.variant === "honorTeam") continue; // handled above
-    if (award.variant === "allStar") {
-      byId.set(
-        award.id,
-        computeAllStarRace(
-          award,
-          mvpAward,
-          metricsByPlayer,
-          mvpResult.populationSize,
-          qualifiesForAward,
-          snap,
-          indexes,
-        ),
-      );
-      continue;
-    }
+    if (award.variant === "allStarClass") continue; // handled above
     if (award.variant === "substitute") {
       byId.set(award.id, computeSubstituteRace(award, snap, indexes));
       continue;
