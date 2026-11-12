@@ -8,7 +8,7 @@
  *     longer an extra <td>, so header and body cell counts match.
  */
 import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { render, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { paginationLabel, paginateRows } from "@/lib/league/statsTableFilters";
 import { GroupStandingsTable } from "@/components/public/GroupStandingsTable";
@@ -292,7 +292,7 @@ describe("Playmaker/Defensive scoring disclosure uses effective weights", () => 
     const btn = container.querySelector(
       "button[aria-expanded='false']",
     ) as HTMLButtonElement | null;
-    btn?.click();
+    if (btn) fireEvent.click(btn);
     const openText = container.textContent ?? "";
     expect(openText).toContain("Demos / Game");
     expect(openText).toContain("5%");
@@ -316,7 +316,7 @@ describe("Playmaker/Defensive scoring disclosure uses effective weights", () => 
     const btn = container.querySelector(
       "button[aria-expanded='false']",
     ) as HTMLButtonElement | null;
-    btn?.click();
+    if (btn) fireEvent.click(btn);
     const text = container.textContent ?? "";
     // Fallback weights: 50/30/20, no Demos / Game row.
     expect(text).toContain("50%");
