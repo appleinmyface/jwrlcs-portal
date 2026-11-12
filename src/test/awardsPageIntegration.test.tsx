@@ -249,8 +249,7 @@ describe("Awards page integration", () => {
       screen.getByRole("heading", { name: /Season 8 Awards/i }),
     ).toBeInTheDocument();
 
-    // AwardRaceSection is mounted: All-Star Honors section + class panel.
-    expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
+    // AwardRaceSection is mounted: All-Star Class panel with honor tiers.
     expect(
       screen.getByRole("heading", { name: "JWRLCS All-Star Class" }),
     ).toBeInTheDocument();

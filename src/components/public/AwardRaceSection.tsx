@@ -41,7 +41,7 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from "@/components/ui/accordion";
-import { Info, Trophy, Star } from "lucide-react";
+import { Info, Trophy } from "lucide-react";
 
 export interface AwardRaceSectionProps {
   snapshot: PublicSnapshot;
@@ -172,68 +172,20 @@ function AllStarSelections({
     .filter((r): r is ActiveRaceResult => r != null && r.kind === "active");
   if (panels.length === 0) return null;
 
+  // Render full-width — AllStarPanel manages its own internal layout
+  // (First Team + Second Team side by side, All-Star class 11–20 below in a
+  // two-column grid). Do NOT wrap it in a half-width grid column.
   return (
-    <section aria-labelledby="allstar-selections-title" className="space-y-3">
-      <div className="flex items-center gap-2">
-        <span
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
-          style={
-            {
-              backgroundColor: "hsl(var(--gold) / 0.15)",
-              color: "hsl(var(--gold))",
-            } as React.CSSProperties
-          }
-        >
-          <Star className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <div>
-          <h2
-            id="allstar-selections-title"
-            className="text-display text-lg font-bold text-foreground"
-          >
-            All-Star Honors
-          </h2>
-          <p className="text-xs text-muted">
-            JWRLCS All-Star Class — up to twenty league-wide projected
-            All-Stars from one ranking. Positions 1–5 are also First Team
-            All-JWRLCS; 6–10 are also Second Team All-JWRLCS; 11–20 are
-            All-Stars without a team designation. There is no
-            one-player-per-league-team restriction. These are projected
-            selections under the current provisional model — the official
-            ranking formula and participation requirement are not finalized.
-          </p>
-        </div>
-      </div>
-      <div className="grid grid-cols-1 gap-4 px-4 sm:grid-cols-2 sm:px-4 lg:gap-5">
-        {panels.map((result) => (
-          <AllStarPanel
-            key={result.award.id}
-            result={result}
-            metricsByPlayer={metricsByPlayer}
-            indexes={indexes}
-          />
-        ))}
-      </div>
-      <AllStarGameNote />
-    </section>
-  );
-}
-
-/* ── All-Star Game separation note ── */
-
-function AllStarGameNote() {
-  return (
-    <p className="rounded-lg border border-border bg-card-2/30 px-3 py-2 text-[11px] leading-relaxed text-muted">
-      The All-Star Game is a separate event from these honors. Its rosters are
-      chosen through a captain-led draft: the highest-ranked selected All-Star
-      from Group A becomes one captain and the highest-ranked selected All-Star
-      from Group B becomes the other. Captains are automatically placed on
-      their own teams and alternate picks from the remaining eligible All-Star
-      pool; players may be drafted regardless of regular-season group. First
-      and Second Team honors do not grant an automatic All-Star Game roster
-      position. The interactive draft, roster size, and first-pick procedure
-      remain separate work.
-    </p>
+    <div className="flex flex-col gap-4">
+      {panels.map((result) => (
+        <AllStarPanel
+          key={result.award.id}
+          result={result}
+          metricsByPlayer={metricsByPlayer}
+          indexes={indexes}
+        />
+      ))}
+    </div>
   );
 }
 

@@ -234,10 +234,7 @@ describe("AwardRaceSection — All-Star Class panel mounted", () => {
       </MemoryRouter>,
     );
 
-    // Section heading.
-    expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
-
-    // Panel title (JWRLCS All-Star Class).
+    // Section heading (JWRLCS All-Star Class).
     expect(
       screen.getByRole("heading", { name: "JWRLCS All-Star Class" }),
     ).toBeInTheDocument();
@@ -245,7 +242,7 @@ describe("AwardRaceSection — All-Star Class panel mounted", () => {
     // Tier sub-headings.
     expect(screen.getByText("First Team All-JWRLCS")).toBeInTheDocument();
     expect(screen.getByText("Second Team All-JWRLCS")).toBeInTheDocument();
-    expect(screen.getByText("All-Star Class")).toBeInTheDocument();
+    expect(screen.getByText("JWRLCS All-Stars")).toBeInTheDocument();
 
     // Player profile links are present (player names link to /players/:slug).
     const playerLinks = screen.getAllByRole("link", { name: /^[AB]\d+$/ });
@@ -280,7 +277,9 @@ describe("AwardRaceSection — All-Star Class panel mounted", () => {
         <AwardRaceSection snapshot={snap} indexes={indexes} />
       </MemoryRouter>,
     );
-    expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "JWRLCS All-Star Class" }),
+    ).toBeInTheDocument();
     expect(
       screen.getAllByText(/Awaiting eligible player/i).length,
     ).toBeGreaterThan(0);
