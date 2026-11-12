@@ -59,14 +59,15 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
   const featured = races.get(featuredId);
 
   // The four other live races, in the configured display order. All-Star
-  // awards render in their own dedicated section below the MVP card.
+  // honor-team awards (First/Second Team) render in their own dedicated
+  // section below the MVP card.
   const otherLiveIds: AwardId[] = ACTIVE_AWARDS.filter(
-    (a) => a.id !== featuredId && a.variant !== "allStar",
+    (a) => a.id !== featuredId && a.variant !== "honorTeam",
   ).map((a) => a.id);
 
-  // All-Star panels (Group A + Group B), in configured order.
+  // All-Star honor-team panels (First Team + Second Team), in configured order.
   const allStarIds: AwardId[] = ACTIVE_AWARDS.filter(
-    (a) => a.variant === "allStar",
+    (a) => a.variant === "honorTeam",
   ).map((a) => a.id);
 
   return (
@@ -105,10 +106,10 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
         />
       )}
 
-      {/* All-Star Selections — two five-player group panels, immediately below
-          the featured MVP. Live projections from published regular-season
-          results. Desktop: balanced side-by-side; mobile: stacked with
-          ≥16px gutters. */}
+      {/* All-Star Honors — First Team and Second Team panels, immediately
+          below the featured MVP. League-wide season honors (not the All-Star
+          Game roster). Live projections from published regular-season results.
+          Desktop: balanced side-by-side; mobile: stacked with ≥16px gutters. */}
       <AllStarSelections
         allStarIds={allStarIds}
         races={races}
@@ -150,7 +151,7 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
   );
 }
 
-/* ── All-Star selections section (two group panels) ── */
+/* ── All-Star honors section (First Team + Second Team panels) ── */
 
 function AllStarSelections({
   allStarIds,
@@ -190,12 +191,13 @@ function AllStarSelections({
             id="allstar-selections-title"
             className="text-display text-lg font-bold text-foreground"
           >
-            All-Star Selections
+            All-Star Honors
           </h2>
           <p className="text-xs text-muted">
-            The projected All-Star game roster — five eligible players per group
-            (three Starters, two Reserves) by the dedicated All-Star race score.
-            Live projections that update with published results.
+            League-wide season honors — up to five players on First Team and
+            five more on Second Team by the dedicated All-Star race score, with
+            a maximum of one player per league team on each honor team. These
+            are projected selections, not finalized official awards.
           </p>
         </div>
       </div>
@@ -209,7 +211,20 @@ function AllStarSelections({
           />
         ))}
       </div>
+      <AllStarGameNote />
     </section>
+  );
+}
+
+/* ── All-Star Game separation note ── */
+
+function AllStarGameNote() {
+  return (
+    <p className="rounded-lg border border-border bg-card-2/30 px-3 py-2 text-[11px] leading-relaxed text-muted">
+      All-Star Game rosters are chosen separately through a captain-led draft
+      within each competition group. First/Second Team honors do not grant an
+      automatic All-Star Game roster position.
+    </p>
   );
 }
 

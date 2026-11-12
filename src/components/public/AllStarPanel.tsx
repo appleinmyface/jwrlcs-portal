@@ -1,21 +1,23 @@
 /**
- * AllStarPanel — one five-player All-Star group panel for the Awards Race tab.
+ * AllStarPanel — one All-Star honor-team panel (First or Second Team).
  *
- * Renders the top ALL_STAR_SLOTS (5) eligible players in a group — three
- * Starters (positions 1–3) and two Reserves (positions 4–5) — each with:
- *  - Starter/Reserve designation + selection position.
+ * Renders the selected honor-team members — up to ALL_STAR_SLOTS (5) eligible
+ * players league-wide, at most one per league team — each with:
+ *  - Selection position (1–5).
  *  - Player name linked to their profile.
- *  - Team name + logo.
+ *  - Team name + logo linked to the team profile.
  *  - All-Star race score labelled out of 100 (never a raw stat).
- *  - Games and series played + three supporting statistics.
+ *  - Games and series played + supporting statistics.
  *  - A short, data-based explanation generated from the player's real
  *    calculated strengths (never hardcoded names/numbers).
  *
- * Multiple players from the same league team may qualify; no team is
- * guaranteed a representative. Fewer than five qualifiers are shown honestly
- * with "Awaiting eligible player" slots. A tie at the fifth slot is disclosed.
- * Includes a compact "How selections work" expansion with the scoring source,
- * component weights, eligibility rules, season scope, and tie handling.
+ * First Team receives stronger visual emphasis (filled gold accent) while
+ * Second Team stays consistent and readable. Fewer than five selections are
+ * shown honestly with "Awaiting eligible player" slots and an explanation of
+ * the unfilled places; eligibility is never lowered to fill the panel. A tie
+ * at the fifth slot is disclosed. Includes a compact "How selections work"
+ * expansion with the scoring source, component weights, eligibility rules,
+ * season scope, and tie handling.
  *
  * Desktop: two balanced panels side by side (rendered by the parent grid).
  * Mobile: stacked panels with ≥16px page gutters, accessible profile links,
@@ -38,7 +40,6 @@ import {
 } from "@/lib/league/awardRace";
 import {
   ALL_STAR_SLOTS as CFG_SLOTS,
-  ALL_STAR_STARTER_SLOTS,
   ALL_STAR_WEIGHTS,
   ALL_STAR_TEAM_WIN_CAP,
 } from "@/lib/league/awardRaceConfig";
@@ -65,19 +66,22 @@ export function AllStarPanel({
   indexes,
 }: AllStarPanelProps) {
   const { award } = result;
-  const groupCode = award.groupCode ?? "?";
   // The All-Star race result carries AllStarScored candidates (with the
   // dedicated 40/30/20/10 metrics) at runtime; it flows through the shared
   // AwardRaceResult map as ActiveRaceResult, so narrow it once here.
   const starResult = result as AllStarRaceResult;
   const filled = starResult.candidates;
   const slots = Math.max(ALL_STAR_SLOTS, filled.length);
+  const isFirst = award.honorTeam === "first";
   void metricsByPlayer;
 
   return (
     <section
       aria-labelledby={`allstar-${award.id}-title`}
-      className="surface-card flex flex-col overflow-hidden p-4 sm:p-5"
+      className={cn(
+        "surface-card flex flex-col overflow-hidden p-4 sm:p-5",
+        isFirst && "ring-1 ring-[hsl(var(--gold)/0.45)]",
+      )}
     >
       <header className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -86,19 +90,22 @@ export function AllStarPanel({
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
               style={
                 {
-                  backgroundColor: "hsl(var(--gold) / 0.15)",
+                  backgroundColor: isFirst
+                    ? "hsl(var(--gold) / 0.22)"
+                    : "hsl(var(--gold) / 0.12)",
                   color: "hsl(var(--gold))",
                 } as React.CSSProperties
               }
             >
-              <Star className="h-3 w-3" aria-hidden="true" /> Group {groupCode}
+              <Star className="h-3 w-3" aria-hidden="true" />{" "}
+              {isFirst ? "First Team" : "Second Team"}
             </span>
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
               <span
                 className="h-1.5 w-1.5 rounded-full bg-primary"
                 aria-hidden="true"
               />
-              Live projections
+              Projected selections
             </span>
           </div>
           <h3
@@ -108,18 +115,19 @@ export function AllStarPanel({
             {award.name}
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            Top {ALL_STAR_SLOTS} eligible players · {filled.length} qualified so
-            far
+            Up to {ALL_STAR_SLOTS} league-wide selections · {filled.length}{" "}
+            selected so far
           </p>
           <p className="mt-1.5 text-[11px] font-medium text-foreground/80">
-            Five players per group — three Starters, two Reserves.
+            Five selections per honor team. Maximum one player per league team
+            on each honor team. A player cannot be selected to both.
           </p>
         </div>
       </header>
 
-      {/* Starters (positions 1–3) */}
+      {/* Selections (positions 1–5) */}
       <ol className="flex flex-col gap-2">
-        {Array.from({ length: ALL_STAR_STARTER_SLOTS }).map((_, i) => {
+        {Array.from({ length: slots }).map((_, i) => {
           const candidate = filled[i];
           if (!candidate) {
             return <EmptySlot key={`empty-${i}`} position={i + 1} />;
@@ -130,38 +138,11 @@ export function AllStarPanel({
               position={i + 1}
               candidate={candidate}
               indexes={indexes}
+              isFirst={isFirst}
             />
           );
         })}
       </ol>
-
-      {/* Reserves (positions 4–5) */}
-      {slots > ALL_STAR_STARTER_SLOTS && (
-        <>
-          <p className="mt-3 mb-1 text-[10px] font-bold uppercase tracking-wide text-muted">
-            Reserves
-          </p>
-          <ol className="flex flex-col gap-2">
-            {Array.from({
-              length: Math.max(0, slots - ALL_STAR_STARTER_SLOTS),
-            }).map((_, j) => {
-              const i = ALL_STAR_STARTER_SLOTS + j;
-              const candidate = filled[i];
-              if (!candidate) {
-                return <EmptySlot key={`empty-${i}`} position={i + 1} />;
-              }
-              return (
-                <AllStarRow
-                  key={candidate.playerId}
-                  position={i + 1}
-                  candidate={candidate}
-                  indexes={indexes}
-                />
-              );
-            })}
-          </ol>
-        </>
-      )}
 
       {result.missingData && (
         <p className="mt-2.5 text-[11px] leading-relaxed text-foreground/80">
@@ -188,7 +169,7 @@ function EmptySlot({ position }: { position: number }) {
         {position}
       </span>
       <span className="text-[11px] italic text-muted">
-        Awaiting eligible player
+        Awaiting eligible player from an unrepresented league team
       </span>
     </li>
   );
@@ -200,10 +181,12 @@ function AllStarRow({
   position,
   candidate,
   indexes,
+  isFirst,
 }: {
   position: number;
   candidate: AllStarScored;
   indexes: SnapshotIndexes;
+  isFirst: boolean;
 }) {
   const m = candidate.metrics;
   const slug = playerSlug(candidate.playerId, indexes);
@@ -211,7 +194,6 @@ function AllStarRow({
   const teamSlug = teamSlugForSeasonTeam(teamId, indexes) ?? undefined;
   const teamName = teamNameForSeasonTeam(teamId, indexes);
   const name = indexes.playersById.get(candidate.playerId)?.display_name ?? "—";
-  const isStarter = candidate.selectionRole === "starter";
   const explanation = buildAllStarExplanation(candidate);
 
   return (
@@ -221,7 +203,9 @@ function AllStarRow({
           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs font-bold tnum"
           style={
             {
-              backgroundColor: "hsl(var(--gold) / 0.18)",
+              backgroundColor: isFirst
+                ? "hsl(var(--gold) / 0.25)"
+                : "hsl(var(--gold) / 0.15)",
               color: "hsl(var(--gold))",
             } as React.CSSProperties
           }
@@ -265,7 +249,7 @@ function AllStarRow({
             <span className="text-[9px] font-normal text-muted"> /100</span>
           </p>
           <p className="text-[9px] uppercase tracking-wide text-muted">
-            All-Star score
+            Race score
           </p>
         </div>
       </div>
@@ -297,10 +281,10 @@ function AllStarRow({
         <span
           className={cn(
             "inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
-            isStarter ? "bg-primary/15 text-primary" : "bg-card-2 text-muted",
+            isFirst ? "bg-primary/15 text-primary" : "bg-card-2 text-muted",
           )}
         >
-          {isStarter ? "Starter" : "Reserve"}
+          {isFirst ? "First Team" : "Second Team"}
         </span>
       </div>
       <p className="text-[11px] leading-relaxed text-muted">{explanation}</p>
@@ -370,15 +354,28 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
           className="mt-2 rounded-lg border border-border bg-card-2/60 p-3 text-[11px] leading-relaxed text-muted"
         >
           <p className="mb-1.5 font-semibold text-foreground/90">
+            Selection rules
+          </p>
+          <p className="mb-2">
+            Five selections per honor team. Maximum one player per league team
+            on each honor team. A player cannot be selected to both. Players
+            from both competition groups compete in the same league-wide
+            selection pool — there are no group quotas and no team is guaranteed
+            a representative. Five is a hard maximum per honor team, including
+            when scores are tied.
+          </p>
+          <p className="mb-1.5 font-semibold text-foreground/90">
             Scoring source
           </p>
           <p className="mb-2">
             All-Star race score uses a DEDICATED 40/30/20/10 model — not the MVP
             model. Scores are computed against the full eligible league-wide
-            population, then the top {ALL_STAR_SLOTS} in this group are
-            selected: positions 1–3 are Starters, positions 4–5 are Reserves.
-            Multiple players from the same league team may qualify; no team is
-            guaranteed a representative.
+            population (both groups together), then First Team is selected by
+            walking the ranking and skipping candidates whose league team is
+            already represented. Second Team removes the First Team selections
+            and walks the remaining ranking with a fresh one-per-team cap. A
+            player skipped for First Team because a teammate was selected
+            remains eligible for Second Team.
           </p>
           <p className="mb-1.5 font-semibold text-foreground/90">
             Component weights (sum to 100)
@@ -410,7 +407,7 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             </li>
           </ul>
           <p className="mb-1.5 font-semibold text-foreground/90">
-            Eligibility &amp; scope
+            Eligibility & scope
           </p>
           <p className="mb-2">
             Eligibility requires ≥{award.minGames} games across ≥
@@ -418,11 +415,11 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             regular-season games count; playoffs, exhibitions, drafts, and
             spectators are excluded. Approved manual and corrected statistics
             are included. Historical team attribution follows each stat
-            row&rsquo;s season team; group membership follows the selected
-            season&rsquo;s authoritative roster — a player occupies exactly one
-            group. Missing optional data (e.g. demolitions) never disqualifies
-            an otherwise eligible player and genuine zero is kept separate from
-            unknown.
+            row&rsquo;s season team; current league-team affiliation (for the
+            one-per-team cap) follows the selected season&rsquo;s authoritative
+            roster — a player occupies exactly one league team. Missing optional
+            data (e.g. demolitions) never disqualifies an otherwise eligible
+            player and genuine zero is kept separate from unknown.
           </p>
           <p className="mb-1.5 font-semibold text-foreground/90">
             Tie handling
@@ -432,8 +429,9 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             tie at the fifth slot is broken deterministically by score, then
             sample size (games), then a stable id order; an exact statistical
             tie is disclosed rather than presented as a performance advantage.
-            If fewer than {ALL_STAR_SLOTS} players qualify, the remaining slots
-            show &ldquo;Awaiting eligible player&rdquo; — eligibility is never
+            If fewer than {ALL_STAR_SLOTS} eligible selections are available
+            from unrepresented league teams, the remaining slots show
+            &ldquo;Awaiting eligible player&rdquo; — eligibility is never
             lowered to fill the panel.
           </p>
         </div>

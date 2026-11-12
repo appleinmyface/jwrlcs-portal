@@ -78,14 +78,17 @@ export interface ActiveAwardDef {
   accent: string;
   /**
    * Result shape the UI renders. Defaults to "candidate" (a ranked list).
-   * "allStar" selects the top N per group; "teamOffense"/"teamDefense" rank
-   * teams by the shared offensive/defensive rating model.
+   * "allStar" selects the top N per group; "honorTeam" selects league-wide
+   * First/Second Team All-Star honors with a one-player-per-team cap;
+   * "teamOffense"/"teamDefense" rank teams by the shared offensive/defensive
+   * rating model.
    */
   variant?: ActiveAwardKind;
   /**
-   * For All-Star awards: the group code this panel selects from ("A" | "B").
+   * For honor-team All-Star awards: which honor team this panel selects
+   * ("first" | "second"). First Team has stronger visual emphasis.
    */
-  groupCode?: "A" | "B";
+  honorTeam?: "first" | "second";
 }
 
 /** An informational award card — no automated ranking is fabricated. */
@@ -102,8 +105,8 @@ export interface InformationalAwardDef {
 
 export type AwardId =
   | "regularSeasonMvp"
-  | "allStarGroupA"
-  | "allStarGroupB"
+  | "allStarFirstTeam"
+  | "allStarSecondTeam"
   | "offensiveTeamOfSeason"
   | "defensiveTeamOfSeason"
   | "offensiveEngine"
@@ -121,24 +124,34 @@ export type AwardDef = ActiveAwardDef | InformationalAwardDef;
 
 /**
  * The kind of result an active award produces. Most awards return a ranked
- * candidate list; All-Star and team-award variants expose typed facets (group,
- * offensive/defensive) that the UI renders into panels.
+ * candidate list; All-Star and team-award variants expose typed facets
+ * (offensive/defensive) that the UI renders into panels. "honorTeam" selects
+ * league-wide First/Second Team All-Star honors with a one-player-per-team cap.
  */
 export type ActiveAwardKind =
-  "candidate" | "allStar" | "teamOffense" | "teamDefense" | "substitute";
+  | "candidate" | "allStar" | "honorTeam" | "teamOffense" | "teamDefense" | "substitute";
 
 /** Bump when any definition changes. */
-export const AWARD_RACE_VERSION = "2026-11-10-v2";
+export const AWARD_RACE_VERSION = "2026-11-12-v1";
 
 /** The featured award shown as the large card at the top of the race. */
 export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
 
 /**
- * Number of players selected per All-Star group panel (the projected All-Star
- * game roster). Each group selects the top five eligible players by their
- * All-Star race score: positions 1–3 are Starters, positions 4–5 are Reserves.
+ * Number of selections per All-Star honor team. First Team All-Star and
+ * Second Team All-Star each select up to this many eligible players
+ * league-wide. Five is a hard maximum per honor team, including when scores
+ * are tied.
  */
 export const ALL_STAR_SLOTS = 5;
+
+/**
+ * Maximum number of distinct league teams that may be represented on one
+ * honor team. At most one player from each league team may appear on a given
+ * honor team; a league team may have one player on First Team and a different
+ * player on Second Team.
+ */
+export const ALL_STAR_MAX_TEAMS_PER_HONOR = 5;
 
 /** All-Star Starter slots (positions 1–3 within a group). */
 export const ALL_STAR_STARTER_SLOTS = 3;
@@ -319,16 +332,16 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     ],
   },
   {
-    id: "allStarGroupA",
+    id: "allStarFirstTeam",
     status: "active",
-    name: "Group A All-Stars",
+    name: "First Team All-star",
     description:
-      "The top five eligible Group A players by the dedicated All-Star race score — three Starters and two Reserves. Live projections from published regular-season results.",
-    accent: "AS",
+      "Up to five league-wide season honors by the dedicated All-star race score. Maximum one player per league team. Live projections from published regular-season results.",
+    accent: "1ST",
     minGames: ALL_STAR_MIN_GAMES,
     minSeries: ALL_STAR_MIN_SERIES,
-    variant: "allStar",
-    groupCode: "A",
+    variant: "honorTeam",
+    honorTeam: "first",
     metrics: [
       {
         key: "goalsPerGame",
@@ -376,16 +389,16 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     ],
   },
   {
-    id: "allStarGroupB",
+    id: "allStarSecondTeam",
     status: "active",
-    name: "Group B All-Stars",
+    name: "Second Team All-star",
     description:
-      "The top five eligible Group B players by the dedicated All-Star race score — three Starters and two Reserves. Live projections from published regular-season results.",
-    accent: "AS",
+      "Up to five additional league-wide season honors by the dedicated All-star race score. Maximum one player per league team; a player cannot be selected to both teams. Live projections from published regular-season results.",
+    accent: "2ND",
     minGames: ALL_STAR_MIN_GAMES,
     minSeries: ALL_STAR_MIN_SERIES,
-    variant: "allStar",
-    groupCode: "B",
+    variant: "honorTeam",
+    honorTeam: "second",
     metrics: [
       {
         key: "goalsPerGame",

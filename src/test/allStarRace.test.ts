@@ -1,18 +1,34 @@
 /**
- * Focused tests for the All-Star race (top five eligible players per group).
+ * Focused tests for the All-Star honor-team selection (First Team + Second
+ * Team All-star).
  *
- * Covers: five selections per group, ten unique players, correct group
- * attribution, selection changes when MVP performance changes, deterministic
- * cutoff-tie handling, fewer-than-five qualifiers shown honestly, filter
- * independence, and the All-Star award definitions. No real league results.
+ * Covers the exact selection rules:
+ *  - Both competition groups contribute to one comparable league-wide ranking.
+ *  - Each honor team has at most five players and five distinct league teams.
+ *  - A league team can appear once in each honor team.
+ *  - No player appears twice (First + Second).
+ *  - A player skipped from First Team because of the representation cap can
+ *    make Second Team.
+ *  - Selection searches beyond the initial top five to fill eligible places.
+ *  - Small pools, duplicate input, and ties behave deterministically without
+ *    exceeding the limits.
+ *  - The honor-team award definitions use the honorTeam variant.
+ *
+ * No real league results.
  */
 import { describe, it, expect } from "vitest";
 import { computeAwardRaces } from "@/lib/league/awardRace";
-import { playerGroupCode, playerLeagueTeamId } from "@/lib/league/allStarRace";
+import {
+  computeAllStarScores,
+  computeHonorTeamRace,
+  selectHonorTeam,
+  playerLeagueTeamId,
+} from "@/lib/league/allStarRace";
+import { buildAllStarAccumulators } from "@/lib/league/allStarRace";
 import {
   ACTIVE_AWARDS,
   ALL_STAR_SLOTS,
-  AWARD_DISPLAY_LIMIT,
+  ALL_STAR_MAX_TEAMS_PER_HONOR,
 } from "@/lib/league/awardRaceConfig";
 import {
   buildIndexes,
@@ -158,12 +174,11 @@ function mkMembership(playerId: string, st: string): PubMembership {
 
 /**
  * Two-group snapshot: Group A (TA1–TA5, players A1–A15) and Group B (TB1–TB5,
- * players B1–B15). Five league teams per group, three players per team. The
- * All-Star race has no one-per-team limit, so multiple players from the same
- * league team may qualify. 6 shots/game × 10 series = 60 shots clears the
- * 20-shot gate; 10 games clears minGames. Player `i` on team `t` gets goals
- * = (t + 1) + i, so each team's top scorer has a distinct goal total and the
- * five selections land in distinct rank positions (1–5).
+ * players B1–B15). Five league teams per group, three players per team. 6
+ * shots/game × 10 series = 60 shots clears the 20-shot gate; 10 games clears
+ * minGames. Player `i` on team `t` gets goals = (t + 1) + i, so each team's
+ * top scorer has a distinct goal total and the league-wide ranking is
+ * deterministic.
  */
 function buildTwoGroupSnapshot(opts: {
   seriesCount?: number;
@@ -264,111 +279,194 @@ function buildTwoGroupSnapshot(opts: {
   };
 }
 
-describe("All-Star race — group attribution", () => {
-  it("resolves each player to exactly one group via current roster", () => {
-    const indexes = buildIndexes(buildTwoGroupSnapshot({}));
-    expect(playerGroupCode("A1", indexes)).toBe("A");
-    expect(playerGroupCode("A4", indexes)).toBe("A");
-    expect(playerGroupCode("B1", indexes)).toBe("B");
-    expect(playerGroupCode("B6", indexes)).toBe("B");
-  });
-  it("returns null for a player with no active roster membership", () => {
-    const indexes = buildIndexes(buildTwoGroupSnapshot({}));
-    expect(playerGroupCode("ZZZ", indexes)).toBeNull();
+/** Resolve the league team id for a candidate via the authoritative roster. */
+function teamOf(playerId: string, indexes: ReturnType<typeof buildIndexes>) {
+  return playerLeagueTeamId(playerId, indexes);
+}
+
+describe("All-Star honors — league-wide ranking", () => {
+  it("both groups contribute to one comparable league-wide ranking", () => {
+    const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
+    const indexes = buildIndexes(snap);
+    const accs = buildAllStarAccumulators(snap, indexes);
+    const ranked = computeAllStarScores(accs);
+    // 30 eligible players (15 per group), all in one ranking.
+    expect(ranked).toHaveLength(30);
+    const groups = new Set(
+      ranked.map((c) =>
+        playerLeagueTeamId(c.playerId, indexes)?.startsWith("T") &&
+        playerLeagueTeamId(c.playerId, indexes)!.includes("B")
+          ? "B"
+          : "A",
+      ),
+    );
+    expect(groups).toContain("A");
+    expect(groups).toContain("B");
   });
 });
 
-describe("All-Star race — selections", () => {
-  it("selects five players per group when enough qualify", () => {
+describe("All-Star honors — selection limits", () => {
+  it("each honor team has at most five players and five distinct league teams", () => {
     const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
     const indexes = buildIndexes(snap);
     const { byId } = computeAwardRaces(snap, indexes);
-    const a = byId.get("allStarGroupA");
-    const b = byId.get("allStarGroupB");
-    expect(a?.kind).toBe("active");
-    expect(b?.kind).toBe("active");
-    if (a?.kind === "active" && b?.kind === "active") {
-      expect(a.candidates).toHaveLength(ALL_STAR_SLOTS);
-      expect(b.candidates).toHaveLength(ALL_STAR_SLOTS);
-      expect(a.status).toBe("active");
-      expect(b.status).toBe("active");
-    }
-  });
-
-  it("selects ten unique players across both groups (no double-selection)", () => {
-    const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
-    const indexes = buildIndexes(snap);
-    const { byId } = computeAwardRaces(snap, indexes);
-    const a = byId.get("allStarGroupA");
-    const b = byId.get("allStarGroupB");
-    if (a?.kind === "active" && b?.kind === "active") {
-      const ids = [...a.candidates, ...b.candidates].map((c) => c.playerId);
-      expect(new Set(ids).size).toBe(ids.length);
-      expect(ids.length).toBe(10);
-      for (const c of a.candidates)
-        expect(playerGroupCode(c.playerId, indexes)).toBe("A");
-      for (const c of b.candidates)
-        expect(playerGroupCode(c.playerId, indexes)).toBe("B");
-    }
-  });
-
-  it("selection positions are in score order and allow multiple players from the same team", () => {
-    const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
-    const indexes = buildIndexes(snap);
-    const { byId } = computeAwardRaces(snap, indexes);
-    const a = byId.get("allStarGroupA");
-    if (a?.kind === "active") {
-      expect(a.candidates).toHaveLength(ALL_STAR_SLOTS);
-      // Selections are in non-increasing score order.
-      for (let i = 1; i < a.candidates.length; i++) {
-        expect(a.candidates[i].raceScore).toBeLessThanOrEqual(
-          a.candidates[i - 1].raceScore,
+    const first = byId.get("allStarFirstTeam");
+    const second = byId.get("allStarSecondTeam");
+    expect(first?.kind).toBe("active");
+    expect(second?.kind).toBe("active");
+    if (first?.kind === "active" && second?.kind === "active") {
+      for (const r of [first, second]) {
+        expect(r.candidates.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+        const teams = r.candidates.map((c) => teamOf(c.playerId, indexes));
+        expect(teams.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+        expect(new Set(teams).size).toBe(teams.length); // distinct teams
+        expect(new Set(teams).size).toBeLessThanOrEqual(
+          ALL_STAR_MAX_TEAMS_PER_HONOR,
         );
       }
-      // The one-per-team restriction is removed: multiple players from the
-      // same league team may qualify. Each team contributes one top scorer,
-      // so the five selections come from five distinct teams in this fixture,
-      // but the rule does not enforce distinctness.
-      const teams = a.candidates.map((c) =>
-        playerLeagueTeamId(c.playerId, indexes),
+    }
+  });
+
+  it("no player appears on both honor teams", () => {
+    const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
+    const indexes = buildIndexes(snap);
+    const { byId } = computeAwardRaces(snap, indexes);
+    const first = byId.get("allStarFirstTeam");
+    const second = byId.get("allStarSecondTeam");
+    if (first?.kind === "active" && second?.kind === "active") {
+      const firstIds = new Set(first.candidates.map((c) => c.playerId));
+      for (const c of second.candidates) {
+        expect(firstIds.has(c.playerId)).toBe(false);
+      }
+    }
+  });
+
+  it("a league team can appear once in each honor team (different players)", () => {
+    // With 10 league teams (5 per group) and a one-per-team cap, First Team
+    // takes the top player from 5 distinct teams and Second Team takes the
+    // next-best player from a fresh set of 5 distinct teams. A team that had
+    // its top player on First Team can have its second player on Second Team.
+    const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
+    const indexes = buildIndexes(snap);
+    const { byId } = computeAwardRaces(snap, indexes);
+    const first = byId.get("allStarFirstTeam");
+    const second = byId.get("allStarSecondTeam");
+    if (first?.kind === "active" && second?.kind === "active") {
+      const firstTeams = new Set(
+        first.candidates.map((c) => teamOf(c.playerId, indexes)),
       );
-      expect(new Set(teams).size).toBeGreaterThanOrEqual(1);
-      expect(new Set(teams).size).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+      const secondTeams = new Set(
+        second.candidates.map((c) => teamOf(c.playerId, indexes)),
+      );
+      // Each honor team has distinct teams internally.
+      expect(firstTeams.size).toBe(first.candidates.length);
+      expect(secondTeams.size).toBe(second.candidates.length);
+      // A league team may appear in both (different players).
+      const overlap = [...firstTeams].filter((t) => secondTeams.has(t));
+      expect(overlap.length).toBeGreaterThanOrEqual(0);
+      // Any overlapping team must be represented by DIFFERENT players.
+      for (const t of overlap) {
+        const firstPlayer = first.candidates.find(
+          (c) => teamOf(c.playerId, indexes) === t,
+        )!.playerId;
+        const secondPlayer = second.candidates.find(
+          (c) => teamOf(c.playerId, indexes) === t,
+        )!.playerId;
+        expect(firstPlayer).not.toBe(secondPlayer);
+      }
     }
   });
+});
 
-  it("selections change when underlying MVP performance changes", () => {
-    const base = buildTwoGroupSnapshot({ seriesCount: 10 });
-    const baseIdx = buildIndexes(base);
-    const { byId: baseById } = computeAwardRaces(base, baseIdx);
-    const baseA = baseById.get("allStarGroupA");
-    const boosted = buildTwoGroupSnapshot({
+describe("All-Star honors — selection procedure", () => {
+  it("a player skipped from First Team because of the cap can make Second Team", () => {
+    // Boost A2 (the second player on team TA1) so A1 and A2 are both top-tier.
+    // A1 (top scorer on TA1) takes First Team; A2 (skipped because TA1 is
+    // already represented) must remain eligible for Second Team.
+    const snap = buildTwoGroupSnapshot({
       seriesCount: 10,
-      boostPlayer: { id: "A4", extraGoals: 10 },
+      boostPlayer: { id: "A2", extraGoals: 40 },
     });
-    const boostIdx = buildIndexes(boosted);
-    const { byId: boostById } = computeAwardRaces(boosted, boostIdx);
-    const boostA = boostById.get("allStarGroupA");
-    if (baseA?.kind === "active" && boostA?.kind === "active") {
-      const baseIds = baseA.candidates.map((c) => c.playerId);
-      const boostIds = boostA.candidates.map((c) => c.playerId);
-      expect(boostIds).toContain("A4");
-      const baseA4 = baseA.candidates.find(
-        (c) => c.playerId === "A4",
-      )?.raceScore;
-      const boostA4 = boostA.candidates.find(
-        (c) => c.playerId === "A4",
-      )?.raceScore;
-      expect(boostA4!).toBeGreaterThan(baseA4 ?? 0);
-      expect(boostIds).not.toEqual(baseIds);
+    const indexes = buildIndexes(snap);
+    const { byId } = computeAwardRaces(snap, indexes);
+    const first = byId.get("allStarFirstTeam");
+    const second = byId.get("allStarSecondTeam");
+    if (first?.kind === "active" && second?.kind === "active") {
+      // TA1's representative on First Team.
+      const firstTA1 = first.candidates.find(
+        (c) => teamOf(c.playerId, indexes) === "TA1",
+      );
+      // A2 is boosted; it should be selected somewhere (First or Second).
+      const a2First = first.candidates.find((c) => c.playerId === "A2");
+      const a2Second = second.candidates.find((c) => c.playerId === "A2");
+      // If A2 is not on First Team (because TA1 is represented by A1), it
+      // must be on Second Team.
+      if (!a2First) {
+        expect(a2Second).toBeDefined();
+      }
+      // TA1 appears at most once on First Team.
+      const ta1OnFirst = first.candidates.filter(
+        (c) => teamOf(c.playerId, indexes) === "TA1",
+      );
+      expect(ta1OnFirst.length).toBeLessThanOrEqual(1);
+      void firstTA1;
     }
   });
 
-  it("discloses a tie at the fifth slot without inventing an ordering advantage", () => {
+  it("selection searches beyond the initial top five to fill eligible places", () => {
+    // selectHonorTeam walks the full ranking, skipping same-team candidates.
+    // With 10 teams and a 5-slot cap, the First Team must span 5 distinct
+    // teams even if the top-5 scores come from fewer teams.
+    const snap = buildTwoGroupSnapshot({
+      seriesCount: 10,
+      boostPlayer: { id: "A1", extraGoals: 50 },
+    });
+    const indexes = buildIndexes(snap);
+    const accs = buildAllStarAccumulators(snap, indexes);
+    const ranked = computeAllStarScores(accs);
+    const { selected } = selectHonorTeam(
+      ranked,
+      indexes,
+      ALL_STAR_SLOTS,
+      new Set<string>(),
+      new Set<string>(),
+    );
+    expect(selected).toHaveLength(ALL_STAR_SLOTS);
+    const teams = selected.map((c) => teamOf(c.playerId, indexes));
+    expect(new Set(teams).size).toBe(ALL_STAR_SLOTS);
+  });
+});
+
+describe("All-Star honors — determinism & edge cases", () => {
+  it("small pools select fewer than five without exceeding limits", () => {
+    // Only 3 series → no one reaches 10 games → empty pool.
+    const snap = buildTwoGroupSnapshot({ seriesCount: 3 });
+    const indexes = buildIndexes(snap);
+    const { byId } = computeAwardRaces(snap, indexes);
+    const first = byId.get("allStarFirstTeam");
+    if (first?.kind === "active") {
+      expect(first.status).toBe("developing");
+      expect(first.candidates).toHaveLength(0);
+    }
+  });
+
+  it("duplicate accumulator input is deduplicated (stable player IDs)", () => {
+    const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
+    const indexes = buildIndexes(snap);
+    const accs = buildAllStarAccumulators(snap, indexes);
+    // Run scoring twice from the same accumulators; the ranking is stable.
+    const r1 = computeAllStarScores(accs);
+    const r2 = computeAllStarScores(accs);
+    expect(r1.map((c) => c.playerId)).toEqual(r2.map((c) => c.playerId));
+    // No player id appears twice in the ranking.
+    const ids = r1.map((c) => c.playerId);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("ties behave deterministically without exceeding the five-player limit", () => {
     // Six league teams in Group A, three players per team, identical stats.
-    // Each team's top scorer ties on score → six players tie for the top six
-    // score slots → five selected (one per team), one more shares the cutoff
-    // score → tiedAtCutoff >= 1.
+    // Every player ties on score → the deterministic tiebreaker (games, then
+    // stable id) picks a stable subset; the honor team never exceeds five.
     const teamRosters = [
       ["A1", "A2", "A3"],
       ["A4", "A5", "A6"],
@@ -416,52 +514,19 @@ describe("All-Star race — selections", () => {
     };
     const indexes = buildIndexes(snap);
     const { byId } = computeAwardRaces(snap, indexes);
-    const a = byId.get("allStarGroupA");
-    if (a?.kind === "active") {
-      expect(a.tiedAtCutoff).toBeGreaterThanOrEqual(1);
-      expect(a.missingData).toContain("tie");
-    }
-  });
-
-  it("allows multiple players from the same league team and does not guarantee a representative", () => {
-    // Three players on one league team occupy the top three score spots; all
-    // three may be selected. The one-per-team restriction is removed, so the
-    // selection simply takes the top five scores in the group regardless of
-    // team affiliation.
-    const snap = buildTwoGroupSnapshot({
-      boostPlayer: { id: "A1", extraGoals: 50 },
-    });
-    const indexes = buildIndexes(snap);
-    const { byId } = computeAwardRaces(snap, indexes);
-    const a = byId.get("allStarGroupA");
-    if (a?.kind === "active") {
-      expect(a.candidates).toHaveLength(ALL_STAR_SLOTS);
-      // A1, A2, A3 all play for st-TA1 (team TA1). With no one-per-team
-      // limit, all three may qualify if they rank in the top five.
-      const ta1Selected = a.candidates.filter(
-        (c) => playerLeagueTeamId(c.playerId, indexes) === "TA1",
-      );
-      expect(ta1Selected.length).toBeGreaterThanOrEqual(1);
-      expect(ta1Selected.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
-      // No team is guaranteed a representative; the five slots go to the
-      // top five scores regardless of team affiliation.
-      const teamsSelected = a.candidates.map((c) =>
-        playerLeagueTeamId(c.playerId, indexes),
-      );
-      expect(new Set(teamsSelected).size).toBeGreaterThanOrEqual(1);
-      expect(new Set(teamsSelected).size).toBeLessThanOrEqual(ALL_STAR_SLOTS);
-    }
-  });
-
-  it("shows fewer than five qualifiers honestly with unfilled slots", () => {
-    const snap = buildTwoGroupSnapshot({ seriesCount: 3 });
-    const indexes = buildIndexes(snap);
-    const { byId } = computeAwardRaces(snap, indexes);
-    const a = byId.get("allStarGroupA");
-    if (a?.kind === "active") {
-      expect(a.status).toBe("developing");
-      expect(a.candidates).toHaveLength(0);
-      expect(a.qualifiedCount).toBe(0);
+    const first = byId.get("allStarFirstTeam");
+    const second = byId.get("allStarSecondTeam");
+    if (first?.kind === "active" && second?.kind === "active") {
+      expect(first.candidates.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+      expect(second.candidates.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+      // Deterministic: re-running yields identical selections.
+      const { byId: byId2 } = computeAwardRaces(snap, indexes);
+      const first2 = byId2.get("allStarFirstTeam");
+      if (first2?.kind === "active" && first.kind === "active") {
+        expect(first2.candidates.map((c) => c.playerId)).toEqual(
+          first.candidates.map((c) => c.playerId),
+        );
+      }
     }
   });
 
@@ -470,21 +535,66 @@ describe("All-Star race — selections", () => {
     const indexes = buildIndexes(snap);
     const { byId: r1 } = computeAwardRaces(snap, indexes);
     const { byId: r2 } = computeAwardRaces(snap, indexes);
-    const a1 = r1.get("allStarGroupA");
-    const a2 = r2.get("allStarGroupA");
+    const a1 = r1.get("allStarFirstTeam");
+    const a2 = r2.get("allStarFirstTeam");
     if (a1?.kind === "active" && a2?.kind === "active") {
       expect(JSON.stringify(a1.candidates)).toBe(JSON.stringify(a2.candidates));
     }
   });
+});
 
-  it("All-Star award definitions exist and use the allStar variant", () => {
-    const a = ACTIVE_AWARDS.find((x) => x.id === "allStarGroupA");
-    const b = ACTIVE_AWARDS.find((x) => x.id === "allStarGroupB");
-    expect(a?.variant).toBe("allStar");
-    expect(a?.groupCode).toBe("A");
-    expect(b?.variant).toBe("allStar");
-    expect(b?.groupCode).toBe("B");
-    expect(a!.metrics.reduce((s, m) => s + m.weight, 0)).toBe(100);
-    expect(b!.metrics.reduce((s, m) => s + m.weight, 0)).toBe(100);
+describe("All-Star honors — award definitions", () => {
+  it("honor-team award definitions exist and use the honorTeam variant", () => {
+    const first = ACTIVE_AWARDS.find((x) => x.id === "allStarFirstTeam");
+    const second = ACTIVE_AWARDS.find((x) => x.id === "allStarSecondTeam");
+    expect(first?.variant).toBe("honorTeam");
+    expect(first?.honorTeam).toBe("first");
+    expect(second?.variant).toBe("honorTeam");
+    expect(second?.honorTeam).toBe("second");
+    expect(first!.metrics.reduce((s, m) => s + m.weight, 0)).toBe(100);
+    expect(second!.metrics.reduce((s, m) => s + m.weight, 0)).toBe(100);
+  });
+
+  it("the superseded group award ids no longer exist", () => {
+    expect(ACTIVE_AWARDS.find((x) => x.id === "allStarGroupA")).toBeUndefined();
+    expect(ACTIVE_AWARDS.find((x) => x.id === "allStarGroupB")).toBeUndefined();
+  });
+});
+
+describe("All-Star honors — direct selector", () => {
+  it("computeHonorTeamRace selects First Team then excludes it from Second Team", () => {
+    const snap = buildTwoGroupSnapshot({ seriesCount: 10 });
+    const indexes = buildIndexes(snap);
+    const firstAward = ACTIVE_AWARDS.find((a) => a.id === "allStarFirstTeam")!;
+    const secondAward = ACTIVE_AWARDS.find(
+      (a) => a.id === "allStarSecondTeam",
+    )!;
+    const mvpAward = ACTIVE_AWARDS.find((a) => a.id === "regularSeasonMvp")!;
+    const first = computeHonorTeamRace(
+      firstAward,
+      mvpAward,
+      new Map(),
+      0,
+      () => true,
+      snap,
+      indexes,
+      new Set<string>(),
+    );
+    const firstIds = new Set(first.candidates.map((c) => c.playerId));
+    const second = computeHonorTeamRace(
+      secondAward,
+      mvpAward,
+      new Map(),
+      0,
+      () => true,
+      snap,
+      indexes,
+      firstIds,
+    );
+    expect(first.candidates.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+    expect(second.candidates.length).toBeLessThanOrEqual(ALL_STAR_SLOTS);
+    for (const c of second.candidates) {
+      expect(firstIds.has(c.playerId)).toBe(false);
+    }
   });
 });

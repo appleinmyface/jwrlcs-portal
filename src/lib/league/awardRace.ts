@@ -39,7 +39,8 @@ import {
   type AwardDef,
 } from "./awardRaceConfig";
 import { computeSecondManRace } from "./secondManRace";
-import { computeAllStarRace } from "./allStarRace";
+import { computeAllStarRace, computeHonorTeamRace } from "./allStarRace";
+import type { AllStarRaceResult } from "./allStarRace";
 import { computeSubstituteRace } from "./substituteRace";
 
 /** Standard 3v3 — a team's stat rows are "complete" when all 3 are present. */
@@ -517,6 +518,49 @@ export function computeAwardRaces(
   const mvpResult = computeActiveRace(mvpAward, metricsByPlayer);
   byId.set(mvpAward.id, mvpResult);
 
+  // Honor-team All-Star awards: First Team is computed first, then Second
+  // Team removes the First Team selections and walks the remaining ranking
+  // with a fresh one-player-per-team cap. Both honor teams draw from the same
+  // league-wide eligible population (no group quotas).
+  const firstTeamAward = ACTIVE_AWARDS.find((a) => a.id === "allStarFirstTeam");
+  const secondTeamAward = ACTIVE_AWARDS.find(
+    (a) => a.id === "allStarSecondTeam",
+  );
+  let firstTeamPlayerIds = new Set<string>();
+  if (firstTeamAward) {
+    const firstResult = computeHonorTeamRace(
+      firstTeamAward,
+      mvpAward,
+      metricsByPlayer,
+      mvpResult.populationSize,
+      qualifiesForAward,
+      snap,
+      indexes,
+      new Set<string>(),
+    );
+    byId.set(firstTeamAward.id, firstResult);
+    if (firstResult.kind === "active") {
+      firstTeamPlayerIds = new Set(
+        firstResult.candidates.map((c) => c.playerId),
+      );
+    }
+  }
+  if (secondTeamAward) {
+    byId.set(
+      secondTeamAward.id,
+      computeHonorTeamRace(
+        secondTeamAward,
+        mvpAward,
+        metricsByPlayer,
+        mvpResult.populationSize,
+        qualifiesForAward,
+        snap,
+        indexes,
+        firstTeamPlayerIds,
+      ),
+    );
+  }
+
   for (const award of ACTIVE_AWARDS) {
     if (award.id === "regularSeasonMvp") continue;
     if (award.id === "bestSecondMan") {
@@ -534,6 +578,7 @@ export function computeAwardRaces(
       );
       continue;
     }
+    if (award.variant === "honorTeam") continue; // handled above
     if (award.variant === "allStar") {
       byId.set(
         award.id,

@@ -223,8 +223,8 @@ function buildTwoGroupSnapshot(): PublicSnapshot {
   };
 }
 
-describe("AwardRaceSection — All-Star panels mounted", () => {
-  it("renders both Group A and Group B All-Star panels with five entries each", () => {
+describe("AwardRaceSection — All-Star honor-team panels mounted", () => {
+  it("renders both First Team and Second Team All-Star panels with five entries each", () => {
     const snap = buildTwoGroupSnapshot();
     const indexes = buildIndexes(snap);
     render(
@@ -234,39 +234,55 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
     );
 
     // Section heading.
-    expect(screen.getByText("All-Star Selections")).toBeInTheDocument();
+    expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
 
     // Both panel titles.
-    const aPanel = screen.getByRole("heading", { name: "Group A All-Stars" });
-    const bPanel = screen.getByRole("heading", { name: "Group B All-Stars" });
-    expect(aPanel).toBeInTheDocument();
-    expect(bPanel).toBeInTheDocument();
+    const firstPanel = screen.getByRole("heading", {
+      name: "First Team All-star",
+    });
+    const secondPanel = screen.getByRole("heading", {
+      name: "Second Team All-star",
+    });
+    expect(firstPanel).toBeInTheDocument();
+    expect(secondPanel).toBeInTheDocument();
 
     // Each panel renders five player profile links (player names link to
-    // /players/:slug). The All-Star race has no one-per-team limit, so
-    // multiple players from the same league team may qualify. In this
-    // fixture each team's top scorer has a distinct goal total, so the
-    // five selected IDs are the top scorer from each team (A15, A12, A9,
-    // A6, A3 — the highest-indexed player per team).
-    const aSection = aPanel.closest("section")!;
-    const bSection = bPanel.closest("section")!;
-    const aLinks = within(aSection).getAllByRole("link", { name: /^A\d+$/ });
-    const bLinks = within(bSection).getAllByRole("link", { name: /^B\d+$/ });
-    expect(aLinks).toHaveLength(5);
-    expect(bLinks).toHaveLength(5);
+    // /players/:slug). With 10 league teams and a one-per-team cap, First
+    // Team spans 5 distinct teams and Second Team spans a fresh 5.
+    const firstSection = firstPanel.closest("section")!;
+    const secondSection = secondPanel.closest("section")!;
+    const firstLinks = within(firstSection).getAllByRole("link", {
+      name: /^[AB]\d+$/,
+    });
+    const secondLinks = within(secondSection).getAllByRole("link", {
+      name: /^[AB]\d+$/,
+    });
+    expect(firstLinks).toHaveLength(5);
+    expect(secondLinks).toHaveLength(5);
 
-    // The one-per-team restriction is removed: the five selected players
-    // may come from any teams. In this fixture they happen to span five
-    // distinct teams, but the rule does not enforce distinctness.
-    const aTeams = aLinks
-      .map((l) => l.getAttribute("href"))
-      .filter((h): h is string => h != null);
-    expect(new Set(aTeams).size).toBeGreaterThanOrEqual(1);
-    expect(new Set(aTeams).size).toBeLessThanOrEqual(5);
+    // No player appears on both panels.
+    const firstHrefs = new Set(
+      firstLinks
+        .map((l) => l.getAttribute("href"))
+        .filter((h): h is string => h != null),
+    );
+    for (const l of secondLinks) {
+      expect(firstHrefs.has(l.getAttribute("href") ?? "")).toBe(false);
+    }
 
     // "Race score" label appears (not a raw stat label).
     const raceScoreLabels = screen.getAllByText(/Race score/i);
     expect(raceScoreLabels.length).toBeGreaterThan(0);
+
+    // Selection-rule explanation is present (appears in each panel).
+    expect(
+      screen.getAllByText(/Maximum one player per league team/i).length,
+    ).toBeGreaterThan(0);
+
+    // All-Star Game separation note is present.
+    expect(
+      screen.getByText(/captain-led draft/i),
+    ).toBeInTheDocument();
 
     // No "NaN" anywhere.
     expect(screen.queryByText(/NaN/)).toBeNull();
@@ -274,7 +290,7 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
 
   it("renders unfilled slots when fewer than five qualify", () => {
     // Keep only 2 series per team pairing (2 games < 10-game minimum) →
-    // no MVP-qualified players → developing, awaiting slots.
+    // no eligible players → developing, awaiting slots.
     const snap = buildTwoGroupSnapshot();
     snap.matches = snap.matches.filter((m) => /-([12])$/.test(m.id));
     snap.games = snap.games.filter((g) => /-([12])$/.test(g.id));
@@ -287,7 +303,7 @@ describe("AwardRaceSection — All-Star panels mounted", () => {
       </MemoryRouter>,
     );
     // Both panels still render (section present), with awaiting slots.
-    expect(screen.getByText("All-Star Selections")).toBeInTheDocument();
+    expect(screen.getByText("All-Star Honors")).toBeInTheDocument();
     expect(
       screen.getAllByText(/Awaiting eligible player/i).length,
     ).toBeGreaterThan(0);

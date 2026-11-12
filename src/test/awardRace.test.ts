@@ -16,7 +16,6 @@ import {
   isRegularSeasonMatch,
   getMetricValue,
 } from "@/lib/league/awardRace";
-import { playerGroupCode } from "@/lib/league/allStarRace";
 import {
   ACTIVE_AWARDS,
   ALL_STAR_SLOTS,
