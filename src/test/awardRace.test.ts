@@ -525,6 +525,12 @@ describe("getMetricValue", () => {
       teamGoalsConcededPerGame: 0,
       teamGoalsPerGame: 0,
       completeShareAppearances: 0,
+      teamGoalsAssistedPct: null,
+      teamGoalsAssistedGames: 0,
+      savesPer100OpponentShots: null,
+      savesPer100OpponentShotsGames: 0,
+      demolitionsInflictedPerGame: null,
+      demolitionsInflictedGames: 0,
     };
     expect(getMetricValue(m, "goalsPerGame")).toBe(0);
   });

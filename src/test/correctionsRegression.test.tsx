@@ -88,6 +88,12 @@ const baseMetrics: PlayerAwardMetrics = {
   teamGoalsConcededPerGame: 1.4,
   teamGoalsPerGame: 3.0,
   completeShareAppearances: 12,
+  teamGoalsAssistedPct: null,
+  teamGoalsAssistedGames: 0,
+  savesPer100OpponentShots: null,
+  savesPer100OpponentShotsGames: 0,
+  demolitionsInflictedPerGame: null,
+  demolitionsInflictedGames: 0,
 };
 
 const candidate: AwardCandidate = {
