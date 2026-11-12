@@ -259,7 +259,9 @@ describe("Awards page integration", () => {
     // Provisional notice + unrestricted All-Star Game draft explanation.
     expect(screen.getByText(/provisional model/i)).toBeInTheDocument();
     expect(screen.getByText(/captain-led draft/i)).toBeInTheDocument();
-    expect(screen.getByText(/regardless of regular-season group/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/regardless of regular-season group/i),
+    ).toBeInTheDocument();
 
     // No NaN.
     expect(screen.queryByText(/NaN/)).toBeNull();

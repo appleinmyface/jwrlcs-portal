@@ -30,10 +30,7 @@ import {
   playerSlug,
 } from "@/lib/league/publicStats";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
-import {
-  type ActiveRaceResult,
-  formatRaceScore,
-} from "@/lib/league/awardRace";
+import { type ActiveRaceResult, formatRaceScore } from "@/lib/league/awardRace";
 import {
   ALL_STAR_CLASS_SIZE,
   ALL_STAR_FIRST_TEAM_SIZE,
@@ -97,10 +94,10 @@ export function AllStarPanel({
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">
             {filled.length} projected selection{filled.length === 1 ? "" : "s"}{" "}
-            · up to {ALL_STAR_CLASS_SIZE} league-wide All-Stars from one ranking.
-            Positions 1–5 are also First Team All-JWRLCS; 6–10 are also Second
-            Team All-JWRLCS; 11–20 are All-Stars without a team designation.
-            Multiple teammates may appear together — there is no
+            · up to {ALL_STAR_CLASS_SIZE} league-wide All-Stars from one
+            ranking. Positions 1–5 are also First Team All-JWRLCS; 6–10 are also
+            Second Team All-JWRLCS; 11–20 are All-Stars without a team
+            designation. Multiple teammates may appear together — there is no
             one-player-per-league-team restriction.
           </p>
           <p className="mt-1.5 text-[11px] font-medium text-foreground/80">
@@ -142,7 +139,11 @@ export function AllStarPanel({
           ALL_STAR_FIRST_TEAM_SIZE + ALL_STAR_SECOND_TEAM_SIZE + 1
         }–${ALL_STAR_CLASS_SIZE}`}
         candidates={classOnly}
-        capacity={ALL_STAR_CLASS_SIZE - ALL_STAR_FIRST_TEAM_SIZE - ALL_STAR_SECOND_TEAM_SIZE}
+        capacity={
+          ALL_STAR_CLASS_SIZE -
+          ALL_STAR_FIRST_TEAM_SIZE -
+          ALL_STAR_SECOND_TEAM_SIZE
+        }
         indexes={indexes}
         startSlot={ALL_STAR_FIRST_TEAM_SIZE + ALL_STAR_SECOND_TEAM_SIZE + 1}
         emphasis={false}
@@ -211,7 +212,10 @@ function TierPanel({
             const candidate = candidates[i];
             if (!candidate) {
               return (
-                <EmptySlot key={`empty-${startSlot + i}`} position={startSlot + i} />
+                <EmptySlot
+                  key={`empty-${startSlot + i}`}
+                  position={startSlot + i}
+                />
               );
             }
             return (
@@ -335,10 +339,10 @@ function AllStarGameNote() {
       The All-Star Game is a separate event from these honors. Its rosters are
       chosen through a captain-led draft: the highest-ranked selected All-Star
       from Group A becomes one captain and the highest-ranked selected All-Star
-      from Group B becomes the other. Captains are automatically placed on
-      their own teams and alternate picks from the remaining eligible All-Star
-      pool; players may be drafted regardless of regular-season group. First
-      and Second Team honors do not grant an automatic All-Star Game roster
+      from Group B becomes the other. Captains are automatically placed on their
+      own teams and alternate picks from the remaining eligible All-Star pool;
+      players may be drafted regardless of regular-season group. First and
+      Second Team honors do not grant an automatic All-Star Game roster
       position. The interactive draft, roster size, and first-pick procedure
       remain separate work.
     </p>
@@ -350,7 +354,10 @@ function AllStarGameNote() {
 function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="group rounded-lg border border-border bg-card-2/40 p-3" open={open}>
+    <details
+      className="group rounded-lg border border-border bg-card-2/40 p-3"
+      open={open}
+    >
       <summary
         onClick={(e) => {
           e.preventDefault();
@@ -359,11 +366,17 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
         className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-foreground/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="inline-flex items-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />{" "}
+          <ShieldCheck
+            className="h-3.5 w-3.5 text-primary"
+            aria-hidden="true"
+          />{" "}
           Scoring & eligibility
         </span>
         <ChevronDown
-          className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")}
+          className={cn(
+            "h-3.5 w-3.5 transition-transform",
+            open && "rotate-180",
+          )}
           aria-hidden="true"
         />
       </summary>
@@ -376,13 +389,13 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             <p>
               One league-wide ranking selects up to {ALL_STAR_CLASS_SIZE}{" "}
               projected All-Stars. Positions 1–5 are also First Team All-JWRLCS;
-              6–10 are also Second Team All-JWRLCS; 11–20 are All-Stars without a
-              team designation. There is no one-player-per-league-team
+              6–10 are also Second Team All-JWRLCS; 11–20 are All-Stars without
+              a team designation. There is no one-player-per-league-team
               restriction — multiple teammates may appear together in either
-              honor tier. {ALL_STAR_CLASS_SIZE} is a hard maximum, including when
-              scores are tied. These are projected selections under the current
-              provisional model — the official ranking formula and participation
-              requirement are not finalized.
+              honor tier. {ALL_STAR_CLASS_SIZE} is a hard maximum, including
+              when scores are tied. These are projected selections under the
+              current provisional model — the official ranking formula and
+              participation requirement are not finalized.
             </p>
           </div>
           <div>
@@ -390,14 +403,15 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
               Scoring source
             </p>
             <p>
-              All-Star race score uses a DEDICATED 40/30/20/10 model — not the MVP
-              model. Scores are computed against the full eligible league-wide
-              population (both competition groups together, never separately
-              normalized and concatenated). The scoring calculation is separate
-              from the recognition boundaries, so a later scoring update feeds the
-              same structure without a selection-system rewrite. The ranking method
-              is provisional and is not the Stats page&rsquo;s ten-game requirement
-              adopted as finalized All-Star policy.
+              All-Star race score uses a DEDICATED 40/30/20/10 model — not the
+              MVP model. Scores are computed against the full eligible
+              league-wide population (both competition groups together, never
+              separately normalized and concatenated). The scoring calculation
+              is separate from the recognition boundaries, so a later scoring
+              update feeds the same structure without a selection-system
+              rewrite. The ranking method is provisional and is not the Stats
+              page&rsquo;s ten-game requirement adopted as finalized All-Star
+              policy.
             </p>
           </div>
           <div>
@@ -407,27 +421,27 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
             <ul className="ml-4 list-disc space-y-0.5">
               <li>
                 {ALL_STAR_WEIGHTS.individualPerformance}% individual statistical
-                performance — balanced goals, assists, saves, shooting efficiency,
-                score, and goal participation, each shrunk toward league averages
-                so one strong game does not dominate.
+                performance — balanced goals, assists, saves, shooting
+                efficiency, score, and goal participation, each shrunk toward
+                league averages so one strong game does not dominate.
               </li>
               <li>
                 {ALL_STAR_WEIGHTS.teamPerformance}% contribution to team
                 performance — the player&rsquo;s own win-rate contribution; raw
                 team win-rate influence is capped at {ALL_STAR_TEAM_WIN_CAP}{" "}
-                points so a strong team record does not elevate every teammate and
-                an excellent player on a losing team remains competitive.
+                points so a strong team record does not elevate every teammate
+                and an excellent player on a losing team remains competitive.
               </li>
               <li>
                 {ALL_STAR_WEIGHTS.consistency}% consistency — sustained useful
-                performance across appearances; low variance alone does not reward
-                a consistently unproductive player.
+                performance across appearances; low variance alone does not
+                reward a consistently unproductive player.
               </li>
               <li>
                 {ALL_STAR_WEIGHTS.roleContext}% measurable role and opponent
                 context — saves volume as a role indicator; opponent quality is
-                drawn from authoritative competition data, not Power Rankings text
-                or stale presentation fields.
+                drawn from authoritative competition data, not Power Rankings
+                text or stale presentation fields.
               </li>
             </ul>
           </div>
@@ -442,20 +456,23 @@ function AllStarHowItWorks({ award }: { award: ActiveAwardDef }) {
               spectators are excluded. Approved manual and corrected statistics
               are included. Historical team attribution follows each stat
               row&rsquo;s season team. Missing optional data (e.g. demolitions)
-              never disqualifies an otherwise eligible player and genuine zero is
-              kept separate from unknown.
+              never disqualifies an otherwise eligible player and genuine zero
+              is kept separate from unknown.
             </p>
           </div>
           <div>
-            <p className="mb-1 font-semibold text-foreground/90">Tie handling</p>
+            <p className="mb-1 font-semibold text-foreground/90">
+              Tie handling
+            </p>
             <p>
-              Selections use full-precision scores (not rounded display values). A
-              tie at the {ALL_STAR_CLASS_SIZE}th slot is broken deterministically
-              by score, then sample size (games), then a stable id order; an exact
-              statistical tie is disclosed rather than presented as a performance
-              advantage. If fewer than {ALL_STAR_CLASS_SIZE} eligible selections
-              are available, the remaining slots show &ldquo;Awaiting eligible
-              player&rdquo; — eligibility is never lowered to fill the panel.
+              Selections use full-precision scores (not rounded display values).
+              A tie at the {ALL_STAR_CLASS_SIZE}th slot is broken
+              deterministically by score, then sample size (games), then a
+              stable id order; an exact statistical tie is disclosed rather than
+              presented as a performance advantage. If fewer than{" "}
+              {ALL_STAR_CLASS_SIZE} eligible selections are available, the
+              remaining slots show &ldquo;Awaiting eligible player&rdquo; —
+              eligibility is never lowered to fill the panel.
             </p>
           </div>
         </div>

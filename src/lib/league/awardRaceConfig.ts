@@ -123,11 +123,7 @@ export type AwardDef = ActiveAwardDef | InformationalAwardDef;
  * Team (6–10), and All-Star (11–20) tiers derived from that same ordering.
  */
 export type ActiveAwardKind =
-  | "candidate"
-  | "allStarClass"
-  | "teamOffense"
-  | "teamDefense"
-  | "substitute";
+  "candidate" | "allStarClass" | "teamOffense" | "teamDefense" | "substitute";
 
 /** Bump when any definition changes. */
 export const AWARD_RACE_VERSION = "2026-11-12-v1";
@@ -274,14 +270,24 @@ export const SUBSTITUTE_SAMPLE_CONFIDENCE_K = 6;
  * cannot drift.
  */
 const MVP_STYLE_METRICS: AwardMetric[] = [
-  { key: "goalsPerGame", label: "Goals / Game", weight: 25, direction: "higher" },
+  {
+    key: "goalsPerGame",
+    label: "Goals / Game",
+    weight: 25,
+    direction: "higher",
+  },
   {
     key: "assistsPerGame",
     label: "Assists / Game",
     weight: 20,
     direction: "higher",
   },
-  { key: "savesPerGame", label: "Saves / Game", weight: 15, direction: "higher" },
+  {
+    key: "savesPerGame",
+    label: "Saves / Game",
+    weight: 15,
+    direction: "higher",
+  },
   {
     key: "shootingPct",
     label: "Shooting %",
@@ -289,14 +295,24 @@ const MVP_STYLE_METRICS: AwardMetric[] = [
     direction: "higher",
     minSamples: 20,
   },
-  { key: "scorePerGame", label: "Score / Game", weight: 10, direction: "higher" },
+  {
+    key: "scorePerGame",
+    label: "Score / Game",
+    weight: 10,
+    direction: "higher",
+  },
   {
     key: "shareTeamGoalsAssists",
     label: "Share of Team Goals + Assists",
     weight: 10,
     direction: "higher",
   },
-  { key: "teamWinPct", label: "Team Game-Win %", weight: 10, direction: "higher" },
+  {
+    key: "teamWinPct",
+    label: "Team Game-Win %",
+    weight: 10,
+    direction: "higher",
+  },
 ];
 
 /** Active, ranked award definitions (weights must each sum to 100). */

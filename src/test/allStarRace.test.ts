@@ -188,21 +188,38 @@ function buildTwoGroupSnapshot(opts: {
   const groupB = Array.from({ length: 15 }, (_, k) => `B${k + 1}`);
   const allPlayers = [...groupA, ...groupB];
   const teams = [
-    "TA1", "TA2", "TA3", "TA4", "TA5",
-    "TB1", "TB2", "TB3", "TB4", "TB5",
+    "TA1",
+    "TA2",
+    "TA3",
+    "TA4",
+    "TA5",
+    "TB1",
+    "TB2",
+    "TB3",
+    "TB4",
+    "TB5",
   ].map(mkTeam);
   const seasonTeams = [
-    mkSeasonTeam("TA1", "A"), mkSeasonTeam("TA2", "A"),
-    mkSeasonTeam("TA3", "A"), mkSeasonTeam("TA4", "A"),
-    mkSeasonTeam("TA5", "A"), mkSeasonTeam("TB1", "B"),
-    mkSeasonTeam("TB2", "B"), mkSeasonTeam("TB3", "B"),
-    mkSeasonTeam("TB4", "B"), mkSeasonTeam("TB5", "B"),
+    mkSeasonTeam("TA1", "A"),
+    mkSeasonTeam("TA2", "A"),
+    mkSeasonTeam("TA3", "A"),
+    mkSeasonTeam("TA4", "A"),
+    mkSeasonTeam("TA5", "A"),
+    mkSeasonTeam("TB1", "B"),
+    mkSeasonTeam("TB2", "B"),
+    mkSeasonTeam("TB3", "B"),
+    mkSeasonTeam("TB4", "B"),
+    mkSeasonTeam("TB5", "B"),
   ];
   const stA = ["st-TA1", "st-TA2", "st-TA3", "st-TA4", "st-TA5"];
   const stB = ["st-TB1", "st-TB2", "st-TB3", "st-TB4", "st-TB5"];
   const members: PubMembership[] = [];
-  groupA.forEach((p, k) => members.push(mkMembership(p, stA[Math.floor(k / 3)])));
-  groupB.forEach((p, k) => members.push(mkMembership(p, stB[Math.floor(k / 3)])));
+  groupA.forEach((p, k) =>
+    members.push(mkMembership(p, stA[Math.floor(k / 3)])),
+  );
+  groupB.forEach((p, k) =>
+    members.push(mkMembership(p, stB[Math.floor(k / 3)])),
+  );
 
   const matches: PubMatch[] = [];
   const games: PubGame[] = [];
@@ -210,8 +227,7 @@ function buildTwoGroupSnapshot(opts: {
   const boost = (p: string) => {
     const single =
       opts.boostPlayer?.id === p ? opts.boostPlayer!.extraGoals : 0;
-    const multi =
-      opts.boostPlayers?.find((b) => b.id === p)?.extraGoals ?? 0;
+    const multi = opts.boostPlayers?.find((b) => b.id === p)?.extraGoals ?? 0;
     return single + multi;
   };
 
@@ -224,7 +240,9 @@ function buildTwoGroupSnapshot(opts: {
       games.push(mkGame(gId, mId, stA[t], stA[opp], 3, 2));
       for (let i = 0; i < 3; i++) {
         const p = groupA[t * 3 + i];
-        stats.push(mkStat(gId, p, stA[t], t + 1 + i + boost(p), 2, 1, 6, 100 + i + t));
+        stats.push(
+          mkStat(gId, p, stA[t], t + 1 + i + boost(p), 2, 1, 6, 100 + i + t),
+        );
       }
     }
   }
@@ -237,13 +255,17 @@ function buildTwoGroupSnapshot(opts: {
       games.push(mkGame(gId, mId, stB[t], stB[opp], 3, 2));
       for (let i = 0; i < 3; i++) {
         const p = groupB[t * 3 + i];
-        stats.push(mkStat(gId, p, stB[t], t + 1 + i + boost(p), 2, 1, 6, 100 + i + t));
+        stats.push(
+          mkStat(gId, p, stB[t], t + 1 + i + boost(p), 2, 1, 6, 100 + i + t),
+        );
       }
     }
   }
 
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams,
     seasonTeams,
@@ -300,9 +322,15 @@ describe("All-Star Class — selection limits & tiers", () => {
     const { byId } = computeAwardRaces(snap, indexes);
     const cls = byId.get("allStarClass");
     if (cls?.kind === "active") {
-      const first = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "first");
-      const second = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "second");
-      const classOnly = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "class");
+      const first = (cls.candidates as AllStarScored[]).filter(
+        (c) => c.tier === "first",
+      );
+      const second = (cls.candidates as AllStarScored[]).filter(
+        (c) => c.tier === "second",
+      );
+      const classOnly = (cls.candidates as AllStarScored[]).filter(
+        (c) => c.tier === "class",
+      );
       expect(first).toHaveLength(ALL_STAR_FIRST_TEAM_SIZE);
       expect(second).toHaveLength(ALL_STAR_SECOND_TEAM_SIZE);
       expect(classOnly).toHaveLength(
@@ -311,9 +339,7 @@ describe("All-Star Class — selection limits & tiers", () => {
           ALL_STAR_SECOND_TEAM_SIZE,
       );
       // First Team positions are 1–5; Second Team 6–10; class 11–20.
-      first.forEach((c) =>
-        expect(c.rank).toBeGreaterThanOrEqual(1),
-      );
+      first.forEach((c) => expect(c.rank).toBeGreaterThanOrEqual(1));
       first.forEach((c) =>
         expect(c.rank).toBeLessThanOrEqual(ALL_STAR_FIRST_TEAM_SIZE),
       );
@@ -368,7 +394,9 @@ describe("All-Star Class — selection limits & tiers", () => {
     const { byId } = computeAwardRaces(snap, indexes);
     const cls = byId.get("allStarClass");
     if (cls?.kind === "active") {
-      const classOnly = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "class");
+      const classOnly = (cls.candidates as AllStarScored[]).filter(
+        (c) => c.tier === "class",
+      );
       expect(classOnly.length).toBe(
         ALL_STAR_CLASS_SIZE -
           ALL_STAR_FIRST_TEAM_SIZE -
@@ -407,8 +435,12 @@ describe("All-Star Class — determinism & edge cases", () => {
     // Every player ties on score → the deterministic tiebreaker (games, then
     // stable id) picks a stable subset; the class never exceeds twenty.
     const teamRosters = [
-      ["A1", "A2", "A3"], ["A4", "A5", "A6"], ["A7", "A8", "A9"],
-      ["A10", "A11", "A12"], ["A13", "A14", "A15"], ["A16", "A17", "A18"],
+      ["A1", "A2", "A3"],
+      ["A4", "A5", "A6"],
+      ["A7", "A8", "A9"],
+      ["A10", "A11", "A12"],
+      ["A13", "A14", "A15"],
+      ["A16", "A17", "A18"],
     ];
     const players = teamRosters.flat().map((id) => ({ id, mmr: 1500 }));
     const teams = teamRosters.map((_, t) => mkTeam(`TA${t + 1}`));
