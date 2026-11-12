@@ -207,15 +207,50 @@ describe("Playmaker/Defensive scoring disclosure uses effective weights", () => 
     minGames: 10,
     minSeries: 3,
     metrics: [
-      { key: "assistsPerGame", label: "Assists / Game", weight: 50, direction: "higher" },
-      { key: "teamGoalsAssistedPct", label: "Team Goals Assisted %", weight: 30, direction: "higher" },
-      { key: "teamGoalsPerGame", label: "Team Goals / Game", weight: 20, direction: "higher" },
+      {
+        key: "assistsPerGame",
+        label: "Assists / Game",
+        weight: 50,
+        direction: "higher",
+      },
+      {
+        key: "teamGoalsAssistedPct",
+        label: "Team Goals Assisted %",
+        weight: 30,
+        direction: "higher",
+      },
+      {
+        key: "teamGoalsPerGame",
+        label: "Team Goals / Game",
+        weight: 20,
+        direction: "higher",
+      },
     ],
     fullMetrics: [
-      { key: "assistsPerGame", label: "Assists / Game", weight: 45, direction: "higher" },
-      { key: "teamGoalsAssistedPct", label: "Team Goals Assisted %", weight: 30, direction: "higher" },
-      { key: "teamGoalsPerGame", label: "Team Goals / Game", weight: 20, direction: "higher" },
-      { key: "demolitionsInflictedPerGame", label: "Demos / Game", weight: 5, direction: "higher" },
+      {
+        key: "assistsPerGame",
+        label: "Assists / Game",
+        weight: 45,
+        direction: "higher",
+      },
+      {
+        key: "teamGoalsAssistedPct",
+        label: "Team Goals Assisted %",
+        weight: 30,
+        direction: "higher",
+      },
+      {
+        key: "teamGoalsPerGame",
+        label: "Team Goals / Game",
+        weight: 20,
+        direction: "higher",
+      },
+      {
+        key: "demolitionsInflictedPerGame",
+        label: "Demos / Game",
+        weight: 5,
+        direction: "higher",
+      },
     ],
   };
 
@@ -241,7 +276,10 @@ describe("Playmaker/Defensive scoring disclosure uses effective weights", () => 
     const indexes = makeIndexes();
     const { container } = renderWithRouter(
       <AwardRaceCard
-        result={makeResult({ raceMetrics: playmakerAward.fullMetrics!, includesDemos: true })}
+        result={makeResult({
+          raceMetrics: playmakerAward.fullMetrics!,
+          includesDemos: true,
+        })}
         metricsByPlayer={new Map([["p1", baseMetrics]])}
         indexes={indexes}
       />,
@@ -251,7 +289,9 @@ describe("Playmaker/Defensive scoring disclosure uses effective weights", () => 
     // not the fallback (50/30/20). Expand the disclosure first.
     // The Scoring & eligibility panel renders the weights table when open; the
     // button toggles it. We assert on the rendered text after clicking open.
-    const btn = container.querySelector("button[aria-expanded='false']");
+    const btn = container.querySelector(
+      "button[aria-expanded='false']",
+    ) as HTMLButtonElement | null;
     btn?.click();
     const openText = container.textContent ?? "";
     expect(openText).toContain("Demos / Game");
@@ -265,12 +305,17 @@ describe("Playmaker/Defensive scoring disclosure uses effective weights", () => 
     const indexes = makeIndexes();
     const { container } = renderWithRouter(
       <AwardRaceCard
-        result={makeResult({ raceMetrics: playmakerAward.metrics, includesDemos: false })}
+        result={makeResult({
+          raceMetrics: playmakerAward.metrics,
+          includesDemos: false,
+        })}
         metricsByPlayer={new Map([["p1", baseMetrics]])}
         indexes={indexes}
       />,
     );
-    const btn = container.querySelector("button[aria-expanded='false']");
+    const btn = container.querySelector(
+      "button[aria-expanded='false']",
+    ) as HTMLButtonElement | null;
     btn?.click();
     const text = container.textContent ?? "";
     // Fallback weights: 50/30/20, no Demos / Game row.
