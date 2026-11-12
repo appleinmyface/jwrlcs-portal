@@ -20,6 +20,7 @@ import {
   computeAllStarClassRace,
   playerLeagueTeamId,
 } from "@/lib/league/allStarRace";
+import type { AllStarScored } from "@/lib/league/allStarRaceScoring";
 import { buildAllStarAccumulators } from "@/lib/league/allStarRace";
 import {
   ACTIVE_AWARDS,
@@ -180,6 +181,7 @@ function mkMembership(playerId: string, st: string): PubMembership {
 function buildTwoGroupSnapshot(opts: {
   seriesCount?: number;
   boostPlayer?: { id: string; extraGoals: number };
+  boostPlayers?: { id: string; extraGoals: number }[];
 }): PublicSnapshot {
   const seriesCount = opts.seriesCount ?? 10;
   const groupA = Array.from({ length: 15 }, (_, k) => `A${k + 1}`);
@@ -205,8 +207,13 @@ function buildTwoGroupSnapshot(opts: {
   const matches: PubMatch[] = [];
   const games: PubGame[] = [];
   const stats: PubStat[] = [];
-  const boost = (p: string) =>
-    opts.boostPlayer?.id === p ? opts.boostPlayer!.extraGoals : 0;
+  const boost = (p: string) => {
+    const single =
+      opts.boostPlayer?.id === p ? opts.boostPlayer!.extraGoals : 0;
+    const multi =
+      opts.boostPlayers?.find((b) => b.id === p)?.extraGoals ?? 0;
+    return single + multi;
+  };
 
   for (let s = 0; s < seriesCount; s++) {
     for (let t = 0; t < 5; t++) {
@@ -293,9 +300,9 @@ describe("All-Star Class — selection limits & tiers", () => {
     const { byId } = computeAwardRaces(snap, indexes);
     const cls = byId.get("allStarClass");
     if (cls?.kind === "active") {
-      const first = cls.candidates.filter((c) => c.tier === "first");
-      const second = cls.candidates.filter((c) => c.tier === "second");
-      const classOnly = cls.candidates.filter((c) => c.tier === "class");
+      const first = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "first");
+      const second = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "second");
+      const classOnly = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "class");
       expect(first).toHaveLength(ALL_STAR_FIRST_TEAM_SIZE);
       expect(second).toHaveLength(ALL_STAR_SECOND_TEAM_SIZE);
       expect(classOnly).toHaveLength(
@@ -330,7 +337,10 @@ describe("All-Star Class — selection limits & tiers", () => {
     // may land in First Team.
     const snap = buildTwoGroupSnapshot({
       seriesCount: 10,
-      boostPlayer: { id: "A2", extraGoals: 40 },
+      boostPlayers: [
+        { id: "A1", extraGoals: 40 },
+        { id: "A2", extraGoals: 40 },
+      ],
     });
     const indexes = buildIndexes(snap);
     const { byId } = computeAwardRaces(snap, indexes);
@@ -358,7 +368,7 @@ describe("All-Star Class — selection limits & tiers", () => {
     const { byId } = computeAwardRaces(snap, indexes);
     const cls = byId.get("allStarClass");
     if (cls?.kind === "active") {
-      const classOnly = cls.candidates.filter((c) => c.tier === "class");
+      const classOnly = (cls.candidates as AllStarScored[]).filter((c) => c.tier === "class");
       expect(classOnly.length).toBe(
         ALL_STAR_CLASS_SIZE -
           ALL_STAR_FIRST_TEAM_SIZE -
