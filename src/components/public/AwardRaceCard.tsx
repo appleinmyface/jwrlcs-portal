@@ -42,7 +42,7 @@ import {
   displayMetricsForAward,
   getMetricValue,
 } from "@/lib/league/awardRace";
-import type { ActiveAwardDef } from "@/lib/league/awardRaceConfig";
+import type { ActiveAwardDef, AwardMetric } from "@/lib/league/awardRaceConfig";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 
 export interface AwardRaceCardProps {
@@ -156,7 +156,11 @@ function ActiveCard({
       )}
 
       <div className="mt-auto pt-3">
-        <ScoringExpansion award={award} />
+        <ScoringExpansion
+          award={award}
+          raceMetrics={result.raceMetrics}
+          includesDemos={result.includesDemos}
+        />
       </div>
     </section>
   );
@@ -528,9 +532,24 @@ function InformationalCard({
 
 /* ── scoring & eligibility expansion (rendered from config) ── */
 
-function ScoringExpansion({ award }: { award: ActiveAwardDef }) {
+function ScoringExpansion({
+  award,
+  raceMetrics,
+  includesDemos,
+}: {
+  award: ActiveAwardDef;
+  raceMetrics: AwardMetric[];
+  includesDemos: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const weights = award.metrics.map((m) => ({
+  // Render the weights actually used to score this race. For awards with an
+  // optional demolition component (Best Playmaker, Defensive Player), the
+  // engine returns either the demolition-inclusive `fullMetrics` or the
+  // shared no-demolition `metrics` fallback; the disclosure must match the
+  // calculation. Other awards have no `fullMetrics`, so `raceMetrics` equals
+  // `award.metrics` and `includesDemos` is false.
+  const effectiveMetrics = raceMetrics ?? award.metrics;
+  const weights = effectiveMetrics.map((m) => ({
     label: m.label,
     weight: m.weight,
     direction: m.direction,
@@ -538,6 +557,7 @@ function ScoringExpansion({ award }: { award: ActiveAwardDef }) {
   }));
   const totalWeight = weights.reduce((s, w) => s + w.weight, 0);
   const hasShootingMin = award.metrics.some((m) => m.minSamples);
+  const hasOptionalDemos = award.fullMetrics != null;
 
   return (
     <div>
@@ -624,6 +644,13 @@ function ScoringExpansion({ award }: { award: ActiveAwardDef }) {
             the appearance (3 participant rows); a zero denominator means
             unavailable.
           </p>
+          {hasOptionalDemos && (
+            <p className="mt-2">
+              {includesDemos
+                ? "Demolitions are included as a small supporting indicator: every qualified candidate has verified demolition data covering ≥80% of their appearances."
+                : "Demolitions are omitted from this race because not every qualified candidate has sufficient verified demolition coverage (≥80% of appearances). All candidates are scored on the same shared weights; missing demolition data never excludes an otherwise qualified candidate."}
+            </p>
+          )}
           {award.restriction && (
             <p className="mt-2 font-semibold text-foreground/80">
               {award.restriction.label}:{" "}

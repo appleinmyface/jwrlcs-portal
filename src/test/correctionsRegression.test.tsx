@@ -194,6 +194,95 @@ describe("Task 1 — award score labels", () => {
   });
 });
 
+describe("Playmaker/Defensive scoring disclosure uses effective weights", () => {
+  // A Playmaker-shaped award with a demolition-inclusive `fullMetrics` (5%
+  // demos) and a no-demolition `metrics` fallback. The engine returns one or
+  // the other as `raceMetrics`; the disclosure must render the returned set.
+  const playmakerAward: ActiveAwardDef = {
+    id: "bestPlaymaker",
+    status: "active",
+    name: "Best Playmaker",
+    description: "Assist production and contribution to team goals.",
+    accent: "PLAY",
+    minGames: 10,
+    minSeries: 3,
+    metrics: [
+      { key: "assistsPerGame", label: "Assists / Game", weight: 50, direction: "higher" },
+      { key: "teamGoalsAssistedPct", label: "Team Goals Assisted %", weight: 30, direction: "higher" },
+      { key: "teamGoalsPerGame", label: "Team Goals / Game", weight: 20, direction: "higher" },
+    ],
+    fullMetrics: [
+      { key: "assistsPerGame", label: "Assists / Game", weight: 45, direction: "higher" },
+      { key: "teamGoalsAssistedPct", label: "Team Goals Assisted %", weight: 30, direction: "higher" },
+      { key: "teamGoalsPerGame", label: "Team Goals / Game", weight: 20, direction: "higher" },
+      { key: "demolitionsInflictedPerGame", label: "Demos / Game", weight: 5, direction: "higher" },
+    ],
+  };
+
+  function makeResult(opts: {
+    raceMetrics: typeof playmakerAward.metrics;
+    includesDemos: boolean;
+  }): ActiveRaceResult {
+    return {
+      kind: "active",
+      award: playmakerAward,
+      status: "active",
+      candidates: [candidate],
+      qualifiedCount: 5,
+      populationSize: 5,
+      tiedAtCutoff: 0,
+      missingData: null,
+      raceMetrics: opts.raceMetrics,
+      includesDemos: opts.includesDemos,
+    };
+  }
+
+  it("demolition-inclusive result renders the 5% demo weight from raceMetrics", () => {
+    const indexes = makeIndexes();
+    const { container } = renderWithRouter(
+      <AwardRaceCard
+        result={makeResult({ raceMetrics: playmakerAward.fullMetrics!, includesDemos: true })}
+        metricsByPlayer={new Map([["p1", baseMetrics]])}
+        indexes={indexes}
+      />,
+    );
+    const text = container.textContent ?? "";
+    // The disclosure must show the demolition-inclusive weights (45/30/20/5),
+    // not the fallback (50/30/20). Expand the disclosure first.
+    // The Scoring & eligibility panel renders the weights table when open; the
+    // button toggles it. We assert on the rendered text after clicking open.
+    const btn = container.querySelector("button[aria-expanded='false']");
+    btn?.click();
+    const openText = container.textContent ?? "";
+    expect(openText).toContain("Demos / Game");
+    expect(openText).toContain("5%");
+    expect(openText).toContain("45%");
+    // The demolition-availability explanation for the inclusive mode.
+    expect(openText).toContain("Demolitions are included");
+  });
+
+  it("fallback result renders the no-demo weights and omission explanation", () => {
+    const indexes = makeIndexes();
+    const { container } = renderWithRouter(
+      <AwardRaceCard
+        result={makeResult({ raceMetrics: playmakerAward.metrics, includesDemos: false })}
+        metricsByPlayer={new Map([["p1", baseMetrics]])}
+        indexes={indexes}
+      />,
+    );
+    const btn = container.querySelector("button[aria-expanded='false']");
+    btn?.click();
+    const text = container.textContent ?? "";
+    // Fallback weights: 50/30/20, no Demos / Game row.
+    expect(text).toContain("50%");
+    expect(text).toContain("30%");
+    expect(text).toContain("20%");
+    expect(text).not.toContain("Demos / Game");
+    // The omission explanation.
+    expect(text).toContain("Demolitions are omitted");
+  });
+});
+
 describe("Task 2 — list numbering + pagination footer", () => {
   it("paginationLabel shows 1–12 of 12 for a full first page", () => {
     const rows = Array.from({ length: 12 }, (_, i) => i);
