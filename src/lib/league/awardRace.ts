@@ -61,58 +61,6 @@ import {
 import { computePlayerAwardMetrics } from "./awardRaceMetrics";
 
 
-export interface PlayerAwardMetrics {
-  playerId: string;
-  /** Eligible completed regular-season appearances. */
-  appearances: number;
-  seriesCount: number;
-  goalsPerGame: number;
-  assistsPerGame: number;
-  savesPerGame: number;
-  shotsPerGame: number;
-  scorePerGame: number;
-  totalShots: number;
-  totalGoals: number;
-  /** null when no recorded shots (unavailable, never 0). */
-  shootingPct: number | null;
-  /** null when no complete-team appearance with a nonzero denominator. */
-  shareTeamGoalsAssists: number | null;
-  shareTeamAssists: number | null;
-  shareTeamSaves: number | null;
-  teamWinPct: number;
-  /** Lower is better. */
-  teamGoalsConcededPerGame: number;
-  teamGoalsPerGame: number;
-  /** Appearances where the team had a complete (3-row) stat set. */
-  completeShareAppearances: number;
-  /**
-   * 100 × (player assists) / (authoritative team final score), aggregated
-   * over appearance games with a valid team-score denominator. null when no
-   * appearance had a positive team-score denominator (unavailable, never 0).
-   * The denominator follows the team represented in each appearance (a
-   * transferred player's denominator follows the team in that game).
-   */
-  teamGoalsAssistedPct: number | null;
-  /** Appearance games with a valid team-score denominator for the ratio above. */
-  teamGoalsAssistedGames: number;
-  /**
-   * 100 × (player saves) / (opposing team shots), aggregated over appearance
-   * games with a valid opponent-shot denominator. A team-opportunity measure
-   * — not an individual goalkeeper save %. null when no appearance had a
-   * positive opponent-shot denominator (unavailable, never 0).
-   */
-  savesPer100OpponentShots: number | null;
-  /** Appearance games with a valid opponent-shot denominator for the ratio above. */
-  savesPer100OpponentShotsGames: number;
-  /**
-   * Demolitions inflicted per appearance game with verified demolition data.
-   * null when no appearance carried verified demolition data (unavailable).
-   * Demolition availability never excludes an otherwise qualified candidate.
-   */
-  demolitionsInflictedPerGame: number | null;
-  /** Appearance games with verified demolition data. */
-  demolitionsInflictedGames: number;
-}
 
 /** Resolve a metric value for a key; null means unavailable. */
 export function getMetricValue(
