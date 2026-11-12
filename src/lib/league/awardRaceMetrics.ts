@@ -247,6 +247,10 @@ export function computePlayerAwardMetrics(
       acc.savesOppShotsDenominator > 0
         ? (acc.savesOppShotsNumerator / acc.savesOppShotsDenominator) * 100
         : null;
+    // Copy the measured demolition-game count from the accumulator so the
+    // coverage gate (which checks m.demolitionsInflictedGames) sees the real
+    // number of appearances with verified demolition data, not the init 0.
+    m.demolitionsInflictedGames = acc.demolitionsInflictedGames;
     m.demolitionsInflictedPerGame =
       acc.demolitionsInflicted !== null && acc.demolitionsInflictedGames > 0
         ? acc.demolitionsInflicted / acc.demolitionsInflictedGames
