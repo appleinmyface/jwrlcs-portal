@@ -31,6 +31,7 @@ import {
   AWARD_DISPLAY_LIMIT,
   type AwardId,
   type AwardMetricKey,
+  type AwardMetric,
   type ActiveAwardDef,
   type InformationalAwardDef,
   type AwardDef,
@@ -39,6 +40,7 @@ import { computeSecondManRace } from "./secondManRace";
 import { computeAllStarClassRace } from "./allStarRace";
 import type { AllStarRaceResult } from "./allStarRace";
 import { computeSubstituteRace } from "./substituteRace";
+import { AWARD_DEMOLITION_COVERAGE_THRESHOLD } from "./awardRaceCoverage";
 
 // Shared helpers + the per-player accumulator live in focused modules so the
 // barrel stays lean. Re-exported here for backwards-compatible imports.
@@ -167,6 +169,15 @@ export interface ActiveRaceResult {
   populationSize: number;
   tiedAtCutoff: number;
   missingData: string | null;
+  /**
+   * The metric set actually used to score this race (fullMetrics with the 5%
+   * demolition component when demolition coverage is sufficient, otherwise the
+   * shared no-demolition fallback `metrics`). Present so the card's scoring
+   * disclosure shows the weights actually used. Defaults to `award.metrics`.
+   */
+  raceMetrics: AwardMetric[];
+  /** Whether the 5% demolition component was included in this race's score. */
+  includesDemos: boolean;
 }
 
 export interface InformationalRaceResult {
@@ -212,6 +223,48 @@ function assignRanks<T extends { raceScore: number; playerId: string }>(
   });
 }
 
+/**
+ * Whether the demolition component may be included for this race. The gate is
+ * applied across the WHOLE qualified population: every qualified candidate
+ * must (a) meet the award's minimum measured-game count for demolitions and
+ * (b) have verified demolition data covering ≥ AWARD_DEMOLITION_COVERAGE_THRESHOLD
+ * of their appearances. Otherwise the race uses the shared no-demolition
+ * fallback so all candidates stay on the same scoring model — demolition
+ * availability never excludes an otherwise qualified candidate, and zero
+ * demos are never substituted for an individual player.
+ */
+export function demolitionCoverageEnabled(
+  award: ActiveAwardDef,
+  qualified: PlayerAwardMetrics[],
+): boolean {
+  if (!award.fullMetrics) return false;
+  for (const m of qualified) {
+    if (m.demolitionsInflictedGames < award.minGames) return false;
+    if (
+      m.appearances > 0 &&
+      m.demolitionsInflictedGames / m.appearances <
+        AWARD_DEMOLITION_COVERAGE_THRESHOLD
+    )
+      return false;
+  }
+  return true;
+}
+
+/**
+ * The metric set actually used to score this race: `fullMetrics` (with the 5%
+ * demolition component) when every qualified candidate has sufficient verified
+ * demolition coverage, otherwise the shared no-demolition `metrics` fallback.
+ */
+export function resolveRaceMetrics(
+  award: ActiveAwardDef,
+  qualified: PlayerAwardMetrics[],
+): AwardMetric[] {
+  if (demolitionCoverageEnabled(award, qualified)) {
+    return award.fullMetrics!;
+  }
+  return award.metrics;
+}
+
 /** Compute one active (non-Second-Man) award race. */
 function computeActiveRace(
   award: ActiveAwardDef,
@@ -232,11 +285,20 @@ function computeActiveRace(
       populationSize: qualified.length,
       tiedAtCutoff: 0,
       missingData: null,
+      raceMetrics: award.metrics,
+      includesDemos: false,
     };
   }
 
+  // The metric set actually used: fullMetrics (with the 5% demolition
+  // component) when every qualified candidate has sufficient verified
+  // demolition coverage, otherwise the shared no-demolition fallback.
+  const raceMetrics = resolveRaceMetrics(award, qualified);
+  const includesDemos =
+    raceMetrics === award.fullMetrics && award.fullMetrics != null;
+
   const popValues = new Map<AwardMetricKey, number[]>();
-  for (const metric of award.metrics) {
+  for (const metric of raceMetrics) {
     popValues.set(
       metric.key,
       qualified.map((m) => getMetricValue(m, metric.key) ?? 0),
@@ -251,7 +313,7 @@ function computeActiveRace(
       value: number;
       pct: number;
     }[] = [];
-    for (const metric of award.metrics) {
+    for (const metric of raceMetrics) {
       const v = getMetricValue(m, metric.key) ?? 0;
       let pct = tieAwarePercentile(popValues.get(metric.key)!, v);
       if (metric.direction === "lower") pct = 100 - pct;
@@ -306,6 +368,8 @@ function computeActiveRace(
     populationSize: qualified.length,
     tiedAtCutoff,
     missingData: null,
+    includesDemos,
+    raceMetrics,
   };
 }
 

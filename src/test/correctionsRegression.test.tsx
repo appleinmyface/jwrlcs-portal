@@ -151,6 +151,8 @@ const activeResult: ActiveRaceResult = {
   populationSize: 5,
   tiedAtCutoff: 0,
   missingData: null,
+  raceMetrics: award.metrics,
+  includesDemos: false,
 };
 
 function renderWithRouter(ui: React.ReactElement) {

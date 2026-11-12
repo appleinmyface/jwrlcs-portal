@@ -79,6 +79,8 @@ export function computeSecondManRace(
       tiedAtCutoff: 0,
       missingData:
         "No official MMR baseline is available in this season snapshot. A genuine season roster / MMR snapshot is required — statistical rank, current Rocket League rank, or guessed historical MMR are not substitutes.",
+      raceMetrics: award.metrics,
+      includesDemos: false,
     };
   }
 
@@ -96,6 +98,8 @@ export function computeSecondManRace(
       populationSize: mvpPopulationSize,
       tiedAtCutoff: 0,
       missingData: null,
+      raceMetrics: award.metrics,
+      includesDemos: false,
     };
   }
 
@@ -183,6 +187,8 @@ export function computeSecondManRace(
         mvpQualified.length > 0
           ? `No MVP-qualified player is ranked below their team's highest official MMR (${mvpQualified.length} MVP-qualified · ${withMmr} with MMR · ${withTeam} on a rated roster).`
           : null,
+      raceMetrics: award.metrics,
+      includesDemos: false,
     };
   }
 
@@ -211,6 +217,8 @@ export function computeSecondManRace(
       eligible.length < 3
         ? `Limited field — ${eligible.length} eligible candidate${eligible.length === 1 ? "" : "s"} so far (${mvpQualified.length} MVP-qualified · ${belowHighest} below highest MMR). At least three are needed for a full competitive ranking.`
         : null,
+    raceMetrics: award.metrics,
+    includesDemos: false,
   };
 }
 

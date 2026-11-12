@@ -387,6 +387,8 @@ export function computeAllStarClassRace(
       populationSize: 0,
       tiedAtCutoff: 0,
       missingData: `No player has met the minimum ${ALL_STAR_MIN_GAMES}-game / ${ALL_STAR_MIN_SERIES}-series requirement yet.`,
+      raceMetrics: award.metrics,
+      includesDemos: false,
     };
   }
 
@@ -424,6 +426,8 @@ export function computeAllStarClassRace(
     populationSize: eligibleCount,
     tiedAtCutoff,
     missingData,
+    raceMetrics: award.metrics,
+    includesDemos: false,
   };
 }
 

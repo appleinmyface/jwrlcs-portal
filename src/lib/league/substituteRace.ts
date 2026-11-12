@@ -519,6 +519,8 @@ export function computeSubstituteRace(
       tiedAtCutoff: 0,
       missingData:
         "No substitute has two completed regular-season appearances yet. Two substitute games — including two in one series — qualify a candidate.",
+      raceMetrics: award.metrics,
+      includesDemos: false,
     };
   }
 
@@ -564,5 +566,7 @@ export function computeSubstituteRace(
     populationSize: eligibleCount,
     tiedAtCutoff,
     missingData,
+    raceMetrics: award.metrics,
+    includesDemos: false,
   };
 }
