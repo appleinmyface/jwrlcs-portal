@@ -556,8 +556,12 @@ describe("All-Star honors — award definitions", () => {
   });
 
   it("the superseded group award ids no longer exist", () => {
-    expect(ACTIVE_AWARDS.find((x) => x.id === "allStarGroupA")).toBeUndefined();
-    expect(ACTIVE_AWARDS.find((x) => x.id === "allStarGroupB")).toBeUndefined();
+    expect(
+      ACTIVE_AWARDS.find((x) => (x.id as string) === "allStarGroupA"),
+    ).toBeUndefined();
+    expect(
+      ACTIVE_AWARDS.find((x) => (x.id as string) === "allStarGroupB"),
+    ).toBeUndefined();
   });
 });
 

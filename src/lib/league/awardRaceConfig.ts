@@ -129,7 +129,12 @@ export type AwardDef = ActiveAwardDef | InformationalAwardDef;
  * league-wide First/Second Team All-Star honors with a one-player-per-team cap.
  */
 export type ActiveAwardKind =
-  | "candidate" | "allStar" | "honorTeam" | "teamOffense" | "teamDefense" | "substitute";
+  | "candidate"
+  | "allStar"
+  | "honorTeam"
+  | "teamOffense"
+  | "teamDefense"
+  | "substitute";
 
 /** Bump when any definition changes. */
 export const AWARD_RACE_VERSION = "2026-11-12-v1";

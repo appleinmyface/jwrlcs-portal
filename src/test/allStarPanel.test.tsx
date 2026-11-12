@@ -280,9 +280,7 @@ describe("AwardRaceSection — All-Star honor-team panels mounted", () => {
     ).toBeGreaterThan(0);
 
     // All-Star Game separation note is present.
-    expect(
-      screen.getByText(/captain-led draft/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/captain-led draft/i)).toBeInTheDocument();
 
     // No "NaN" anywhere.
     expect(screen.queryByText(/NaN/)).toBeNull();
