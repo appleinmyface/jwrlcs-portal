@@ -21,10 +21,7 @@
 import type {
   PublicSnapshot,
   SnapshotIndexes,
-  PubMatch,
-  PubGame,
 } from "@/lib/supabase/publicSnapshotTypes";
-import { isCompletedGame } from "./publicStatsHelpers";
 import { fmtNum, fmtPct } from "./publicStatsHelpers";
 import {
   ACTIVE_AWARDS,
@@ -43,51 +40,26 @@ import { computeAllStarClassRace } from "./allStarRace";
 import type { AllStarRaceResult } from "./allStarRace";
 import { computeSubstituteRace } from "./substituteRace";
 
-/** Standard 3v3 — a team's stat rows are "complete" when all 3 are present. */
-export const AWARD_TEAM_SIZE = 3;
+// Shared helpers + the per-player accumulator live in focused modules so the
+// barrel stays lean. Re-exported here for backwards-compatible imports.
+export {
+  AWARD_TEAM_SIZE,
+  isRegularSeasonMatch,
+  isCompleteTeamAppearance,
+  collectEligibleGames,
+  type PlayerAwardMetrics,
+} from "./awardRaceHelpers";
+export { computePlayerAwardMetrics } from "./awardRaceMetrics";
 
-/** Phases excluded from regular-season award races. */
-const EXCLUDED_PHASES = new Set([
-  "playoff",
-  "playoffs",
-  "exhibition",
-  "exhibitions",
-  "draft",
-  "spectator",
-  "spectators",
-]);
+import {
+  AWARD_TEAM_SIZE,
+  isRegularSeasonMatch,
+  isCompleteTeamAppearance,
+  collectEligibleGames,
+  type PlayerAwardMetrics,
+} from "./awardRaceHelpers";
+import { computePlayerAwardMetrics } from "./awardRaceMetrics";
 
-/** Is this match a regular-season match (per the authoritative phase field)? */
-export function isRegularSeasonMatch(m: PubMatch): boolean {
-  const phase = (m.phase ?? "").trim().toLowerCase();
-  if (!phase) return true; // existing convention: non-playoff = regular
-  return !EXCLUDED_PHASES.has(phase);
-}
-
-/** Is a game's stat row set complete for one team (all 3 players present)? */
-export function isCompleteTeamAppearance(
-  rows: { season_team_id: string | null }[],
-  teamId: string,
-): boolean {
-  return (
-    rows.filter((r) => r.season_team_id === teamId).length === AWARD_TEAM_SIZE
-  );
-}
-
-/** Completed regular-season games in the snapshot, keyed by id. */
-export function collectEligibleGames(
-  snap: PublicSnapshot,
-  indexes: SnapshotIndexes,
-): Map<string, PubGame> {
-  const out = new Map<string, PubGame>();
-  for (const g of snap.games) {
-    if (!isCompletedGame(g)) continue;
-    const m = indexes.matchesById.get(g.match_id);
-    if (!m || !isRegularSeasonMatch(m)) continue;
-    out.set(g.id, g);
-  }
-  return out;
-}
 
 export interface PlayerAwardMetrics {
   playerId: string;
@@ -113,6 +85,33 @@ export interface PlayerAwardMetrics {
   teamGoalsPerGame: number;
   /** Appearances where the team had a complete (3-row) stat set. */
   completeShareAppearances: number;
+  /**
+   * 100 × (player assists) / (authoritative team final score), aggregated
+   * over appearance games with a valid team-score denominator. null when no
+   * appearance had a positive team-score denominator (unavailable, never 0).
+   * The denominator follows the team represented in each appearance (a
+   * transferred player's denominator follows the team in that game).
+   */
+  teamGoalsAssistedPct: number | null;
+  /** Appearance games with a valid team-score denominator for the ratio above. */
+  teamGoalsAssistedGames: number;
+  /**
+   * 100 × (player saves) / (opposing team shots), aggregated over appearance
+   * games with a valid opponent-shot denominator. A team-opportunity measure
+   * — not an individual goalkeeper save %. null when no appearance had a
+   * positive opponent-shot denominator (unavailable, never 0).
+   */
+  savesPer100OpponentShots: number | null;
+  /** Appearance games with a valid opponent-shot denominator for the ratio above. */
+  savesPer100OpponentShotsGames: number;
+  /**
+   * Demolitions inflicted per appearance game with verified demolition data.
+   * null when no appearance carried verified demolition data (unavailable).
+   * Demolition availability never excludes an otherwise qualified candidate.
+   */
+  demolitionsInflictedPerGame: number | null;
+  /** Appearance games with verified demolition data. */
+  demolitionsInflictedGames: number;
 }
 
 /** Resolve a metric value for a key; null means unavailable. */
@@ -145,6 +144,12 @@ export function getMetricValue(
       return m.teamGoalsConcededPerGame;
     case "teamGoalsPerGame":
       return m.teamGoalsPerGame;
+    case "teamGoalsAssistedPct":
+      return m.teamGoalsAssistedPct;
+    case "savesPer100OpponentShots":
+      return m.savesPer100OpponentShots;
+    case "demolitionsInflictedPerGame":
+      return m.demolitionsInflictedPerGame;
     default:
       return null;
   }
@@ -159,6 +164,12 @@ function metricSampleCount(m: PlayerAwardMetrics, key: AwardMetricKey): number {
     case "shareTeamAssists":
     case "shareTeamSaves":
       return m.completeShareAppearances;
+    case "teamGoalsAssistedPct":
+      return m.teamGoalsAssistedGames;
+    case "savesPer100OpponentShots":
+      return m.savesPer100OpponentShotsGames;
+    case "demolitionsInflictedPerGame":
+      return m.demolitionsInflictedGames;
     default:
       return m.appearances;
   }
@@ -184,6 +195,12 @@ export function computePlayerAwardMetrics(
     teamA: number;
     playerSv: number;
     teamSv: number;
+    assistedGoalsNumerator: number;
+    assistedGoalsDenominator: number;
+    savesOppShotsNumerator: number;
+    savesOppShotsDenominator: number;
+    demolitionsInflicted: number | null;
+    demolitionsInflictedGames: number;
   }
   const byPlayer = new Map<string, Acc>();
 
@@ -210,6 +227,12 @@ export function computePlayerAwardMetrics(
           teamGoalsConcededPerGame: 0,
           teamGoalsPerGame: 0,
           completeShareAppearances: 0,
+          teamGoalsAssistedPct: null,
+          teamGoalsAssistedGames: 0,
+          savesPer100OpponentShots: null,
+          savesPer100OpponentShotsGames: 0,
+          demolitionsInflictedPerGame: null,
+          demolitionsInflictedGames: 0,
         },
         seriesSet: new Set<string>(),
         playerGA: 0,
@@ -218,6 +241,12 @@ export function computePlayerAwardMetrics(
         teamA: 0,
         playerSv: 0,
         teamSv: 0,
+        assistedGoalsNumerator: 0,
+        assistedGoalsDenominator: 0,
+        savesOppShotsNumerator: 0,
+        savesOppShotsDenominator: 0,
+        demolitionsInflicted: null,
+        demolitionsInflictedGames: 0,
       };
       byPlayer.set(playerId, acc);
     }
@@ -233,6 +262,23 @@ export function computePlayerAwardMetrics(
         s.season_team_id,
         (teamRowCount.get(s.season_team_id) ?? 0) + 1,
       );
+    }
+
+    // Per-team summed shots (opponent-shot denominator). Dedupe by player so
+    // duplicate stat rows never inflate the denominator; spectators (no row)
+    // are excluded by construction.
+    const teamShots = new Map<string, number>();
+    {
+      const seenShots = new Set<string>();
+      for (const r of rows) {
+        if (r.season_team_id == null) continue;
+        if (seenShots.has(r.player_id)) continue;
+        seenShots.add(r.player_id);
+        teamShots.set(
+          r.season_team_id,
+          (teamShots.get(r.season_team_id) ?? 0) + r.shots,
+        );
+      }
     }
 
     const seenPlayer = new Set<string>();
@@ -383,6 +429,11 @@ export function qualifiesForAward(
     if (v == null) return false;
     const samples = metricSampleCount(metrics, metric.key);
     if (metric.minSamples && samples < metric.minSamples) return false;
+    // Appearance-matched ratio metrics require their measured-game count to
+    // meet the award's minimum games gate. The demolition metric never sets
+    // this — demolition availability never excludes an otherwise qualified
+    // candidate (it only affects whether the 5% component is included).
+    if (metric.minMeasuredGames && samples < award.minGames) return false;
   }
   return true;
 }

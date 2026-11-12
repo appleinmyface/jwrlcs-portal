@@ -29,6 +29,15 @@ export interface AwardMetric {
    * require no per-metric sample (the global appearance gate applies).
    */
   minSamples?: number;
+  /**
+   * When true, the metric requires its measured-game count (games with a valid
+   * denominator observation) to meet the award's `minGames` gate. Used by
+   * appearance-matched ratio metrics (Team Goals Assisted %, Saves per 100
+   * Opponent Shots) so a player whose denominator is missing in some games is
+   * not qualified on that metric. The demolition metric never sets this —
+   * demolition availability never excludes an otherwise qualified candidate.
+   */
+  minMeasuredGames?: boolean;
 }
 
 /** Every metric the scoring selector knows how to compute. */
@@ -44,7 +53,21 @@ export type AwardMetricKey =
   | "shareTeamSaves"
   | "teamWinPct"
   | "teamGoalsConcededPerGame"
-  | "teamGoalsPerGame";
+  | "teamGoalsPerGame"
+  /**
+   * 100 × (player assists) / (authoritative team final score), aggregated over
+   * the games the player appeared in. Replaces the old "share of team assists"
+   * for the Best Playmaker race.
+   */
+  | "teamGoalsAssistedPct"
+  /**
+   * 100 × (player saves) / (opposing team shots), aggregated over the games
+   * the player appeared in. A team-opportunity measure for the Defensive
+   * Player race — not an individual goalkeeper save %.
+   */
+  | "savesPer100OpponentShots"
+  /** Demolitions inflicted per appearance game with verified demolition data. */
+  | "demolitionsInflictedPerGame";
 
 /** The status of a single award race in this release. */
 export type AwardStatus =
@@ -84,6 +107,16 @@ export interface ActiveAwardDef {
    * the shared offensive/defensive rating model.
    */
   variant?: ActiveAwardKind;
+  /**
+   * Optional full weight set including the demolition component. When every
+   * qualified candidate has verified demolition data covering ≥80% of their
+   * appearances (and ≥ `minGames` measured games), scoring uses
+   * `fullMetrics`; otherwise it falls back to `metrics` (no demolition
+   * weight). Qualification always uses `metrics`, so demolition availability
+   * never excludes an otherwise qualified candidate. Used by Best Playmaker
+   * and Defensive Player of the Season.
+   */
+  fullMetrics?: AwardMetric[];
 }
 
 /** An informational award card — no automated ranking is fabricated. */
@@ -126,7 +159,7 @@ export type ActiveAwardKind =
   "candidate" | "allStarClass" | "teamOffense" | "teamDefense" | "substitute";
 
 /** Bump when any definition changes. */
-export const AWARD_RACE_VERSION = "2026-11-12-v1";
+export const AWARD_RACE_VERSION = "2026-11-12-v2";
 
 /** The featured award shown as the large card at the top of the race. */
 export const FEATURED_AWARD_ID: AwardId = "regularSeasonMvp";
@@ -382,27 +415,60 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     status: "active",
     name: "Defensive Player of the Season",
     description:
-      "Saves volume plus team defensive results. Saves and team defensive stats are statistical indicators — they do not isolate individual defensive quality.",
+      "Saves volume and save conversion relative to opponent shots, plus team defensive results. Saves and team defensive stats are statistical indicators — they do not isolate individual defensive quality.",
     accent: "DEF",
     minGames: 10,
     minSeries: 3,
+    // Fallback (no demolition component): 40/35/25. Used unless every
+    // qualified candidate has verified demolition data covering ≥80% of their
+    // appearances (see fullMetrics). Demolition availability never excludes
+    // an otherwise qualified candidate.
     metrics: [
       {
         key: "savesPerGame",
         label: "Saves / Game",
-        weight: 60,
+        weight: 40,
         direction: "higher",
       },
       {
+        key: "savesPer100OpponentShots",
+        label: "Saves per 100 Opponent Shots",
+        weight: 35,
+        direction: "higher",
+        minMeasuredGames: true,
+      },
+      {
         key: "teamGoalsConcededPerGame",
-        label: "Team Goals Conceded / Game",
+        label: "Team Goals Conceded / Game (appearances)",
+        weight: 25,
+        direction: "lower",
+      },
+    ],
+    // Full weights (with the 5% demolition component): 35/35/25/5.
+    fullMetrics: [
+      {
+        key: "savesPerGame",
+        label: "Saves / Game",
+        weight: 35,
+        direction: "higher",
+      },
+      {
+        key: "savesPer100OpponentShots",
+        label: "Saves per 100 Opponent Shots",
+        weight: 35,
+        direction: "higher",
+        minMeasuredGames: true,
+      },
+      {
+        key: "teamGoalsConcededPerGame",
+        label: "Team Goals Conceded / Game (appearances)",
         weight: 25,
         direction: "lower",
       },
       {
-        key: "shareTeamSaves",
-        label: "Share of Team Saves",
-        weight: 15,
+        key: "demolitionsInflictedPerGame",
+        label: "Demolitions Inflicted / Game",
+        weight: 5,
         direction: "higher",
       },
     ],
@@ -412,27 +478,57 @@ export const ACTIVE_AWARDS: ActiveAwardDef[] = [
     status: "active",
     name: "Best Playmaker",
     description:
-      "Assist creation and the share of the team's assists the player drives.",
+      "Assist creation and the percentage of team goals the player assisted, plus the team's attacking output during the player's appearances.",
     accent: "PLAY",
     minGames: 10,
     minSeries: 3,
+    // Fallback (no demolition component): 50/30/20.
     metrics: [
       {
         key: "assistsPerGame",
         label: "Assists / Game",
-        weight: 55,
+        weight: 50,
         direction: "higher",
       },
       {
-        key: "shareTeamAssists",
-        label: "Share of Team Assists",
-        weight: 25,
+        key: "teamGoalsAssistedPct",
+        label: "Team Goals Assisted %",
+        weight: 30,
         direction: "higher",
+        minMeasuredGames: true,
       },
       {
         key: "teamGoalsPerGame",
         label: "Team Goals / Game (appearances)",
         weight: 20,
+        direction: "higher",
+      },
+    ],
+    // Full weights (with the 5% demolition component): 45/30/20/5.
+    fullMetrics: [
+      {
+        key: "assistsPerGame",
+        label: "Assists / Game",
+        weight: 45,
+        direction: "higher",
+      },
+      {
+        key: "teamGoalsAssistedPct",
+        label: "Team Goals Assisted %",
+        weight: 30,
+        direction: "higher",
+        minMeasuredGames: true,
+      },
+      {
+        key: "teamGoalsPerGame",
+        label: "Team Goals / Game (appearances)",
+        weight: 20,
+        direction: "higher",
+      },
+      {
+        key: "demolitionsInflictedPerGame",
+        label: "Demolitions Inflicted / Game",
+        weight: 5,
         direction: "higher",
       },
     ],
