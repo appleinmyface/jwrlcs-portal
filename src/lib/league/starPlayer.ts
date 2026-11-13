@@ -52,6 +52,10 @@ import { isCompletedGame } from "./publicStatsHelpers";
 import { shootingPercentage } from "./publicStatsHelpers";
 import { tieAwarePercentile } from "./awardRace";
 
+// Re-export the explanation generator (focused module) so existing imports
+// from this module keep working.
+export { starPlayerExplanation } from "./starPlayerExplanation";
+
 /* ── configuration (transparent, tunable) ─────────────────────────────── */
 
 /**
@@ -635,59 +639,9 @@ export function selectStarPlayer(
 
 /* ── explanation generation ────────────────────────────────────────────── */
 
-/**
- * Generate a data-backed explanation from the selected player's actual metrics.
- * Only says "leads" when the comparison supports it (the player is the top
- * contributor on the roster for that metric). Uses verified statistics only.
- */
-export function starPlayerExplanation(
-  result: StarPlayerResult,
-  indexes: SnapshotIndexes,
-): string {
-  if (!result.player) return "";
-  const m = result.player.metrics;
-  const name =
-    indexes.playersById.get(result.player.playerId)?.display_name ??
-    "This player";
-  const games = m.games;
-
-  // Determine what the player leads in, against the full ranked list.
-  const leads: string[] = [];
-  const pop = result.ranked;
-  const leadsGoals = pop.every(
-    (r) => r.metrics.rawGoalsPerGame <= m.rawGoalsPerGame,
-  );
-  const leadsAssists = pop.every(
-    (r) => r.metrics.rawAssistsPerGame <= m.rawAssistsPerGame,
-  );
-  const leadsSaves = pop.every(
-    (r) => r.metrics.rawSavesPerGame <= m.rawSavesPerGame,
-  );
-  const leadsScore = pop.every(
-    (r) => r.metrics.rawScorePerGame <= m.rawScorePerGame,
-  );
-
-  if (leadsGoals)
-    leads.push(
-      `leads this roster in goals (${m.rawGoalsPerGame.toFixed(1)}/game)`,
-    );
-  if (leadsAssists)
-    leads.push(
-      `in playmaking (${m.rawAssistsPerGame.toFixed(1)} assists/game)`,
-    );
-  if (leadsSaves)
-    leads.push(`defensive saves (${m.rawSavesPerGame.toFixed(1)}/game)`);
-  if (leadsScore && !leadsGoals)
-    leads.push(`in per-game score (${m.rawScorePerGame.toFixed(1)}/game)`);
-
-  // Build a strength phrase from the top weighted component.
-  const top = result.player.topComponents[0];
-  const strength = top?.label.toLowerCase() ?? "balanced contribution";
-
-  const leadPhrase =
-    leads.length > 0 ? leads.slice(0, 2).join(", ") : `provides ${strength}`;
-  const contribution = `contributes ${m.rawScorePerGame.toFixed(1)} score/game`;
-  const provides = `provides ${strength} across ${games} game${games === 1 ? "" : "s"}`;
-
-  return `${name} ${leadPhrase}, ${contribution}, and ${provides}.`;
-}
+// The explanation generator lives in ./starPlayerExplanation (focused module)
+// and is re-exported above. Keeping it separate keeps this selector file under
+// its maintainable size. The generator produces complete, concise, data-backed
+// sentences using natural metric names, the games sampled, clean omission of
+// unavailable metrics, and "leads" claims only when the roster comparison
+// supports them (shared leads disclosed as ties).

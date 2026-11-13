@@ -1,12 +1,23 @@
 /**
  * TeamRatingCards — the offensive + defensive statistical rating cards for
  * TeamProfile. Two coordinated cards (Offensive Rating /100, Defensive Rating
- * /100) showing the rating to one decimal, the three supporting statistics,
- * games + series sampled, coverage, and an expandable weights/eligibility
- * explanation that reads the SAME config the calculation uses.
+ * /100) shown full-width below the team header.
  *
- * Uses semantic design tokens only. Responsive stacking on mobile. Full
- * precision is kept in the calculation; rounding happens here for display.
+ * Visible hierarchy per card:
+ *  - Rating title.
+ *  - Large numerical rating with /100.
+ *  - League rank and qualified-team count.
+ *  - Three readable supporting statistics.
+ *  - Games and series sampled.
+ *  - Expandable "How this rating is calculated" disclosure (weights, metric
+ *    directions, coverage, and eligibility read from the SAME config the
+ *    calculation uses).
+ *
+ * Developing/unavailable explanations stay visible without expansion; available
+ * supporting statistics remain visible when a comparative rating is developing.
+ * Genuine zeros are preserved; unavailable values show "—". Uses semantic
+ * design tokens only. Responsive stacking on mobile. Full precision is kept in
+ * the calculation; rounding happens here for display.
  */
 import { useState } from "react";
 import { TrendingUp, TrendingDown, Info, Target, Shield } from "lucide-react";
@@ -27,6 +38,7 @@ function fmtRating(r: number | null): string {
   return fmtNum(r, 1);
 }
 
+/** One decimal for percentages, two decimals for per-game statistics. */
 function fmtMetricValue(metric: TeamRatingMetric, v: number | null): string {
   if (v == null || !Number.isFinite(v)) return "—";
   if (metric === "shootingPct" || metric === "opponentShootingPct") {
@@ -45,103 +57,93 @@ function metricUnit(metric: TeamRatingMetric): string {
   }
 }
 
+/** Readable direction label derived from the shared config weight. */
+function directionLabel(direction: "high" | "low"): string {
+  return direction === "low" ? "lower is better" : "higher is better";
+}
+
 function RatingCard({ result }: { result: TeamRatingKindResult }) {
   const [open, setOpen] = useState(false);
   const isOffense = result.kind === "offensive";
   const Icon = isOffense ? Target : Shield;
+  const rated = result.status === "rated" && result.rating != null;
+  const hasMetrics = result.gamesPlayed > 0;
 
   return (
-    <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h3 className="text-display text-sm font-bold text-foreground">
-            {isOffense ? "Offensive Rating" : "Defensive Rating"}
-          </h3>
-        </div>
-        <span className="text-[10px] uppercase tracking-wide text-muted">
-          /100
-        </span>
+    <section className="rounded-lg border border-border bg-card-grad card-edge p-4 sm:p-5">
+      {/* Title */}
+      <div className="mb-3 flex items-center gap-2">
+        <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
+        <h3 className="text-display text-sm font-bold text-foreground sm:text-base">
+          {isOffense ? "Offensive Rating" : "Defensive Rating"}
+        </h3>
       </div>
 
-      {result.status === "rated" && result.rating != null ? (
-        <>
-          <p className="text-display text-3xl font-bold tnum text-foreground">
-            {fmtRating(result.rating)}
-          </p>
-          {result.rank != null && result.qualifiedPopulation > 0 && (
-            <p className="mt-0.5 text-[11px] text-muted">
-              Rank {result.rank} of {result.qualifiedPopulation} qualified teams
-            </p>
+      {/* Large numerical rating with /100 */}
+      <div className="flex items-baseline gap-1.5">
+        <p
+          className={cn(
+            "text-display text-4xl font-bold tnum",
+            rated ? "text-foreground" : "text-muted",
           )}
+        >
+          {fmtRating(result.rating)}
+        </p>
+        <span className="text-sm font-semibold text-muted">/100</span>
+      </div>
 
-          {/* Three supporting statistics. */}
-          <dl className="mt-3 grid grid-cols-3 gap-2">
-            {result.weights.map((w) => {
-              const v = result.values[w.metric];
-              return (
-                <div
-                  key={w.metric}
-                  className="rounded-md border border-border/60 bg-card-2 px-2 py-1.5 text-center"
-                >
-                  <p className="text-display text-sm font-bold tnum text-foreground">
-                    {fmtMetricValue(w.metric, v)}
-                  </p>
-                  <p className="text-[9px] uppercase tracking-wide text-muted">
-                    {METRIC_LABELS[w.metric]}
-                  </p>
-                  <p className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] text-secondary">
-                    {w.direction === "low" ? (
-                      <TrendingDown className="h-2.5 w-2.5" />
-                    ) : (
-                      <TrendingUp className="h-2.5 w-2.5" />
-                    )}
-                    w{w.weight}
-                  </p>
-                </div>
-              );
-            })}
-          </dl>
-
-          {/* Sample + coverage. */}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted">
-            <span>Games: {result.gamesPlayed}</span>
-            <span>Series: {result.seriesPlayed}</span>
-            {result.weights.map((w) => {
-              const cov = result.coveragePct[w.metric];
-              const partial = cov < 100;
-              return (
-                <span
-                  key={w.metric}
-                  title={`Coverage: ${result.measuredGames[w.metric]} of ${result.gamesPlayed} eligible games`}
-                  className={partial ? "text-warning" : undefined}
-                >
-                  {METRIC_LABELS[w.metric]}: {fmtNum(cov, 0)}%
-                </span>
-              );
-            })}
-          </div>
-        </>
+      {/* League rank and qualified-team count */}
+      {rated && result.rank != null && result.qualifiedPopulation > 0 ? (
+        <p className="mt-1 text-xs text-muted">
+          Rank {result.rank} of {result.qualifiedPopulation} qualified teams
+        </p>
       ) : (
-        <div className="py-2">
-          <p className="text-display text-3xl font-bold tnum text-muted">—</p>
-          <p className="mt-1 text-xs text-muted">
-            {result.reason ?? "Rating developing"}
-          </p>
-          {result.gamesPlayed > 0 && (
-            <p className="mt-1 text-[10px] text-muted">
-              Games: {result.gamesPlayed} · Series: {result.seriesPlayed}
-            </p>
-          )}
-        </div>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          {result.reason ?? "Rating developing"}
+        </p>
       )}
 
-      {/* Expandable explanation — reads the same config the calculation uses. */}
+      {/* Three readable supporting statistics (visible whenever there is a
+          sample, even when the comparative rating is developing). */}
+      {hasMetrics && (
+        <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {result.weights.map((w) => {
+            const v = result.values[w.metric];
+            return (
+              <div
+                key={w.metric}
+                className="rounded-md border border-border/60 bg-card-2 px-3 py-2"
+              >
+                <p className="text-[10px] uppercase tracking-wide text-muted">
+                  {METRIC_LABELS[w.metric]}
+                </p>
+                <p className="mt-0.5 text-display text-base font-bold tnum text-foreground">
+                  {fmtMetricValue(w.metric, v)}
+                  <span className="ml-1 text-[10px] font-normal text-muted">
+                    {metricUnit(w.metric)}
+                  </span>
+                </p>
+              </div>
+            );
+          })}
+        </dl>
+      )}
+
+      {/* Games and series sampled */}
+      {hasMetrics && (
+        <p className="mt-2 text-[11px] text-muted">
+          {result.gamesPlayed} games · {result.seriesPlayed} series sampled
+        </p>
+      )}
+
+      {/* Expandable "How this rating is calculated" disclosure — weights,
+          metric directions, coverage, and eligibility live here. */}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="mt-3 flex w-full items-center justify-between gap-2 border-t border-border/50 pt-2 text-[11px] font-semibold text-foreground/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-expanded={open}
+        aria-controls={`team-rating-${result.kind}-scoring`}
       >
         <span className="inline-flex items-center gap-1.5">
           <Info className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -152,7 +154,10 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
         </span>
       </button>
       {open && (
-        <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-muted">
+        <div
+          id={`team-rating-${result.kind}-scoring`}
+          className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-muted"
+        >
           <p>
             A relative statistical rating from published, completed
             regular-season games only (playoffs, exhibitions, draft, and
@@ -166,22 +171,42 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
             metrics invert the percentile; identical values are neutral at 50. A
             higher score is better for both ratings.
           </p>
+          <p className="font-semibold text-foreground/90">
+            Weighted metrics (sum to 100)
+          </p>
           <ul className="space-y-0.5 pl-3">
             {result.weights.map((w) => (
               <li key={w.metric}>
-                {METRIC_LABELS[w.metric]} — {w.weight}% ·{" "}
-                {w.direction === "low" ? "lower is better" : "higher is better"}
+                {METRIC_LABELS[w.metric]} — {w.weight}% weight ·{" "}
+                {directionLabel(w.direction)}
               </li>
             ))}
+          </ul>
+          <p className="font-semibold text-foreground/90">Coverage</p>
+          <ul className="space-y-0.5 pl-3">
+            {result.weights.map((w) => {
+              const cov = result.coveragePct[w.metric];
+              const measured = result.measuredGames[w.metric];
+              const partial = cov < 100;
+              return (
+                <li key={w.metric}>
+                  {METRIC_LABELS[w.metric]}: {fmtNum(cov, 0)}% coverage ·{" "}
+                  {measured} of {result.gamesPlayed} eligible games
+                  {partial ? " (partial)" : ""}
+                </li>
+              );
+            })}
           </ul>
           <p>
             Eligibility requires ≥{TEAM_RATING_MIN_GAMES} games across ≥
             {TEAM_RATING_MIN_SERIES} distinct series, with every weighted metric
             measured in ≥{TEAM_RATING_MIN_MEASURED_GAMES} games and ≥
             {TEAM_RATING_MIN_COVERAGE_PCT}% coverage of eligible games.
-            Offensive and defensive availability are evaluated independently.
-            Missing data is never replaced with zero and weights are never
-            redistributed.
+            Offensive and defensive availability are evaluated independently. A
+            comparative rating additionally requires at least two qualified
+            teams league-wide; with only one, supporting statistics remain
+            available but the rating and rank stay developing. Missing data is
+            never replaced with zero and weights are never redistributed.
           </p>
           {!isOffense && (
             <p>

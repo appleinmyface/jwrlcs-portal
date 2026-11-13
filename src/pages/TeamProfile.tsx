@@ -282,300 +282,309 @@ export default function TeamProfile() {
           message="This team is not part of the current published season."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
-            {/* TEAM CONTEXT */}
-            <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
-              <h2 className="mb-3 text-display text-sm font-bold text-foreground">
-                Team Context
-              </h2>
-              <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-                <SummaryItem
-                  label="Series W-L"
-                  value={`${stats!.seriesWins}-${stats!.seriesLosses}`}
-                />
-                <SummaryItem
-                  label="Series %"
-                  value={fmtPct(stats!.seriesWinPct)}
-                />
-                <SummaryItem
-                  label="Games W-L"
-                  value={`${stats!.gameWins}-${stats!.gameLosses}`}
-                />
-                <SummaryItem
-                  label="Game Diff"
-                  value={fmtSigned(stats!.gameDifferential)}
-                />
-                <SummaryItem
-                  label="Goal Diff"
-                  value={fmtSigned(stats!.goalDifferential)}
-                />
-                <SummaryItem
-                  label="Streak"
-                  value={stats!.currentStreak || "—"}
-                />
-                <SummaryItem label="Roster" value={String(stats!.rosterSize)} />
-                <SummaryItem label="Group" value={stats!.groupCode ?? "—"} />
-              </dl>
-              {stats!.lastFive.length > 0 && (
-                <div className="mt-3 flex items-center gap-1">
-                  <span className="text-[10px] uppercase tracking-wide text-muted">
-                    Form
-                  </span>
-                  {stats!.lastFive.map((r, i) => (
-                    <span
-                      key={i}
-                      className={cn(
-                        "inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold",
-                        r === "W"
-                          ? "bg-success/20 text-success"
-                          : "bg-destructive/20 text-destructive",
-                      )}
-                    >
-                      {r}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* TEAM PERFORMANCE */}
-            <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-display text-sm font-bold text-foreground">
-                  Team Performance
-                </h2>
-                <StatModeToggle value={mode} onChange={setMode} />
-              </div>
-              {perf && perf.gamesPlayed === 0 ? (
-                <p className="py-4 text-center text-sm text-muted">
-                  No games played this season.
-                </p>
-              ) : (
-                <>
-                  <TeamPerformanceGrid
-                    cards={perfCards}
-                    shootingPct={teamShotPct}
-                  />
-                  {/* Demolition metrics — null → "—", 0 → "0"; rates use
-                      complete-coverage TEAM GAMES (not player appearances). */}
-                  <TeamDemoCards perf={perf} mode={mode} />
-                </>
-              )}
-            </section>
-
-            {/* ROSTER */}
-            <section className="rounded-lg border border-border bg-card-grad card-edge">
-              <div className="border-b border-border px-4 py-3">
-                <h2 className="text-display text-sm font-bold text-foreground">
-                  Roster
-                </h2>
-              </div>
-              <div className="divide-y divide-border/50">
-                {(["captain", "starter", "substitute", "coach"] as const).map(
-                  (role) => {
-                    const list = grouped[role];
-                    if (list.length === 0) return null;
-                    return (
-                      <div key={role} className="px-4 py-3">
-                        <p className="mb-2 text-[10px] uppercase tracking-wide text-muted">
-                          {role === "captain" ? "Captain" : `${role}s`}
-                        </p>
-                        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {list.map((m) => {
-                            const pslug = playerSlug(m.player_id, indexes);
-                            const player = indexes.playersById.get(m.player_id);
-                            const mmr = player?.official_jwrl_rating ?? null;
-                            return (
-                              <li key={m.id}>
-                                <Link
-                                  to={`/players/${pslug ?? m.player_id}`}
-                                  className="flex items-center gap-2 rounded-md border border-border/60 bg-card-2 px-3 py-2 text-sm hover:border-primary/40"
-                                >
-                                  {m.is_captain && (
-                                    <Star className="h-3.5 w-3.5 text-gold" />
-                                  )}
-                                  <span className="font-medium text-foreground">
-                                    {playerDisplayName(m.player_id, indexes)}
-                                  </span>
-                                  {mmr != null && (
-                                    <span className="ml-auto text-xs tnum text-primary">
-                                      {fmtMmr(mmr)}
-                                    </span>
-                                  )}
-                                </Link>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    );
-                  },
-                )}
-                {roster.length === 0 && (
-                  <p className="px-4 py-6 text-center text-sm text-muted">
-                    Roster not announced.
-                  </p>
-                )}
-              </div>
-            </section>
-
-            {/* RECENT SERIES */}
-            <section className="rounded-lg border border-border bg-card-grad card-edge">
-              <div className="border-b border-border px-4 py-3">
-                <h2 className="text-display text-sm font-bold text-foreground">
-                  Recent Series
-                </h2>
-              </div>
-              {recentMatches.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-muted">
-                  No completed matches.
-                </p>
-              ) : (
-                <ul className="divide-y divide-border/50">
-                  {recentMatches.map((m) => {
-                    const isHome = m.home_season_team_id === seasonTeamId;
-                    const oppId = isHome
-                      ? m.away_season_team_id
-                      : m.home_season_team_id;
-                    const oppName = teamNameForSeasonTeam(oppId, indexes);
-                    const won = m.winner_season_team_id === seasonTeamId;
-                    const teamWins = isHome
-                      ? (m.home_series_wins ?? 0)
-                      : (m.away_series_wins ?? 0);
-                    const oppWins = isHome
-                      ? (m.away_series_wins ?? 0)
-                      : (m.home_series_wins ?? 0);
-                    return (
-                      <li key={m.id} className="px-4 py-2.5">
-                        <Link
-                          to={`/matches/${m.id}`}
-                          className="flex items-center justify-between gap-3 hover:text-primary"
-                        >
-                          <span className="flex items-center gap-2">
-                            <TeamLogo
-                              name={oppName}
-                              abbreviation={teamAbbrevForSeasonTeam(
-                                oppId,
-                                indexes,
-                              )}
-                              logoUrl={teamLogoForSeasonTeam(oppId, indexes)}
-                              color={teamColorForSeasonTeam(oppId, indexes)}
-                              size="sm"
-                              className="h-5 w-5"
-                            />
-                            <span className="truncate text-sm font-medium text-foreground">
-                              {isHome ? "vs" : "@"} {oppName}
-                            </span>
-                          </span>
-                          <span className="flex items-center gap-2">
-                            <span className="text-sm tnum text-secondary">
-                              {teamWins}–{oppWins}
-                            </span>
-                            <span
-                              className={cn(
-                                "rounded px-1.5 py-0.5 text-[10px] font-bold",
-                                won
-                                  ? "bg-success/20 text-success"
-                                  : "bg-destructive/20 text-destructive",
-                              )}
-                            >
-                              {won ? "W" : "L"}
-                            </span>
-                            <ChevronRight className="h-3.5 w-3.5 text-muted" />
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          </div>
-
-          {/* SIDEBAR */}
-          <div className="space-y-6">
-            {/* OFFENSIVE / DEFENSIVE RATINGS — league-wide statistical ratings
-                (both groups). Rated or developing state; the explanation reads
-                the same config the calculation uses. */}
-            {teamRating && (
-              <TeamRatingCards
-                offensive={teamRating.offensive}
-                defensive={teamRating.defensive}
-              />
-            )}
-
-            {/* STAR PLAYER — one player selected by individual impact for this
-                team and season. Regular-season appearances for this team only. */}
-            {starPlayer && (
-              <StarPlayerCard
-                result={starPlayer}
-                seasonTeamId={seasonTeamId!}
-                indexes={indexes}
-              />
-            )}
-
-            {/* TEAM PLAY STYLE — full panel with description, defining rates,
-                and scouting explanation. Goals scored & conceded shown where
-                relevant. Season-wide classification. */}
-            {playStyle && stats && (
-              <ArchetypePanel
-                assignment={playStyle}
-                kind="team"
-                gamesPlayed={stats.gamesPlayed}
-                values={playStyleValues}
-                indexes={indexes}
-              />
-            )}
-
-            {/* PLAYER LEADERS */}
-            <TeamLeadersSection
-              leaders={leaders}
-              mode={mode}
-              setMode={setMode}
-              indexes={indexes}
+        <>
+          {/* OFFENSIVE / DEFENSIVE RATINGS — full-width section directly below
+              the header, above the main content/sidebar grid. League-wide
+              statistical ratings (both groups); the explanation reads the same
+              config the calculation uses. Each rating appears once on the
+              page. */}
+          {teamRating && (
+            <TeamRatingCards
+              offensive={teamRating.offensive}
+              defensive={teamRating.defensive}
             />
+          )}
 
-            {/* UPCOMING */}
-            {upcomingMatches.length > 0 && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              {/* TEAM CONTEXT */}
               <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
                 <h2 className="mb-3 text-display text-sm font-bold text-foreground">
-                  Upcoming
+                  Team Context
                 </h2>
-                <ul className="space-y-2 text-sm">
-                  {upcomingMatches.map((m) => {
-                    const isHome = m.home_season_team_id === seasonTeamId;
-                    const oppId = isHome
-                      ? m.away_season_team_id
-                      : m.home_season_team_id;
-                    const oppName = teamNameForSeasonTeam(oppId, indexes);
-                    return (
-                      <li
-                        key={m.id}
-                        className="rounded-md border border-border/60 bg-card-2 px-3 py-2"
+                <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                  <SummaryItem
+                    label="Series W-L"
+                    value={`${stats!.seriesWins}-${stats!.seriesLosses}`}
+                  />
+                  <SummaryItem
+                    label="Series %"
+                    value={fmtPct(stats!.seriesWinPct)}
+                  />
+                  <SummaryItem
+                    label="Games W-L"
+                    value={`${stats!.gameWins}-${stats!.gameLosses}`}
+                  />
+                  <SummaryItem
+                    label="Game Diff"
+                    value={fmtSigned(stats!.gameDifferential)}
+                  />
+                  <SummaryItem
+                    label="Goal Diff"
+                    value={fmtSigned(stats!.goalDifferential)}
+                  />
+                  <SummaryItem
+                    label="Streak"
+                    value={stats!.currentStreak || "—"}
+                  />
+                  <SummaryItem
+                    label="Roster"
+                    value={String(stats!.rosterSize)}
+                  />
+                  <SummaryItem label="Group" value={stats!.groupCode ?? "—"} />
+                </dl>
+                {stats!.lastFive.length > 0 && (
+                  <div className="mt-3 flex items-center gap-1">
+                    <span className="text-[10px] uppercase tracking-wide text-muted">
+                      Form
+                    </span>
+                    {stats!.lastFive.map((r, i) => (
+                      <span
+                        key={i}
+                        className={cn(
+                          "inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold",
+                          r === "W"
+                            ? "bg-success/20 text-success"
+                            : "bg-destructive/20 text-destructive",
+                        )}
                       >
-                        <Link
-                          to={`/matches/${m.id}`}
-                          className="block hover:text-primary"
-                        >
-                          <p className="font-medium text-foreground">
-                            {isHome ? "vs" : "@"} {oppName}
-                          </p>
-                          <p className="text-xs text-muted">
-                            BO{m.best_of} ·{" "}
-                            {m.scheduled_at
-                              ? new Date(m.scheduled_at).toLocaleDateString()
-                              : "TBD"}
-                          </p>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </section>
-            )}
+
+              {/* TEAM PERFORMANCE */}
+              <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-display text-sm font-bold text-foreground">
+                    Team Performance
+                  </h2>
+                  <StatModeToggle value={mode} onChange={setMode} />
+                </div>
+                {perf && perf.gamesPlayed === 0 ? (
+                  <p className="py-4 text-center text-sm text-muted">
+                    No games played this season.
+                  </p>
+                ) : (
+                  <>
+                    <TeamPerformanceGrid
+                      cards={perfCards}
+                      shootingPct={teamShotPct}
+                    />
+                    {/* Demolition metrics — null → "—", 0 → "0"; rates use
+                      complete-coverage TEAM GAMES (not player appearances). */}
+                    <TeamDemoCards perf={perf} mode={mode} />
+                  </>
+                )}
+              </section>
+
+              {/* ROSTER */}
+              <section className="rounded-lg border border-border bg-card-grad card-edge">
+                <div className="border-b border-border px-4 py-3">
+                  <h2 className="text-display text-sm font-bold text-foreground">
+                    Roster
+                  </h2>
+                </div>
+                <div className="divide-y divide-border/50">
+                  {(["captain", "starter", "substitute", "coach"] as const).map(
+                    (role) => {
+                      const list = grouped[role];
+                      if (list.length === 0) return null;
+                      return (
+                        <div key={role} className="px-4 py-3">
+                          <p className="mb-2 text-[10px] uppercase tracking-wide text-muted">
+                            {role === "captain" ? "Captain" : `${role}s`}
+                          </p>
+                          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {list.map((m) => {
+                              const pslug = playerSlug(m.player_id, indexes);
+                              const player = indexes.playersById.get(
+                                m.player_id,
+                              );
+                              const mmr = player?.official_jwrl_rating ?? null;
+                              return (
+                                <li key={m.id}>
+                                  <Link
+                                    to={`/players/${pslug ?? m.player_id}`}
+                                    className="flex items-center gap-2 rounded-md border border-border/60 bg-card-2 px-3 py-2 text-sm hover:border-primary/40"
+                                  >
+                                    {m.is_captain && (
+                                      <Star className="h-3.5 w-3.5 text-gold" />
+                                    )}
+                                    <span className="font-medium text-foreground">
+                                      {playerDisplayName(m.player_id, indexes)}
+                                    </span>
+                                    {mmr != null && (
+                                      <span className="ml-auto text-xs tnum text-primary">
+                                        {fmtMmr(mmr)}
+                                      </span>
+                                    )}
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      );
+                    },
+                  )}
+                  {roster.length === 0 && (
+                    <p className="px-4 py-6 text-center text-sm text-muted">
+                      Roster not announced.
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              {/* RECENT SERIES */}
+              <section className="rounded-lg border border-border bg-card-grad card-edge">
+                <div className="border-b border-border px-4 py-3">
+                  <h2 className="text-display text-sm font-bold text-foreground">
+                    Recent Series
+                  </h2>
+                </div>
+                {recentMatches.length === 0 ? (
+                  <p className="px-4 py-6 text-center text-sm text-muted">
+                    No completed matches.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border/50">
+                    {recentMatches.map((m) => {
+                      const isHome = m.home_season_team_id === seasonTeamId;
+                      const oppId = isHome
+                        ? m.away_season_team_id
+                        : m.home_season_team_id;
+                      const oppName = teamNameForSeasonTeam(oppId, indexes);
+                      const won = m.winner_season_team_id === seasonTeamId;
+                      const teamWins = isHome
+                        ? (m.home_series_wins ?? 0)
+                        : (m.away_series_wins ?? 0);
+                      const oppWins = isHome
+                        ? (m.away_series_wins ?? 0)
+                        : (m.home_series_wins ?? 0);
+                      return (
+                        <li key={m.id} className="px-4 py-2.5">
+                          <Link
+                            to={`/matches/${m.id}`}
+                            className="flex items-center justify-between gap-3 hover:text-primary"
+                          >
+                            <span className="flex items-center gap-2">
+                              <TeamLogo
+                                name={oppName}
+                                abbreviation={teamAbbrevForSeasonTeam(
+                                  oppId,
+                                  indexes,
+                                )}
+                                logoUrl={teamLogoForSeasonTeam(oppId, indexes)}
+                                color={teamColorForSeasonTeam(oppId, indexes)}
+                                size="sm"
+                                className="h-5 w-5"
+                              />
+                              <span className="truncate text-sm font-medium text-foreground">
+                                {isHome ? "vs" : "@"} {oppName}
+                              </span>
+                            </span>
+                            <span className="flex items-center gap-2">
+                              <span className="text-sm tnum text-secondary">
+                                {teamWins}–{oppWins}
+                              </span>
+                              <span
+                                className={cn(
+                                  "rounded px-1.5 py-0.5 text-[10px] font-bold",
+                                  won
+                                    ? "bg-success/20 text-success"
+                                    : "bg-destructive/20 text-destructive",
+                                )}
+                              >
+                                {won ? "W" : "L"}
+                              </span>
+                              <ChevronRight className="h-3.5 w-3.5 text-muted" />
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </div>
+
+            {/* SIDEBAR */}
+            <div className="space-y-6">
+              {/* STAR PLAYER — one player selected by individual impact for this
+                team and season. Regular-season appearances for this team only. */}
+              {starPlayer && (
+                <StarPlayerCard
+                  result={starPlayer}
+                  seasonTeamId={seasonTeamId!}
+                  indexes={indexes}
+                />
+              )}
+
+              {/* TEAM PLAY STYLE — full panel with description, defining rates,
+                and scouting explanation. Goals scored & conceded shown where
+                relevant. Season-wide classification. */}
+              {playStyle && stats && (
+                <ArchetypePanel
+                  assignment={playStyle}
+                  kind="team"
+                  gamesPlayed={stats.gamesPlayed}
+                  values={playStyleValues}
+                  indexes={indexes}
+                />
+              )}
+
+              {/* PLAYER LEADERS */}
+              <TeamLeadersSection
+                leaders={leaders}
+                mode={mode}
+                setMode={setMode}
+                indexes={indexes}
+              />
+
+              {/* UPCOMING */}
+              {upcomingMatches.length > 0 && (
+                <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
+                  <h2 className="mb-3 text-display text-sm font-bold text-foreground">
+                    Upcoming
+                  </h2>
+                  <ul className="space-y-2 text-sm">
+                    {upcomingMatches.map((m) => {
+                      const isHome = m.home_season_team_id === seasonTeamId;
+                      const oppId = isHome
+                        ? m.away_season_team_id
+                        : m.home_season_team_id;
+                      const oppName = teamNameForSeasonTeam(oppId, indexes);
+                      return (
+                        <li
+                          key={m.id}
+                          className="rounded-md border border-border/60 bg-card-2 px-3 py-2"
+                        >
+                          <Link
+                            to={`/matches/${m.id}`}
+                            className="block hover:text-primary"
+                          >
+                            <p className="font-medium text-foreground">
+                              {isHome ? "vs" : "@"} {oppName}
+                            </p>
+                            <p className="text-xs text-muted">
+                              BO{m.best_of} ·{" "}
+                              {m.scheduled_at
+                                ? new Date(m.scheduled_at).toLocaleDateString()
+                                : "TBD"}
+                            </p>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
