@@ -381,21 +381,22 @@ function computeKind(
   for (const raw of raws.values()) {
     const derived = derive(raw);
     const av = availabilityByTeam.get(raw.seasonTeamId)!;
-    // A team is "rated" when it meets all its own metric requirements for this
-    // kind, independent of whether enough other teams qualify for a comparison.
-    // Rank is only meaningful when at least two teams qualify.
-    const isRated = av.available;
+    // Metric availability = this team satisfies its own sample/coverage
+    // requirements. A comparative rating additionally requires a league-wide
+    // comparison population of at least two qualified teams. With only one
+    // qualified team, supporting metrics remain available but the rating and
+    // rank stay "developing — awaiting another qualified team" rather than
+    // presenting a neutral 50/100 as an established comparative rating.
+    const metricsAvailable = av.available;
+    const isRated = metricsAvailable && hasComparison;
+    const ratingEntry = isRated
+      ? ranked.find((r) => r.seasonTeamId === raw.seasonTeamId)
+      : undefined;
     out.set(raw.seasonTeamId, {
       kind,
       status: isRated ? "rated" : "developing",
-      rating: isRated
-        ? (ranked.find((r) => r.seasonTeamId === raw.seasonTeamId)?.rating ??
-          null)
-        : null,
-      rank:
-        isRated && hasComparison
-          ? (rankByTeam.get(raw.seasonTeamId) ?? null)
-          : null,
+      rating: ratingEntry ? ratingEntry.rating : null,
+      rank: isRated ? (rankByTeam.get(raw.seasonTeamId) ?? null) : null,
       qualifiedPopulation: populationSize,
       gamesPlayed: raw.gamesPlayed,
       seriesPlayed: raw.seriesSet.size,
@@ -403,7 +404,11 @@ function computeKind(
       measuredGames: derived.measuredGames,
       coveragePct: derived.coveragePct,
       weights,
-      reason: isRated ? null : (av.reason ?? "Rating developing"),
+      reason: !metricsAvailable
+        ? (av.reason ?? "Rating developing")
+        : !hasComparison
+          ? "Rating developing — awaiting another qualified team"
+          : null,
     });
   }
   return out;

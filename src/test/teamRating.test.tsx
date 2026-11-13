@@ -286,64 +286,11 @@ describe("teamRating: scoring direction + identical-value ties", () => {
   });
 });
 
-describe("teamRating: independent offensive/defensive availability", () => {
-  it("offense rated while defense developing (missing opponent shots)", () => {
-    const teams = ["T1", "T2", "T3"];
-    const players = [...mk3("T1"), ...mk3("T2"), ...mk3("T3")];
-    const games = [];
-    const opps = [
-      { opp: "T2", p1: "T2P1", p2: "T2P2" },
-      { opp: "T3", p1: "T3P1", p2: "T3P2" },
-    ];
-    let gc = 0;
-    // T1 plays incomplete opponents → no opponent-shot measurement for T1.
-    for (let s = 0; s < 2; s++)
-      for (let g = 0; g < 3; g++) {
-        const o = opps[s % 2];
-        games.push({
-          id: `g${++gc}`,
-          matchId: `m${s + 1}`,
-          blueTeam: "T1",
-          orangeTeam: o.opp,
-          blueScore: 2,
-          orangeScore: 1,
-          stats: [
-            line("T1P1", "T1", 2, 0, 0, 6),
-            line("T1P2", "T1", 0, 0, 0, 0),
-            line("T1P3", "T1", 0, 0, 0, 0),
-            line(o.p1, o.opp, 1, 0, 0, 5),
-            line(o.p2, o.opp, 0, 0, 0, 0),
-          ],
-        });
-      }
-    // T2 vs T3 complete so the league has a rated defensive population.
-    for (let s = 0; s < 2; s++)
-      for (let g = 0; g < 3; g++)
-        games.push({
-          id: `g2${s}${g}`,
-          matchId: `mm${s + 1}`,
-          blueTeam: "T2",
-          orangeTeam: "T3",
-          blueScore: 2,
-          orangeScore: 1,
-          stats: [
-            line("T2P1", "T2", 2, 0, 0, 6),
-            line("T2P2", "T2", 0, 0, 0, 0),
-            line("T2P3", "T2", 0, 0, 0, 0),
-            line("T3P1", "T3", 1, 0, 0, 5),
-            line("T3P2", "T3", 0, 0, 0, 0),
-            line("T3P3", "T3", 0, 0, 0, 0),
-          ],
-        });
-    const snap = buildSnapshot(games, players, teams, membershipsFor(teams));
-    const t1 = computeTeamRatings(snap, buildIndexes(snap)).get("st-T1")!;
-    expect(t1.offensive.status).toBe("rated");
-    expect(t1.offensive.rating).not.toBeNull();
-    expect(t1.defensive.status).toBe("developing");
-    expect(t1.defensive.rating).toBeNull();
-    expect(t1.defensive.reason).toContain("Opponent Shots");
-  });
-});
+// Independent offensive/defensive availability and the comparison-population
+// gate (one vs two qualified teams, identical-value ties, and the
+// "awaiting another qualified team" developing state) are covered in
+// teamRatingPopulation.test.tsx, which uses hand-built half-complete games
+// that buildLeague cannot express.
 
 describe("teamRating: season-wide comparison when viewing one team", () => {
   it("a single team's rating reflects the league-wide population, not itself", () => {
