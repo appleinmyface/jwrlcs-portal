@@ -26,7 +26,10 @@ function weightMap(
   return new Map(metrics.map((m) => [m.key, m.weight]));
 }
 
-function qualifiedMetrics(snap: ReturnType<typeof buildCoverageFixture>, ids: string[]) {
+function qualifiedMetrics(
+  snap: ReturnType<typeof buildCoverageFixture>,
+  ids: string[],
+) {
   const m = computePlayerAwardMetrics(snap, buildIndexes(snap));
   return ids.map((id) => m.get(id)!);
 }
@@ -34,7 +37,8 @@ function qualifiedMetrics(snap: ReturnType<typeof buildCoverageFixture>, ids: st
 describe("demolitionCoverageEnabled — coverage gate", () => {
   it("enables the demolition component when all qualified meet coverage + min games", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 16, demosPerGame: 1 },
         { id: "Q2", demoGames: 16, demosPerGame: 1 },
@@ -48,7 +52,8 @@ describe("demolitionCoverageEnabled — coverage gate", () => {
 
   it("selects fallback when one qualified candidate is below coverage", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
@@ -62,7 +67,8 @@ describe("demolitionCoverageEnabled — coverage gate", () => {
 
   it("selects fallback when one qualified candidate is below the measured-game minimum", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
@@ -75,29 +81,42 @@ describe("demolitionCoverageEnabled — coverage gate", () => {
 
   it("coverage boundary: 16/20 meets 80%, 15/20 fails", () => {
     const snap16 = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 16, demosPerGame: 1 },
         { id: "Q2", demoGames: 16, demosPerGame: 1 },
         { id: "Q3", demoGames: 16, demosPerGame: 1 },
       ],
     });
-    expect(demolitionCoverageEnabled(playmaker, qualifiedMetrics(snap16, ["Q1", "Q2", "Q3"]))).toBe(true);
+    expect(
+      demolitionCoverageEnabled(
+        playmaker,
+        qualifiedMetrics(snap16, ["Q1", "Q2", "Q3"]),
+      ),
+    ).toBe(true);
 
     const snap15 = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 15, demosPerGame: 1 },
         { id: "Q2", demoGames: 15, demosPerGame: 1 },
         { id: "Q3", demoGames: 15, demosPerGame: 1 },
       ],
     });
-    expect(demolitionCoverageEnabled(playmaker, qualifiedMetrics(snap15, ["Q1", "Q2", "Q3"]))).toBe(false);
+    expect(
+      demolitionCoverageEnabled(
+        playmaker,
+        qualifiedMetrics(snap15, ["Q1", "Q2", "Q3"]),
+      ),
+    ).toBe(false);
   });
 
   it("9/10 meets 90% coverage but fails the measured-game minimum", () => {
     const snap = buildCoverageFixture({
-      games: 10, series: 10,
+      games: 10,
+      series: 10,
       qualified: [
         { id: "Q1", demoGames: 9, demosPerGame: 1 },
         { id: "Q2", demoGames: 9, demosPerGame: 1 },
@@ -110,7 +129,8 @@ describe("demolitionCoverageEnabled — coverage gate", () => {
 
   it("known zero demos count as measured observations", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 0 },
         { id: "Q2", demoGames: 20, demosPerGame: 0 },
@@ -121,12 +141,18 @@ describe("demolitionCoverageEnabled — coverage gate", () => {
     const q1 = m.get("Q1")!;
     expect(q1.demolitionsInflictedGames).toBe(20);
     expect(q1.demolitionsInflictedPerGame).toBe(0);
-    expect(demolitionCoverageEnabled(playmaker, qualifiedMetrics(snap, ["Q1", "Q2", "Q3"]))).toBe(true);
+    expect(
+      demolitionCoverageEnabled(
+        playmaker,
+        qualifiedMetrics(snap, ["Q1", "Q2", "Q3"]),
+      ),
+    ).toBe(true);
   });
 
   it("missing demolitions do not remove an otherwise-qualified candidate", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
@@ -148,7 +174,8 @@ describe("demolitionCoverageEnabled — coverage gate", () => {
 
   it("an ineligible candidate cannot force fallback", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
@@ -158,12 +185,18 @@ describe("demolitionCoverageEnabled — coverage gate", () => {
     });
     const m = computePlayerAwardMetrics(snap, buildIndexes(snap));
     expect(m.get("F1")!.appearances).toBe(2);
-    expect(demolitionCoverageEnabled(playmaker, qualifiedMetrics(snap, ["Q1", "Q2", "Q3"]))).toBe(true);
+    expect(
+      demolitionCoverageEnabled(
+        playmaker,
+        qualifiedMetrics(snap, ["Q1", "Q2", "Q3"]),
+      ),
+    ).toBe(true);
   });
 
   it("an empty qualified population does not claim verified demolition coverage", () => {
     const snap = buildCoverageFixture({
-      games: 2, series: 2, // nobody reaches 10 games
+      games: 2,
+      series: 2, // nobody reaches 10 games
       qualified: [
         { id: "Q1", demoGames: 2, demosPerGame: 1 },
         { id: "Q2", demoGames: 2, demosPerGame: 1 },
@@ -209,24 +242,36 @@ describe("resolveRaceMetrics — effective weights", () => {
 
   it("returns fullMetrics when coverage enabled, else fallback", () => {
     const snapFull = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
         { id: "Q3", demoGames: 20, demosPerGame: 1 },
       ],
     });
-    expect(resolveRaceMetrics(playmaker, qualifiedMetrics(snapFull, ["Q1", "Q2", "Q3"]))).toBe(playmaker.fullMetrics);
+    expect(
+      resolveRaceMetrics(
+        playmaker,
+        qualifiedMetrics(snapFull, ["Q1", "Q2", "Q3"]),
+      ),
+    ).toBe(playmaker.fullMetrics);
 
     const snapFb = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
         { id: "Q3", demoGames: 5, demosPerGame: 1 },
       ],
     });
-    expect(resolveRaceMetrics(playmaker, qualifiedMetrics(snapFb, ["Q1", "Q2", "Q3"]))).toBe(playmaker.metrics);
+    expect(
+      resolveRaceMetrics(
+        playmaker,
+        qualifiedMetrics(snapFb, ["Q1", "Q2", "Q3"]),
+      ),
+    ).toBe(playmaker.metrics);
   });
 });
 
@@ -254,7 +299,12 @@ describe("computeAwardRaces — score effects of demolition performance", () => 
       games: opts.games,
       series: opts.series,
       qualified: [
-        { id: "Q1", demoGames: opts.demoGames, demosPerGame: opts.subjectDemos, assists: 3 },
+        {
+          id: "Q1",
+          demoGames: opts.demoGames,
+          demosPerGame: opts.subjectDemos,
+          assists: 3,
+        },
         { id: "Q2", demoGames: opts.demoGames, demosPerGame: opts.othersDemos },
         { id: "Q3", demoGames: opts.demoGames, demosPerGame: opts.othersDemos },
         { id: "Q4", demoGames: opts.demoGames, demosPerGame: opts.othersDemos },
@@ -282,8 +332,14 @@ describe("computeAwardRaces — score effects of demolition performance", () => 
 
   it("Playmaker: changing demolition performance changes an inclusive score by <=5 points", () => {
     const common = { othersDemos: 2, demoGames: 20, games: 20, series: 20 };
-    const high = subjectScore(buildScoreFixture({ ...common, subjectDemos: 10 }), "bestPlaymaker");
-    const low = subjectScore(buildScoreFixture({ ...common, subjectDemos: 0 }), "bestPlaymaker");
+    const high = subjectScore(
+      buildScoreFixture({ ...common, subjectDemos: 10 }),
+      "bestPlaymaker",
+    );
+    const low = subjectScore(
+      buildScoreFixture({ ...common, subjectDemos: 0 }),
+      "bestPlaymaker",
+    );
     expect(high.includesDemos).toBe(true);
     expect(low.includesDemos).toBe(true);
     const diff = Math.abs(high.score - low.score);
@@ -293,8 +349,14 @@ describe("computeAwardRaces — score effects of demolition performance", () => 
 
   it("Defensive Player: changing demolition performance changes an inclusive score by <=5 points", () => {
     const common = { othersDemos: 2, demoGames: 20, games: 20, series: 20 };
-    const high = subjectScore(buildScoreFixture({ ...common, subjectDemos: 10 }), "defensivePlayer");
-    const low = subjectScore(buildScoreFixture({ ...common, subjectDemos: 0 }), "defensivePlayer");
+    const high = subjectScore(
+      buildScoreFixture({ ...common, subjectDemos: 10 }),
+      "defensivePlayer",
+    );
+    const low = subjectScore(
+      buildScoreFixture({ ...common, subjectDemos: 0 }),
+      "defensivePlayer",
+    );
     expect(high.includesDemos).toBe(true);
     expect(low.includesDemos).toBe(true);
     const diff = Math.abs(high.score - low.score);
@@ -320,7 +382,8 @@ describe("computeAwardRaces — score effects of demolition performance", () => 
 
   it("Playmaker inclusive mode uses the 45/30/20/5 weights in the result", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
@@ -338,7 +401,8 @@ describe("computeAwardRaces — score effects of demolition performance", () => 
 
   it("Defensive Player fallback mode uses the 40/35/25 weights in the result", () => {
     const snap = buildCoverageFixture({
-      games: 20, series: 20,
+      games: 20,
+      series: 20,
       qualified: [
         { id: "Q1", demoGames: 20, demosPerGame: 1 },
         { id: "Q2", demoGames: 20, demosPerGame: 1 },
