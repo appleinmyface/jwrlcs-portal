@@ -29,10 +29,7 @@ function fmtRating(r: number | null): string {
 
 function fmtMetricValue(metric: TeamRatingMetric, v: number | null): string {
   if (v == null || !Number.isFinite(v)) return "—";
-  if (
-    metric === "shootingPct" ||
-    metric === "opponentShootingPct"
-  ) {
+  if (metric === "shootingPct" || metric === "opponentShootingPct") {
     return fmtPct(v);
   }
   return fmtNum(v, 2);
@@ -127,9 +124,7 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
         </>
       ) : (
         <div className="py-2">
-          <p className="text-display text-3xl font-bold tnum text-muted">
-            —
-          </p>
+          <p className="text-display text-3xl font-bold tnum text-muted">—</p>
           <p className="mt-1 text-xs text-muted">
             {result.reason ?? "Rating developing"}
           </p>
@@ -168,8 +163,8 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
           <p>
             The rating is a weighted sum of tie-aware percentiles within the
             league-wide qualified population (both groups). Lower-is-better
-            metrics invert the percentile; identical values are neutral at 50.
-            A higher score is better for both ratings.
+            metrics invert the percentile; identical values are neutral at 50. A
+            higher score is better for both ratings.
           </p>
           <ul className="space-y-0.5 pl-3">
             {result.weights.map((w) => (

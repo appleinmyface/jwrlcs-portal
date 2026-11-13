@@ -99,8 +99,7 @@ function goalsFor(game: PubGame, seasonTeamId: string): number {
 }
 
 function goalsAgainst(game: PubGame, seasonTeamId: string): number {
-  if (game.blue_season_team_id === seasonTeamId)
-    return game.orange_score ?? 0;
+  if (game.blue_season_team_id === seasonTeamId) return game.orange_score ?? 0;
   if (game.orange_season_team_id === seasonTeamId) return game.blue_score ?? 0;
   return 0;
 }
@@ -226,9 +225,13 @@ function derive(raw: TeamRaw): Derived {
     goalsScoredPerGame: gp > 0 ? raw.goalsScored / gp : null,
     shotsPerGame: teamMeasured > 0 ? raw.teamShots / teamMeasured : null,
     // Zero total shots → unavailable (null), never 0%.
-    shootingPct: raw.teamShots > 0 ? (raw.goalsScoredInShotMeasured / raw.teamShots) * 100 : null,
+    shootingPct:
+      raw.teamShots > 0
+        ? (raw.goalsScoredInShotMeasured / raw.teamShots) * 100
+        : null,
     goalsConcededPerGame: gp > 0 ? raw.goalsConceded / gp : null,
-    opponentShotsPerGame: oppMeasured > 0 ? raw.opponentShots / oppMeasured : null,
+    opponentShotsPerGame:
+      oppMeasured > 0 ? raw.opponentShots / oppMeasured : null,
     opponentShootingPct:
       raw.opponentShots > 0
         ? (raw.goalsConcededInOppMeasured / raw.opponentShots) * 100
@@ -330,13 +333,17 @@ function computeKind(
 ): Map<string, TeamRatingKindResult> {
   const weights = WEIGHTS_BY_KIND[kind];
   const qualified: Qualified[] = [];
-  const availabilityByTeam = new Map<string, { available: boolean; reason: string | null }>();
+  const availabilityByTeam = new Map<
+    string,
+    { available: boolean; reason: string | null }
+  >();
 
   for (const raw of raws.values()) {
     const derived = derive(raw);
     const av = kindAvailability(raw, derived, weights);
     availabilityByTeam.set(raw.seasonTeamId, av);
-    if (av.available) qualified.push({ seasonTeamId: raw.seasonTeamId, raw, derived });
+    if (av.available)
+      qualified.push({ seasonTeamId: raw.seasonTeamId, raw, derived });
   }
 
   const populationSize = qualified.length;
@@ -377,7 +384,10 @@ function computeKind(
     out.set(raw.seasonTeamId, {
       kind,
       status: isRated ? "rated" : "developing",
-      rating: isRated ? (ranked.find((r) => r.seasonTeamId === raw.seasonTeamId)?.rating ?? null) : null,
+      rating: isRated
+        ? (ranked.find((r) => r.seasonTeamId === raw.seasonTeamId)?.rating ??
+          null)
+        : null,
       rank: isRated ? (rankByTeam.get(raw.seasonTeamId) ?? null) : null,
       qualifiedPopulation: populationSize,
       gamesPlayed: raw.gamesPlayed,
@@ -386,7 +396,7 @@ function computeKind(
       measuredGames: derived.measuredGames,
       coveragePct: derived.coveragePct,
       weights,
-      reason: isRated ? null : av.reason ?? "Rating developing",
+      reason: isRated ? null : (av.reason ?? "Rating developing"),
     });
   }
   return out;
@@ -408,10 +418,7 @@ export function computeTeamRatings(
   const out = new Map<string, TeamRatingOutput>();
   // Include every season_team that appears in either map (covers teams with no
   // eligible games — they show a developing state).
-  const allIds = new Set<string>([
-    ...offensive.keys(),
-    ...defensive.keys(),
-  ]);
+  const allIds = new Set<string>([...offensive.keys(), ...defensive.keys()]);
   for (const stId of allIds) {
     out.set(stId, {
       seasonTeamId: stId,

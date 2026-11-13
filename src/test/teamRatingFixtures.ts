@@ -228,9 +228,13 @@ export type { PubMatch, PubGame, PubStat };
  */
 export function buildLeague(opts: {
   teamCount: number;
-  gamesPerMatchup: number;
+  gamesPerMatchup?: number;
+  gamesPerTeam?: number;
+  seriesPerTeam?: number;
   teamGoals?: number[];
+  oppGoals?: number[];
   teamShots?: number[];
+  oppShots?: number[];
 }): PublicSnapshot {
   const teams = Array.from({ length: opts.teamCount }, (_, i) => `T${i + 1}`);
   const players: string[] = [];
@@ -242,17 +246,49 @@ export function buildLeague(opts: {
       memberships[pid] = stFor(t);
     }
   }
+
+  const hasOppStats =
+    opts.oppGoals !== undefined || opts.oppShots !== undefined;
+
+  // Determine games-per-matchup: explicit value, or derive from
+  // gamesPerTeam / seriesPerTeam so each team gets the requested total.
+  const gamesPerMatchup =
+    opts.gamesPerMatchup ??
+    Math.max(
+      1,
+      Math.ceil(
+        (opts.gamesPerTeam ?? 6) / Math.max(1, opts.seriesPerTeam ?? 1),
+      ),
+    );
+
+  // For the "seriesPerTeam" variant, schedule only seriesPerTeam opponents per
+  // team (first N opponents) so the per-team series count matches. When omitted
+  // (or >= teamCount-1) fall back to full round-robin.
+  const maxOpp =
+    opts.seriesPerTeam != null && opts.seriesPerTeam < teams.length - 1
+      ? opts.seriesPerTeam
+      : teams.length - 1;
+
   const games: TeamGameInput[] = [];
   let gc = 0;
   for (let i = 0; i < teams.length; i++) {
-    for (let j = i + 1; j < teams.length; j++) {
+    let seriesPlayed = 0;
+    for (let j = i + 1; j < teams.length && seriesPlayed < maxOpp; j++) {
       const blue = teams[i];
       const orange = teams[j];
       const blueGoals = opts.teamGoals?.[i] ?? 2;
-      const orangeGoals = opts.teamGoals?.[j] ?? 2;
+      // Opponent score = what team i concedes (oppGoals[i]) when provided;
+      // otherwise the opponent's own scoring rate (teamGoals[j]).
+      const orangeGoals = hasOppStats
+        ? (opts.oppGoals?.[i] ?? 2)
+        : (opts.teamGoals?.[j] ?? 2);
       const blueShots = opts.teamShots?.[i] ?? 6;
-      const orangeShots = opts.teamShots?.[j] ?? 6;
-      for (let g = 0; g < opts.gamesPerMatchup; g++) {
+      // Opponent shots = what team i faces (oppShots[i]) when provided;
+      // otherwise the opponent's own shot volume (teamShots[j]).
+      const orangeShots = hasOppStats
+        ? (opts.oppShots?.[i] ?? 6)
+        : (opts.teamShots?.[j] ?? 6);
+      for (let g = 0; g < gamesPerMatchup; g++) {
         games.push({
           id: `g${++gc}`,
           matchId: `m-${i}-${j}`,
@@ -270,6 +306,7 @@ export function buildLeague(opts: {
           ],
         });
       }
+      seriesPlayed++;
     }
   }
   return buildSnapshot(games, players, teams, memberships);

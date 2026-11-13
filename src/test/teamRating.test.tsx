@@ -57,7 +57,10 @@ describe("teamRating: hand-calculated totals, per-game, percentages", () => {
     // opponent shots = mean of T2(4) and T3(5) = 4.5/game.
     expect(t1.defensive.values.opponentShotsPerGame).toBeCloseTo(4.5, 5);
     // opponent shooting % = 18 conceded / 54 opp shots = 33.33%.
-    expect(t1.defensive.values.opponentShootingPct).toBeCloseTo((18 / 54) * 100, 2);
+    expect(t1.defensive.values.opponentShootingPct).toBeCloseTo(
+      (18 / 54) * 100,
+      2,
+    );
   });
 });
 
@@ -386,7 +389,9 @@ describe("teamRating: excludes non-regular-season games", () => {
         });
     const snap = buildSnapshot(games, players, teams, membershipsFor(teams));
     // Add a playoff match + game (should be excluded).
-    snap.matches.push(mkMatch("playoff-m", "st-T1", "st-T2", "st-T1", "playoff"));
+    snap.matches.push(
+      mkMatch("playoff-m", "st-T1", "st-T2", "st-T1", "playoff"),
+    );
     snap.games.push({
       id: "pg1",
       match_id: "playoff-m",
@@ -475,7 +480,13 @@ function ratedOff(): TeamRatingKindResult {
 describe("TeamRatingCards mount", () => {
   it("renders the populated rated state", () => {
     const off = ratedOff();
-    renderCards(off, { ...off, kind: "defensive", rating: 64.0, rank: 3, weights: DEFENSIVE_WEIGHTS });
+    renderCards(off, {
+      ...off,
+      kind: "defensive",
+      rating: 64.0,
+      rank: 3,
+      weights: DEFENSIVE_WEIGHTS,
+    });
     expect(screen.getByText("Offensive Rating")).toBeTruthy();
     expect(screen.getByText("Defensive Rating")).toBeTruthy();
     expect(screen.getByText("72.5")).toBeTruthy();
@@ -523,7 +534,7 @@ describe("TeamRatingCards mount", () => {
       reason: "Fewer than 6 eligible games",
     };
     renderCards(dev, { ...dev, kind: "defensive", weights: DEFENSIVE_WEIGHTS });
-    expect(screen.getByText("Fewer than 6 eligible games")).toBeTruthy();
+    expect(screen.getAllByText("Fewer than 6 eligible games").length).toBe(2);
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 });

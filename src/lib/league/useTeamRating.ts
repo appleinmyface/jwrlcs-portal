@@ -9,10 +9,7 @@ import type {
   PublicSnapshot,
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
-import {
-  computeTeamRatings,
-  type TeamRatingOutput,
-} from "./teamRating";
+import { computeTeamRatings, type TeamRatingOutput } from "./teamRating";
 
 export function useTeamRating(
   seasonTeamId: string | null,

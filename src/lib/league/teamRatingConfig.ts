@@ -85,7 +85,10 @@ export const RATING_KIND_LABELS: Record<TeamRatingKind, string> = {
   defensive: "Defensive Rating",
 };
 
-export const WEIGHTS_BY_KIND: Record<TeamRatingKind, readonly TeamRatingWeight[]> = {
+export const WEIGHTS_BY_KIND: Record<
+  TeamRatingKind,
+  readonly TeamRatingWeight[]
+> = {
   offensive: OFFENSIVE_WEIGHTS,
   defensive: DEFENSIVE_WEIGHTS,
 };

@@ -5,14 +5,7 @@
  * Demos) using the shared TeamLeaderRow + TeamDemoLeaderRow presentational
  * helpers and the real TeamLeader shape.
  */
-import {
-  Star,
-  Trophy,
-  Goal,
-  Shield,
-  Target,
-  BarChart3,
-} from "lucide-react";
+import { Star, Trophy, Goal, Shield, Target, BarChart3 } from "lucide-react";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 import { fmtNum, fmtPct, playerDisplayName } from "@/lib/league/publicStats";
 import type { StatDisplayMode } from "@/lib/league/statDisplay";
