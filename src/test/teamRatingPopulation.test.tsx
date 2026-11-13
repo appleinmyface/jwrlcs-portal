@@ -26,10 +26,7 @@ import {
   OFFENSIVE_WEIGHTS,
   DEFENSIVE_WEIGHTS,
 } from "@/lib/league/teamRatingConfig";
-import {
-  buildSnapshot,
-  line,
-} from "./teamRatingFixtures";
+import { buildSnapshot, line } from "./teamRatingFixtures";
 import type { TeamGameInput } from "./teamRatingFixtures";
 import type { PublicSnapshot } from "@/lib/supabase/publicSnapshotTypes";
 import type { TeamRatingKindResult } from "@/lib/league/teamRating";
@@ -117,9 +114,13 @@ describe("teamRating: independent offensive/defensive availability", () => {
     const games: TeamGameInput[] = [];
     let gc = 0;
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`a${++gc}`, "m-T1T2", "T1", "T2", 2, 1, true));
+      games.push(
+        halfCompleteGame(`a${++gc}`, "m-T1T2", "T1", "T2", 2, 1, true),
+      );
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`a${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true));
+      games.push(
+        halfCompleteGame(`a${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true),
+      );
     for (const [b, o] of [
       ["T2", "T3"],
       ["T2", "T4"],
@@ -148,9 +149,13 @@ describe("teamRating: independent offensive/defensive availability", () => {
     const games: TeamGameInput[] = [];
     let gc = 0;
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`c${++gc}`, "m-T1T2", "T2", "T1", 2, 1, false));
+      games.push(
+        halfCompleteGame(`c${++gc}`, "m-T1T2", "T2", "T1", 2, 1, false),
+      );
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`c${++gc}`, "m-T1T3", "T3", "T1", 2, 1, false));
+      games.push(
+        halfCompleteGame(`c${++gc}`, "m-T1T3", "T3", "T1", 2, 1, false),
+      );
     for (const [b, o] of [
       ["T2", "T3"],
       ["T2", "T4"],
@@ -180,9 +185,13 @@ describe("teamRating: comparison population gate", () => {
     const games: TeamGameInput[] = [];
     let gc = 0;
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`e${++gc}`, "m-T1T2", "T1", "T2", 2, 1, true));
+      games.push(
+        halfCompleteGame(`e${++gc}`, "m-T1T2", "T1", "T2", 2, 1, true),
+      );
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`e${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true));
+      games.push(
+        halfCompleteGame(`e${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true),
+      );
     const snap = snapOf(games, ["T1", "T2", "T3"]);
     const t1 = computeTeamRatings(snap, buildIndexes(snap)).get("st-T1")!;
     // T1 meets its own offensive sample/coverage requirements…
@@ -205,9 +214,13 @@ describe("teamRating: comparison population gate", () => {
     for (let g = 0; g < 6; g++)
       games.push(completeGame(`f${++gc}`, "m-T1T2", "T1", "T2", 3, 1));
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`f${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true));
+      games.push(
+        halfCompleteGame(`f${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true),
+      );
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`f${++gc}`, "m-T2T3", "T2", "T3", 2, 1, true));
+      games.push(
+        halfCompleteGame(`f${++gc}`, "m-T2T3", "T2", "T3", 2, 1, true),
+      );
     const snap = snapOf(games, ["T1", "T2", "T3"]);
     const out = computeTeamRatings(snap, buildIndexes(snap));
     const t1 = out.get("st-T1")!;
@@ -249,9 +262,13 @@ describe("teamRating: comparison population gate", () => {
     // Give each a second series vs an incomplete T3 so series ≥ 2. T1 and T2
     // both shoot 6 / score 2 in these games, keeping their profiles identical.
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`h${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true));
+      games.push(
+        halfCompleteGame(`h${++gc}`, "m-T1T3", "T1", "T3", 2, 1, true),
+      );
     for (let g = 0; g < 3; g++)
-      games.push(halfCompleteGame(`h${++gc}`, "m-T2T3", "T2", "T3", 2, 1, true));
+      games.push(
+        halfCompleteGame(`h${++gc}`, "m-T2T3", "T2", "T3", 2, 1, true),
+      );
     const snap = snapOf(games, ["T1", "T2", "T3"]);
     const out = computeTeamRatings(snap, buildIndexes(snap));
     const t1 = out.get("st-T1")!;
