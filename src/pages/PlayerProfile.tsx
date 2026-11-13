@@ -48,6 +48,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import { PlayerPerformanceGrid } from "@/components/public/PlayerPerformanceGrid";
 import { RecentSeriesList } from "@/components/public/RecentSeriesList";
+import { PlayerRatingCards } from "@/components/public/PlayerRatingCards";
 import {
   Star,
   Trophy,
@@ -336,6 +337,32 @@ export default function PlayerProfile() {
         gamesPlayed={view.gamesPlayed}
         values={archetypeValues}
       />
+
+      {/* PLAYER RATINGS — Offensive / Defensive / Playmaker (/100). Full-width
+          three-card section near the season summary. Reuses the shared award
+          scoring (league-wide eligible population); separate from the
+          team-relative Star Player score. Switching seasons updates all three
+          cards via the snapshot dependency. */}
+      <section aria-labelledby="player-ratings-title" className="space-y-3">
+        <div>
+          <h2
+            id="player-ratings-title"
+            className="text-display text-lg font-bold text-foreground"
+          >
+            Season Ratings
+          </h2>
+          <p className="text-xs text-muted">
+            Offensive, defensive, and playmaker ratings (/100) relative to the
+            league's qualified players for the selected season. Ongoing
+            regular-season statistical ratings — not official award winners.
+          </p>
+        </div>
+        <PlayerRatingCards
+          playerId={player.id}
+          snapshot={snapshot}
+          indexes={indexes}
+        />
+      </section>
 
       {/* 2. SEASON PERFORMANCE */}
       <section className="space-y-4 rounded-xl border border-border bg-card-grad card-edge p-5">

@@ -178,6 +178,17 @@ export interface ActiveRaceResult {
   raceMetrics: AwardMetric[];
   /** Whether the 5% demolition component was included in this race's score. */
   includesDemos: boolean;
+  /**
+   * The FULL ranked candidate list (shared ranks, full precision) BEFORE the
+   * display limit is applied. Present so per-player rating consumers (e.g. the
+   * player profile) can read a qualified player's rating even when they fall
+   * outside the five displayed award candidates. Same authoritative scoring as
+   * `candidates`; never a second formula. Optional because the All-Star,
+   * Second-Man, and Substitute scorers use their own candidate shapes; the
+   * ordinary ranked races (MVP, Offensive Engine, Defensive Player, Best
+   * Playmaker) populate it. Empty/absent when the race is developing.
+   */
+  fullRanked?: AwardCandidate[];
 }
 
 export interface InformationalRaceResult {
@@ -265,6 +276,29 @@ export function resolveRaceMetrics(
   return award.metrics;
 }
 
+/**
+ * A short, per-player reason a comparative rating is developing, derived from
+ * the SAME eligibility gates used by `qualifiesForAward`. Returns null when the
+ * player is qualified. Reused by the player-rating selector so a profile card's
+ * developing explanation matches the award engine's gates exactly — never a
+ * second set of rules.
+ */
+export function developingReasonForAward(
+  metrics: PlayerAwardMetrics,
+  award: ActiveAwardDef,
+): string | null {
+  if (
+    metrics.appearances >= award.minGames &&
+    metrics.seriesCount >= award.minSeries
+  ) {
+    return null;
+  }
+  if (metrics.appearances < award.minGames) {
+    return `Fewer than ${award.minGames} eligible games`;
+  }
+  return `Fewer than ${award.minSeries} distinct series`;
+}
+
 /** Compute one active (non-Second-Man) award race. */
 function computeActiveRace(
   award: ActiveAwardDef,
@@ -287,6 +321,7 @@ function computeActiveRace(
       missingData: null,
       raceMetrics: award.metrics,
       includesDemos: false,
+      fullRanked: [],
     };
   }
 
@@ -347,6 +382,17 @@ function computeActiveRace(
   });
 
   const ranked = assignRanks(scored);
+  // fullRanked is the authoritative full ranked output BEFORE the display
+  // limit. Per-player rating consumers read from this; the award card reads
+  // the display-limited `top` below. Same scores, same ranks — one formula.
+  const fullRanked = ranked.map((r) => ({
+    playerId: r.playerId,
+    rank: r.rank,
+    raceScore: r.raceScore,
+    topContributors: r.topContributors,
+    games: r.games,
+    series: r.series,
+  }));
   const top = ranked.slice(0, AWARD_DISPLAY_LIMIT);
   const cutoffScore =
     top.length === AWARD_DISPLAY_LIMIT
@@ -370,6 +416,7 @@ function computeActiveRace(
     missingData: null,
     includesDemos,
     raceMetrics,
+    fullRanked,
   };
 }
 
