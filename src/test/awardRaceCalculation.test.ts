@@ -378,3 +378,79 @@ describe("Opponent-shot completeness", () => {
     expect(a1.savesPer100OpponentShotsGames).toBe(2);
   });
 });
+
+describe("demolitionsInflictedGames — published measured-game count", () => {
+  it("publishes the count of appearances with verified demolition data", () => {
+    // A1 has verified demolition data in 2 of 3 appearances (game 2 omits the
+    // demolitions_inflicted field entirely). The published measured-game
+    // count must be 2, not the init 0 — the coverage gate reads this field.
+    const games: GameInput[] = [
+      fullGame("g1", "m1", "T1", "T2", 3, 1,
+        [
+          { player: "A1", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3, demos: 4 },
+          { player: "A2", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "A3", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+        ],
+        [
+          { player: "B1", team: "T2", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "B2", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+          { player: "B3", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+        ],
+      ),
+      fullGame("g2", "m2", "T1", "T2", 3, 1,
+        [
+          // No `demos` field → no verified demolition observation for this game.
+          { player: "A1", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "A2", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "A3", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+        ],
+        [
+          { player: "B1", team: "T2", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "B2", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+          { player: "B3", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+        ],
+      ),
+      fullGame("g3", "m3", "T1", "T2", 3, 1,
+        [
+          { player: "A1", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3, demos: 2 },
+          { player: "A2", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "A3", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+        ],
+        [
+          { player: "B1", team: "T2", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "B2", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+          { player: "B3", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+        ],
+      ),
+    ];
+    const snap = buildSnapshot(games, ["A1", "A2", "A3", "B1", "B2", "B3"]);
+    const m = computePlayerAwardMetrics(snap, buildIndexes(snap));
+    const a1 = m.get("A1")!;
+    expect(a1.appearances).toBe(3);
+    expect(a1.demolitionsInflictedGames).toBe(2);
+    // (4 + 2) / 2 = 3 demolitions per measured game.
+    expect(a1.demolitionsInflictedPerGame).toBe(3);
+  });
+
+  it("known zero demos count as a measured observation", () => {
+    const games: GameInput[] = [
+      fullGame("g1", "m1", "T1", "T2", 3, 1,
+        [
+          { player: "A1", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3, demos: 0 },
+          { player: "A2", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "A3", team: "T1", goals: 1, assists: 0, saves: 0, shots: 3 },
+        ],
+        [
+          { player: "B1", team: "T2", goals: 1, assists: 0, saves: 0, shots: 3 },
+          { player: "B2", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+          { player: "B3", team: "T2", goals: 0, assists: 0, saves: 0, shots: 3 },
+        ],
+      ),
+    ];
+    const snap = buildSnapshot(games, ["A1", "A2", "A3", "B1", "B2", "B3"]);
+    const m = computePlayerAwardMetrics(snap, buildIndexes(snap));
+    const a1 = m.get("A1")!;
+    expect(a1.demolitionsInflictedGames).toBe(1);
+    expect(a1.demolitionsInflictedPerGame).toBe(0);
+  });
+});

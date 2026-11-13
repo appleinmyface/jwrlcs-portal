@@ -234,6 +234,16 @@ export interface QualifiedSpec {
   demoGames: number;
   /** Demolitions inflicted in each verified game. */
   demosPerGame: number;
+  /**
+   * Optional per-appearance stat overrides for this player, used to give a
+   * subject a clear core-performance edge so it stays inside the displayed top
+   * five regardless of demolition volume. Defaults match the neutral baseline
+   * (goals 1, assists 1, saves 1, shots 3).
+   */
+  goals?: number;
+  assists?: number;
+  saves?: number;
+  shots?: number;
 }
 
 export interface FillerSpec {
@@ -273,10 +283,10 @@ export function buildCoverageFixture(opts: {
       blue.push({
         player: q.id,
         team: "T1",
-        goals: 1,
-        assists: 1,
-        saves: 1,
-        shots: 3,
+        goals: q.goals ?? 1,
+        assists: q.assists ?? 1,
+        saves: q.saves ?? 1,
+        shots: q.shots ?? 3,
         score: 100,
         demos: hasDemo ? q.demosPerGame : null,
       });
@@ -286,63 +296,51 @@ export function buildCoverageFixture(opts: {
       orange.push({
         player: q.id,
         team: "T2",
-        goals: 1,
-        assists: 1,
-        saves: 1,
-        shots: 3,
+        goals: q.goals ?? 1,
+        assists: q.assists ?? 1,
+        saves: q.saves ?? 1,
+        shots: q.shots ?? 3,
         score: 100,
         demos: hasDemo ? q.demosPerGame : null,
       });
     }
     const fillers = opts.fillers ?? [];
     let fillerIdx = 0;
-    while (blue.length < 3 && fillerIdx < fillers.length) {
-      const f = fillers[fillerIdx++];
-      if (s < f.games) {
-        blue.push({
-          player: f.id,
-          team: "T1",
-          goals: 0,
-          assists: 0,
-          saves: 0,
-          shots: 2,
-          score: 50,
-        });
-      } else {
-        blue.push({
-          player: `fillB${blue.length}`,
-          team: "T1",
-          goals: 0,
-          assists: 0,
-          saves: 0,
-          shots: 2,
-          score: 50,
-        });
-      }
+    // Always pad each team to a complete 3-row appearance so the opponent has
+    // participating-player rows (and therefore a positive opponent-shot
+    // denominator). A named filler plays its first `games` series. Otherwise a
+    // synthetic row fills the slot; synthetic fillers use a per-game id so no
+    // individual synthetic player accumulates enough appearances to qualify —
+    // they remain valid opponent rows (zero-valued stats are real
+    // observations, never treated as missing) without joining the qualified
+    // population.
+    while (blue.length < 3) {
+      const f = fillerIdx < fillers.length ? fillers[fillerIdx] : null;
+      fillerIdx++;
+      const useFiller = f && s < f.games;
+      blue.push({
+        player: useFiller ? f!.id : `fillB${s}_${blue.length}`,
+        team: "T1",
+        goals: 0,
+        assists: 0,
+        saves: 0,
+        shots: 2,
+        score: 50,
+      });
     }
-    while (orange.length < 3 && fillerIdx < fillers.length) {
-      const f = fillers[fillerIdx++];
-      if (s < f.games) {
-        orange.push({
-          player: f.id,
-          team: "T2",
-          goals: 0,
-          assists: 0,
-          saves: 0,
-          shots: 2,
-          score: 50,
-        });
-      } else {
-        orange.push({
-          player: `fillO${orange.length}`,
-          team: "T2",
-          goals: 0,
-          assists: 0,
-          saves: 0,
-          shots: 2,
-          score: 50,
-        });
-      }
+    while (orange.length < 3) {
+      const f = fillerIdx < fillers.length ? fillers[fillerIdx] : null;
+      fillerIdx++;
+      const useFiller = f && s < f.games;
+      orange.push({
+        player: useFiller ? f!.id : `fillO${s}_${orange.length}`,
+        team: "T2",
+        goals: 0,
+        assists: 0,
+        saves: 0,
+        shots: 2,
+        score: 50,
+      });
     }
     for (const b of blue)
       if (!allPlayers.includes(b.player)) allPlayers.push(b.player);

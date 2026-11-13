@@ -237,16 +237,33 @@ describe("computeAwardRaces — score effects of demolition performance", () => 
     demoGames: number;
     games: number;
     series: number;
-    /** demoGames for Q3; lower than the others to force fallback when set. */
+    /**
+     * demoGames for the last qualified candidate; lower than the others to
+     * force the shared fallback for the whole race when set.
+     */
     q3DemoGames?: number;
   }): ReturnType<typeof buildCoverageFixture> {
+    // A complete fixed 3v3 fixture: six qualified participants (three per
+    // team), all with verified demolition data on `demoGames` appearances.
+    // Q1 is given a clear core-performance edge (more assists) so it stays
+    // inside the displayed top five regardless of its demolition volume; only
+    // Q1's demolition volume varies between scenarios, so the qualified
+    // population and every core metric stay identical and the demolition score
+    // effect is isolated.
     return buildCoverageFixture({
       games: opts.games,
       series: opts.series,
       qualified: [
-        { id: "Q1", demoGames: opts.demoGames, demosPerGame: opts.subjectDemos },
+        { id: "Q1", demoGames: opts.demoGames, demosPerGame: opts.subjectDemos, assists: 3 },
         { id: "Q2", demoGames: opts.demoGames, demosPerGame: opts.othersDemos },
-        { id: "Q3", demoGames: opts.q3DemoGames ?? opts.demoGames, demosPerGame: opts.othersDemos },
+        { id: "Q3", demoGames: opts.demoGames, demosPerGame: opts.othersDemos },
+        { id: "Q4", demoGames: opts.demoGames, demosPerGame: opts.othersDemos },
+        { id: "Q5", demoGames: opts.demoGames, demosPerGame: opts.othersDemos },
+        {
+          id: "Q6",
+          demoGames: opts.q3DemoGames ?? opts.demoGames,
+          demosPerGame: opts.othersDemos,
+        },
       ],
     });
   }
@@ -287,7 +304,7 @@ describe("computeAwardRaces — score effects of demolition performance", () => 
 
   it("Under fallback, demolition values do not affect the score", () => {
     const common = { othersDemos: 2, demoGames: 20, games: 20, series: 20 };
-    // Q3 has only 5 demo games → fallback for the whole race.
+    // Q6 has only 5 demo games → fallback for the whole race.
     const high = subjectScore(
       buildScoreFixture({ ...common, subjectDemos: 10, q3DemoGames: 5 }),
       "bestPlaymaker",
