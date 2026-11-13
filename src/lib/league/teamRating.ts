@@ -377,10 +377,14 @@ function computeKind(
   for (const r of ranked) rankByTeam.set(r.seasonTeamId, r.rank);
 
   const out = new Map<string, TeamRatingKindResult>();
+  const hasComparison = populationSize >= 2;
   for (const raw of raws.values()) {
     const derived = derive(raw);
     const av = availabilityByTeam.get(raw.seasonTeamId)!;
-    const isRated = av.available && populationSize >= 2;
+    // A team is "rated" when it meets all its own metric requirements for this
+    // kind, independent of whether enough other teams qualify for a comparison.
+    // Rank is only meaningful when at least two teams qualify.
+    const isRated = av.available;
     out.set(raw.seasonTeamId, {
       kind,
       status: isRated ? "rated" : "developing",
@@ -388,7 +392,10 @@ function computeKind(
         ? (ranked.find((r) => r.seasonTeamId === raw.seasonTeamId)?.rating ??
           null)
         : null,
-      rank: isRated ? (rankByTeam.get(raw.seasonTeamId) ?? null) : null,
+      rank:
+        isRated && hasComparison
+          ? (rankByTeam.get(raw.seasonTeamId) ?? null)
+          : null,
       qualifiedPopulation: populationSize,
       gamesPlayed: raw.gamesPlayed,
       seriesPlayed: raw.seriesSet.size,
