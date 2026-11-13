@@ -35,6 +35,7 @@
  */
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { AwardRaceSection } from "@/components/public/AwardRaceSection";
+import { TeamAwardsSection } from "@/components/public/TeamAwardsSection";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -75,12 +76,13 @@ export default function Awards() {
     return <EmptyState title="No award races available." />;
 
   return (
-    <div>
+    <div className="space-y-8">
       <PageHeader
         title={`${seasonName} Awards`}
         description="Track the current season's award races. Statistical candidates are computed from published, completed regular-season games; final winners are selected by league administrators."
       />
       <AwardRaceSection snapshot={snapshot} indexes={indexes} />
+      <TeamAwardsSection snapshot={snapshot} indexes={indexes} />
     </div>
   );
 }
