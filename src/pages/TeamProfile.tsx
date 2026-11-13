@@ -26,7 +26,6 @@ import {
   playerSlug,
   isCompletedMatch,
   fmtPct,
-  fmtNum,
   fmtMmr,
 } from "@/lib/league/publicStats";
 import {
@@ -43,28 +42,16 @@ import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
 import TeamLogo from "@/components/common/TeamLogo";
 import { Badge } from "@/components/ui/badge";
-import {
-  Star,
-  Trophy,
-  Goal,
-  Shield,
-  Target,
-  BarChart3,
-  Hammer,
-  ChevronRight,
-} from "lucide-react";
+import { Star, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   groupRoster,
   SummaryItem,
   fmtSigned,
 } from "@/components/team/teamProfileBits";
-import {
-  TeamLeaderRow,
-  TeamDemoCards,
-  TeamDemoLeaderRow,
-} from "@/components/team/teamPerformanceBits";
+import { TeamDemoCards } from "@/components/team/teamPerformanceBits";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
+import { TeamLeadersSection } from "@/components/team/TeamLeadersSection";
 import { TeamPerformanceGrid } from "@/components/public/TeamPerformanceGrid";
 import { PlayerCardStatGrid } from "@/components/public/PlayerCardStatGrid";
 import { StarPlayerCard } from "@/components/public/StarPlayerCard";
@@ -74,6 +61,8 @@ import {
   ArchetypeBadge,
   ArchetypePanel,
 } from "@/components/public/ArchetypePanel";
+import { TeamRatingCards } from "@/components/public/TeamRatingCards";
+import { useTeamRating } from "@/lib/league/useTeamRating";
 
 export default function TeamProfile() {
   const { slug = "" } = useParams<{ slug: string }>();
@@ -129,6 +118,11 @@ export default function TeamProfile() {
         : null,
     [team, snapshot, indexes, seasonTeamId],
   );
+
+  // Team offensive/defensive statistical ratings — league-wide calculation
+  // (both groups). The profile reads this team's result so it never percentiles
+  // against only itself; the upcoming team award cards consume the same ratings.
+  const teamRating = useTeamRating(seasonTeamId, snapshot, indexes);
 
   // Team Play Style — season-wide classification (computed once per snapshot).
   const { getTeamPlayStyle } = useArchetypes(snapshot, indexes);
@@ -501,6 +495,16 @@ export default function TeamProfile() {
 
           {/* SIDEBAR */}
           <div className="space-y-6">
+            {/* OFFENSIVE / DEFENSIVE RATINGS — league-wide statistical ratings
+                (both groups). Rated or developing state; the explanation reads
+                the same config the calculation uses. */}
+            {teamRating && (
+              <TeamRatingCards
+                offensive={teamRating.offensive}
+                defensive={teamRating.defensive}
+              />
+            )}
+
             {/* STAR PLAYER — one player selected by individual impact for this
                 team and season. Regular-season appearances for this team only. */}
             {starPlayer && (
@@ -525,127 +529,12 @@ export default function TeamProfile() {
             )}
 
             {/* PLAYER LEADERS */}
-            <section className="rounded-lg border border-border bg-card-grad card-edge p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-display text-sm font-bold text-foreground">
-                  Team Leaders
-                </h2>
-                <StatModeToggle value={mode} onChange={setMode} />
-              </div>
-              {leaders.length === 0 ? (
-                <p className="text-sm text-muted">No statistics yet.</p>
-              ) : (
-                <ul className="space-y-2 text-sm">
-                  <TeamLeaderRow
-                    label="Score"
-                    icon={BarChart3}
-                    leaders={leaders}
-                    mode={mode}
-                    indexes={indexes}
-                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
-                    pick={(l) =>
-                      mode === "perGame"
-                        ? fmtNum(
-                            l.gamesPlayed > 0 ? l.score / l.gamesPlayed : 0,
-                            2,
-                          )
-                        : fmtNum(l.score)
-                    }
-                  />
-                  <TeamLeaderRow
-                    label="Goals"
-                    icon={Goal}
-                    leaders={leaders}
-                    mode={mode}
-                    indexes={indexes}
-                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
-                    pick={(l) =>
-                      mode === "perGame"
-                        ? fmtNum(
-                            l.gamesPlayed > 0 ? l.goals / l.gamesPlayed : 0,
-                            2,
-                          )
-                        : fmtNum(l.goals)
-                    }
-                  />
-                  <TeamLeaderRow
-                    label="Assists"
-                    icon={BarChart3}
-                    leaders={leaders}
-                    mode={mode}
-                    indexes={indexes}
-                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
-                    pick={(l) =>
-                      mode === "perGame"
-                        ? fmtNum(
-                            l.gamesPlayed > 0 ? l.assists / l.gamesPlayed : 0,
-                            2,
-                          )
-                        : fmtNum(l.assists)
-                    }
-                  />
-                  <TeamLeaderRow
-                    label="Saves"
-                    icon={Shield}
-                    leaders={leaders}
-                    mode={mode}
-                    indexes={indexes}
-                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
-                    pick={(l) =>
-                      mode === "perGame"
-                        ? fmtNum(
-                            l.gamesPlayed > 0 ? l.saves / l.gamesPlayed : 0,
-                            2,
-                          )
-                        : fmtNum(l.saves)
-                    }
-                  />
-                  <TeamLeaderRow
-                    label="Shots"
-                    icon={Target}
-                    leaders={leaders}
-                    mode={mode}
-                    indexes={indexes}
-                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
-                    pick={(l) =>
-                      mode === "perGame"
-                        ? fmtNum(
-                            l.gamesPlayed > 0 ? l.shots / l.gamesPlayed : 0,
-                            2,
-                          )
-                        : fmtNum(l.shots)
-                    }
-                  />
-                  <TeamLeaderRow
-                    label="Shot %"
-                    icon={Target}
-                    leaders={leaders}
-                    mode={mode}
-                    indexes={indexes}
-                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
-                    pick={(l) => fmtPct(l.shootingPercentage)}
-                  />
-                  <TeamLeaderRow
-                    label="MVPs"
-                    icon={Trophy}
-                    leaders={leaders}
-                    mode="totals"
-                    indexes={indexes}
-                    nameFor={(l) => playerDisplayName(l.playerId, indexes)}
-                    pick={(l) => String(l.mvps)}
-                  />
-                  {/* Demolition leader — same scope + toggle as the other
-                      leaders. Eligible only on verified-sample games; the
-                      leading player is identified by name. Null (no verified
-                      sample) shows "—" rather than 0. */}
-                  <TeamDemoLeaderRow
-                    leaders={leaders}
-                    mode={mode}
-                    indexes={indexes}
-                  />
-                </ul>
-              )}
-            </section>
+            <TeamLeadersSection
+              leaders={leaders}
+              mode={mode}
+              setMode={setMode}
+              indexes={indexes}
+            />
 
             {/* UPCOMING */}
             {upcomingMatches.length > 0 && (
