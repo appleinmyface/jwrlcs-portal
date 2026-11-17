@@ -398,7 +398,7 @@ function CompactRow({
           <span className="text-[9px] font-normal text-muted"> /100</span>
         </p>
         <p className="text-[9px] uppercase tracking-wide text-muted">
-          Race score
+          {scoreLabel}
         </p>
       </div>
     </li>

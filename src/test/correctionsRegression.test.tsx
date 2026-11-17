@@ -105,7 +105,47 @@ const candidate: AwardCandidate = {
   series: 4,
 };
 
+// Unrelated award used to verify the generic "Race score" label is retained
+// for awards that are not one of the three category-specific rating awards.
 const award: ActiveAwardDef = {
+  id: "regularSeasonMvp",
+  status: "active",
+  name: "Regular Season MVP",
+  description: "Most valuable player across the regular season.",
+  accent: "MVP",
+  minGames: 10,
+  minSeries: 3,
+  metrics: [
+    {
+      key: "goalsPerGame",
+      label: "Goals / Game",
+      weight: 40,
+      direction: "higher",
+    },
+    {
+      key: "shotsPerGame",
+      label: "Shots / Game",
+      weight: 25,
+      direction: "higher",
+    },
+    {
+      key: "shootingPct",
+      label: "Shooting %",
+      weight: 20,
+      direction: "higher",
+      minSamples: 20,
+    },
+    {
+      key: "assistsPerGame",
+      label: "Assists / Game",
+      weight: 15,
+      direction: "higher",
+    },
+  ],
+};
+
+// Category-specific award used to verify the rating label resolution.
+const offensiveAward: ActiveAwardDef = {
   id: "offensiveEngine",
   status: "active",
   name: "Offensive Engine",
@@ -142,6 +182,42 @@ const award: ActiveAwardDef = {
   ],
 };
 
+const defensiveAward: ActiveAwardDef = {
+  id: "defensivePlayer",
+  status: "active",
+  name: "Defensive Player",
+  description: "Strong defensive contribution.",
+  accent: "DEF",
+  minGames: 10,
+  minSeries: 3,
+  metrics: [
+    {
+      key: "savesPerGame",
+      label: "Saves / Game",
+      weight: 40,
+      direction: "higher",
+    },
+  ],
+};
+
+const playmakerAwardLabel: ActiveAwardDef = {
+  id: "bestPlaymaker",
+  status: "active",
+  name: "Best Playmaker",
+  description: "Assist production and contribution to team goals.",
+  accent: "PLAY",
+  minGames: 10,
+  minSeries: 3,
+  metrics: [
+    {
+      key: "assistsPerGame",
+      label: "Assists / Game",
+      weight: 50,
+      direction: "higher",
+    },
+  ],
+};
+
 const activeResult: ActiveRaceResult = {
   kind: "active",
   award,
@@ -154,6 +230,21 @@ const activeResult: ActiveRaceResult = {
   raceMetrics: award.metrics,
   includesDemos: false,
 };
+
+function makeActiveResult(a: ActiveAwardDef): ActiveRaceResult {
+  return {
+    kind: "active",
+    award: a,
+    status: "active",
+    candidates: [candidate],
+    qualifiedCount: 5,
+    populationSize: 5,
+    tiedAtCutoff: 0,
+    missingData: null,
+    raceMetrics: a.metrics,
+    includesDemos: false,
+  };
+}
 
 function renderWithRouter(ui: React.ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -191,6 +282,66 @@ describe("Task 1 — award score labels", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Race score");
     expect(text).toContain("/100");
+  });
+
+  it("Offensive Engine compact row labels the score 'Offensive Rating'", () => {
+    const indexes = makeIndexes();
+    const { container } = renderWithRouter(
+      <AwardRaceCard
+        result={makeActiveResult(offensiveAward)}
+        metricsByPlayer={new Map([["p1", baseMetrics]])}
+        indexes={indexes}
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("Offensive Rating");
+    expect(text).toContain("/100");
+    expect(text).not.toContain("Race score");
+  });
+
+  it("Offensive Engine featured hero labels the score 'Offensive Rating'", () => {
+    const indexes = makeIndexes();
+    const { container } = renderWithRouter(
+      <AwardRaceCard
+        result={makeActiveResult(offensiveAward)}
+        metricsByPlayer={new Map([["p1", baseMetrics]])}
+        indexes={indexes}
+        featured
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("Offensive Rating");
+    expect(text).toContain("/100");
+  });
+
+  it("Defensive Player row labels the score 'Defensive Rating'", () => {
+    const indexes = makeIndexes();
+    const { container } = renderWithRouter(
+      <AwardRaceCard
+        result={makeActiveResult(defensiveAward)}
+        metricsByPlayer={new Map([["p1", baseMetrics]])}
+        indexes={indexes}
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("Defensive Rating");
+    expect(text).toContain("/100");
+    expect(text).not.toContain("Race score");
+  });
+
+  it("Best Playmaker row labels the score 'Playmaker Rating'", () => {
+    const indexes = makeIndexes();
+    const { container } = renderWithRouter(
+      <AwardRaceCard
+        result={makeActiveResult(playmakerAwardLabel)}
+        metricsByPlayer={new Map([["p1", baseMetrics]])}
+        indexes={indexes}
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("Playmaker Rating");
+    expect(text).toContain("/100");
+    expect(text).not.toContain("Race score");
   });
 });
 
