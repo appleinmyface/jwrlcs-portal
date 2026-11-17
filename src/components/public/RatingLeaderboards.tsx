@@ -88,8 +88,7 @@ function PlayerRatingCard({
   indexes,
 }: {
   category: (typeof PLAYER_RATING_CATEGORIES)[number];
-  result: RatingLeaderResult<PlayerRatingLeaderEntry> &
-    RatingDevelopingSummary;
+  result: RatingLeaderResult<PlayerRatingLeaderEntry> & RatingDevelopingSummary;
   indexes: SnapshotIndexes;
 }) {
   const [open, setOpen] = useState(false);
@@ -116,7 +115,8 @@ function PlayerRatingCard({
             const teamId = indexes.playersById.get(e.playerId)
               ? currentTeamForPlayer(e.playerId, indexes)
               : null;
-            const teamSlug = teamSlugForSeasonTeam(teamId, indexes) ?? undefined;
+            const teamSlug =
+              teamSlugForSeasonTeam(teamId, indexes) ?? undefined;
             return (
               <li
                 key={e.playerId}
@@ -204,12 +204,12 @@ function PlayerRatingCard({
           </p>
           <p>
             Eligibility requires ≥10 games across ≥3 distinct series, plus each
-            category&apos;s shot-volume, measured-data, and comparison-population
-            requirements. The three ratings are evaluated independently.
-            Missing data is never replaced with zero and weights are never
-            redistributed. A specific week scopes the calculation cumulatively
-            through that week; later-week results never influence earlier-week
-            ratings.
+            category&apos;s shot-volume, measured-data, and
+            comparison-population requirements. The three ratings are evaluated
+            independently. Missing data is never replaced with zero and weights
+            are never redistributed. A specific week scopes the calculation
+            cumulatively through that week; later-week results never influence
+            earlier-week ratings.
           </p>
         </div>
       )}
@@ -225,8 +225,7 @@ function TeamRatingCard({
   indexes,
 }: {
   kind: "offensive" | "defensive";
-  result: RatingLeaderResult<TeamRatingLeaderEntry> &
-    RatingDevelopingSummary;
+  result: RatingLeaderResult<TeamRatingLeaderEntry> & RatingDevelopingSummary;
   indexes: SnapshotIndexes;
 }) {
   const [open, setOpen] = useState(false);
@@ -248,7 +247,8 @@ function TeamRatingCard({
       {hasEntries ? (
         <ol className="divide-y divide-border/50">
           {result.entries.map((e, i) => {
-            const slug = teamSlugForSeasonTeam(e.seasonTeamId, indexes) ?? undefined;
+            const slug =
+              teamSlugForSeasonTeam(e.seasonTeamId, indexes) ?? undefined;
             const name = teamNameForSeasonTeam(e.seasonTeamId, indexes);
             return (
               <li
@@ -337,7 +337,9 @@ function TeamRatingCard({
               </li>
             ))}
           </ul>
-          <p className="font-semibold text-foreground/90">Eligibility &amp; scope</p>
+          <p className="font-semibold text-foreground/90">
+            Eligibility &amp; scope
+          </p>
           <p>
             Eligibility requires ≥{TEAM_RATING_MIN_GAMES} games across ≥
             {TEAM_RATING_MIN_SERIES} distinct series, with every weighted metric

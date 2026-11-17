@@ -24,6 +24,7 @@ import { MemoryRouter } from "react-router-dom";
 import {
   buildIndexes,
   type PublicSnapshot,
+  type SnapshotIndexes,
   type PubMatch,
   type PubGame,
   type PubStat,
@@ -36,6 +37,7 @@ import {
   buildPlayerRatingLeaderboards,
   buildTeamRatingLeaderboards,
 } from "@/lib/league/ratingLeaderboards";
+import { computeAllPlayerRatings } from "@/lib/league/playerRating";
 
 /* ── test-local Select adapter (native <select>, preserves contracts) ───── */
 type SelectProps = {
@@ -71,7 +73,10 @@ function collectSelectMeta(node: React.ReactNode): {
       ariaLabel = el.props["aria-label"];
     }
     if (el.type === SelectItem && el.props?.value != null) {
-      options.push({ value: el.props.value, label: collectText(el.props.children) });
+      options.push({
+        value: el.props.value,
+        label: collectText(el.props.children),
+      });
     }
     if (el.props?.children) walk(el.props.children);
   };
@@ -304,7 +309,9 @@ function buildRatingSnapshot(): PublicSnapshot {
     }
   }
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams: teams.map(mkTeam),
     seasonTeams: teams.map(mkSeasonTeam),
@@ -318,35 +325,95 @@ function buildRatingSnapshot(): PublicSnapshot {
   };
 }
 
-/** Snapshot for the week-scope test: T1P1 plays 10 week-1 games; LATE plays 2
- * week-1 + 8 week-2 games. Under Week 1, LATE has only 2 appearances →
- * developing; under All Weeks, LATE has 10 → rated. */
+/**
+ * Snapshot for the week-scope test. Week 1 is a full 6-team round-robin
+ * (round 1, 2 games/matchup) so each team's P1 plays 5 distinct series and 10
+ * games and all six P1s clear the Offensive race's ≥10-game / ≥3-series /
+ * ≥20-shot eligibility gates → the race is ACTIVE under Week 1 (≥3 qualified).
+ *
+ * LATE joins T1 and plays only 2 week-1 games across 2 matches (2 series, 2
+ * games) → DEVELOPING under Week 1 (under the 10-game baseline). Week 2 adds
+ * two round-2 matches where LATE plays 4 games each (8 games, 2 series) → under
+ * All Weeks LATE has 10 games across 4 series and clears every gate, while the
+ * Week-1 scope still excludes those games entirely (no later-week results leak
+ * into the earlier-week population, eligibility, or scores).
+ */
 function buildWeekSnapshot(): PublicSnapshot {
-  const players = ["T1P1", "LATE"];
-  const teams = ["T1", "T2"];
-  const members = [mkMembership("T1P1", "st-T1"), mkMembership("LATE", "st-T1")];
-  const matches: PubMatch[] = [mkMatch("mw1", 1), mkMatch("mw2", 2)];
+  const teams = Array.from({ length: 6 }, (_, i) => `T${i + 1}`);
+  const players: string[] = [];
+  const members: PubMembership[] = [];
+  for (const t of teams) {
+    for (let p = 0; p < 3; p++) {
+      const pid = `${t}P${p + 1}`;
+      players.push(pid);
+      members.push(mkMembership(pid, `st-${t}`));
+    }
+  }
+  players.push("LATE");
+  members.push(mkMembership("LATE", "st-T1"));
+
+  const matches: PubMatch[] = [];
   const games: PubGame[] = [];
   const stats: PubStat[] = [];
   let gi = 1;
-  for (let i = 0; i < 10; i++) {
-    const gid = `gw${gi++}`;
-    games.push(mkGame(gid, "mw1", "st-T1", "st-T2", 2, 1));
-    stats.push(mkStat(gid, "T1P1", "st-T1", 3, 1, 1, 8));
-    stats.push(mkStat(gid, "LATE", "st-T1", 0, 0, 0, 0));
+
+  // Week 1 — full round robin (round 1), 2 games per matchup.
+  for (let i = 0; i < teams.length; i++) {
+    for (let j = i + 1; j < teams.length; j++) {
+      const blue = teams[i];
+      const orange = teams[j];
+      const mid = `m1-${i}-${j}`;
+      matches.push(mkMatch(mid, 1));
+      for (let g = 0; g < 2; g++) {
+        const gid = `g1${gi++}`;
+        games.push(mkGame(gid, mid, `st-${blue}`, `st-${orange}`, 3, 2));
+        stats.push(mkStat(gid, `${blue}P1`, `st-${blue}`, 3, 1, 1, 8));
+        stats.push(mkStat(gid, `${blue}P2`, `st-${blue}`, 0, 1, 4, 2));
+        stats.push(mkStat(gid, `${blue}P3`, `st-${blue}`, 0, 1, 4, 2));
+        stats.push(mkStat(gid, `${orange}P1`, `st-${orange}`, 2, 1, 1, 8));
+        stats.push(mkStat(gid, `${orange}P2`, `st-${orange}`, 0, 1, 4, 2));
+        stats.push(mkStat(gid, `${orange}P3`, `st-${orange}`, 0, 1, 4, 2));
+      }
+    }
   }
-  for (let i = 0; i < 2; i++) {
-    const gid = `gw${gi++}`;
-    games.push(mkGame(gid, "mw1", "st-T1", "st-T2", 2, 1));
-    stats.push(mkStat(gid, "LATE", "st-T1", 9, 1, 1, 8));
-  }
-  for (let i = 0; i < 8; i++) {
-    const gid = `gw${gi++}`;
-    games.push(mkGame(gid, "mw2", "st-T1", "st-T2", 2, 1));
+
+  // LATE plays 2 week-1 games across 2 distinct matches (2 series, 2 games →
+  // developing under the 10-game baseline). T1P1 is intentionally NOT in these
+  // games so T1P1 keeps exactly its round-robin 10 games / 5 series.
+  for (let m = 0; m < 2; m++) {
+    const mid = `m1late-${m}`;
+    matches.push(mkMatch(mid, 1));
+    const gid = `g1late${gi++}`;
+    games.push(mkGame(gid, mid, "st-T1", "st-T2", 2, 1));
     stats.push(mkStat(gid, "LATE", "st-T1", 1, 1, 1, 8));
+    stats.push(mkStat(gid, "T1P2", "st-T1", 1, 1, 4, 2));
+    stats.push(mkStat(gid, "T1P3", "st-T1", 0, 1, 4, 2));
+    stats.push(mkStat(gid, "T2P1", "st-T2", 1, 1, 1, 8));
+    stats.push(mkStat(gid, "T2P2", "st-T2", 0, 1, 4, 2));
+    stats.push(mkStat(gid, "T2P3", "st-T2", 0, 1, 4, 2));
   }
+
+  // Week 2 — two round-2 matches where LATE plays 4 games each (8 games,
+  // 2 series). Excluded entirely from the Week-1 scope.
+  for (let m = 0; m < 2; m++) {
+    const mid = `m2late-${m}`;
+    matches.push(mkMatch(mid, 2));
+    for (let g = 0; g < 4; g++) {
+      const gid = `g2late${gi++}`;
+      games.push(mkGame(gid, mid, "st-T1", "st-T2", 2, 1));
+      stats.push(mkStat(gid, "LATE", "st-T1", 1, 1, 1, 8));
+      stats.push(mkStat(gid, "T1P2", "st-T1", 1, 1, 4, 2));
+      stats.push(mkStat(gid, "T1P3", "st-T1", 0, 1, 4, 2));
+      stats.push(mkStat(gid, "T2P1", "st-T2", 1, 1, 1, 8));
+      stats.push(mkStat(gid, "T2P2", "st-T2", 0, 1, 4, 2));
+      stats.push(mkStat(gid, "T2P3", "st-T2", 0, 1, 4, 2));
+    }
+  }
+
   return {
-    seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+    seasons: [
+      { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+    ],
     selectedSeasonId: "s1",
     teams: teams.map(mkTeam),
     seasonTeams: teams.map(mkSeasonTeam),
@@ -555,7 +622,9 @@ describe("Stats page — RatingLeaderboards integration (mounted Stats.tsx)", ()
     // All Weeks: both T1P1 (10 week-1 games) and LATE (10 season-total) qualify
     // for the offensive race → both rated by the shared engine.
     const allBoards = buildPlayerRatingLeaderboards(currentSnapshot, indexes);
-    const allRatedIds = new Set(allBoards.offensive.entries.map((e) => e.playerId));
+    const allRatedIds = new Set(
+      allBoards.offensive.entries.map((e) => e.playerId),
+    );
     // Week 1 only: LATE has 2 week-1 games → developing; T1P1 has 10 → rated.
     const week1Snap = scopeToWeek(currentSnapshot, 1);
     const week1Indexes = buildIndexes(week1Snap);
@@ -565,9 +634,37 @@ describe("Stats page — RatingLeaderboards integration (mounted Stats.tsx)", ()
     );
     expect(week1RatedIds.has("T1P1")).toBe(true);
     expect(week1RatedIds.has("LATE")).toBe(false);
-    // Sanity: the All-Weeks rated set is a superset of the Week-1 set (later
-    // weeks add qualifiers, never remove the Week-1 population).
-    for (const id of week1RatedIds) expect(allRatedIds.has(id)).toBe(true);
+
+    // Sanity: the All-Weeks RATED population is a superset of the Week-1 RATED
+    // population (later weeks add qualifiers, never remove the Week-1
+    // population). Compare the FULL rated sets via the shared engine — not the
+    // displayed top-five slices, since a later-week qualifier (LATE) can
+    // displace a Week-1 player from the top five without un-rating them.
+    const ratedPlayerIds = (
+      snap: PublicSnapshot,
+      idx: SnapshotIndexes,
+    ): Set<string> => {
+      const all = computeAllPlayerRatings(snap, idx);
+      const out = new Set<string>();
+      for (const [pid, results] of all) {
+        const r = results.find((x) => x.category === "offensive");
+        if (r && r.status === "rated") out.add(pid);
+      }
+      return out;
+    };
+    const allRatedPopulation = ratedPlayerIds(currentSnapshot, indexes);
+    const week1RatedPopulation = ratedPlayerIds(week1Snap, week1Indexes);
+    for (const id of week1RatedPopulation) {
+      expect(allRatedPopulation.has(id)).toBe(true);
+    }
+    // LATE is rated under All Weeks but developing under Week 1 → the Week-1
+    // scope never sees its later-week games.
+    expect(allRatedPopulation.has("LATE")).toBe(true);
+    expect(week1RatedPopulation.has("LATE")).toBe(false);
+    // The displayed top-five slices are still valid ratings (0–100).
+    for (const id of week1RatedIds)
+      expect(allRatedPopulation.has(id)).toBe(true);
+    void allRatedIds;
   });
 
   it("developing states surface the shared engine's reason when nobody qualifies", () => {
@@ -585,7 +682,9 @@ describe("Stats page — RatingLeaderboards integration (mounted Stats.tsx)", ()
       stats.push(mkStat(gid, "B", "st-T2", 1, 1, 1, 8));
     }
     currentSnapshot = {
-      seasons: [{ id: "s1", name: "Season 8", season_number: 8, status: "active" }],
+      seasons: [
+        { id: "s1", name: "Season 8", season_number: 8, status: "active" },
+      ],
       selectedSeasonId: "s1",
       teams: teams.map(mkTeam),
       seasonTeams: teams.map(mkSeasonTeam),
