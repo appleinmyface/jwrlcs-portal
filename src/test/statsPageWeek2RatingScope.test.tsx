@@ -29,9 +29,7 @@ import {
   type PubSeasonTeam,
   type PubMembership,
 } from "@/lib/supabase/publicSnapshotTypes";
-import {
-  buildPlayerRatingLeaderboards,
-} from "@/lib/league/ratingLeaderboards";
+import { buildPlayerRatingLeaderboards } from "@/lib/league/ratingLeaderboards";
 import { computeAllPlayerRatings } from "@/lib/league/playerRating";
 import { scopeSnapshotThroughWeek } from "@/lib/league/weekScope";
 import { computePlayerLeaderboard } from "@/lib/league/matchAndDisplay";
@@ -80,7 +78,10 @@ function collectSelectMeta(node: React.ReactNode): {
       ariaLabel = el.props["aria-label"];
     }
     if (el.type === SelectItem && el.props?.value != null) {
-      options.push({ value: el.props.value, label: collectText(el.props.children) });
+      options.push({
+        value: el.props.value,
+        label: collectText(el.props.children),
+      });
     }
     if (el.props?.children) walk(el.props.children);
   };
@@ -562,8 +563,8 @@ describe("Stats page — Week 2 cumulative rating scope (mounted Stats.tsx)", ()
     expect(w2Boards.offensive.entries.length).toBeLessThanOrEqual(5);
     expect(w2Rated.size).toBeGreaterThan(w2Boards.offensive.entries.length);
     expect(w2Rated.has("LATE")).toBe(true);
-    expect(
-      w2Boards.offensive.entries.some((e) => e.playerId === "LATE"),
-    ).toBe(false);
+    expect(w2Boards.offensive.entries.some((e) => e.playerId === "LATE")).toBe(
+      false,
+    );
   });
 });
