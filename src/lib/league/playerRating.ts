@@ -299,6 +299,55 @@ export function computePlayerRatings(
   return out;
 }
 
+/**
+ * Compute the three player ratings for EVERY player in the snapshot in one
+ * league-wide pass (the shared award races run ONCE; each player is looked up
+ * in the same authoritative `fullRanked` output). Returns a Map keyed by
+ * player id so the Statistics page's rating leaderboards can build a top-five
+ * per category without re-running the whole league calculation per player.
+ *
+ * Each category is still evaluated independently — a player can be rated for
+ * one category while another stays developing. Ratings match the corresponding
+ * award scores under the same scope and eligibility; the team-relative Star
+ * Player score never supplies these ratings.
+ */
+export function computeAllPlayerRatings(
+  snap: PublicSnapshot,
+  indexes: SnapshotIndexes,
+): Map<string, PlayerRatingResult[]> {
+  const { byId } = computeAwardRaces(snap, indexes);
+  const metricsByPlayer = computePlayerAwardMetrics(snap, indexes);
+
+  const out = new Map<string, PlayerRatingResult[]>();
+  for (const player of snap.players) {
+    const playerMetrics = metricsByPlayer.get(player.id);
+    const results: PlayerRatingResult[] = [];
+    for (const def of PLAYER_RATING_CATEGORIES) {
+      const award: ActiveAwardDef | undefined = getActiveAward(def.awardId);
+      const race = award ? byId.get(def.awardId) : undefined;
+      if (!award || !race || race.kind !== "active") {
+        results.push({
+          category: def.category,
+          status: "developing",
+          rating: null,
+          rank: null,
+          qualifiedPopulation: 0,
+          games: playerMetrics?.appearances ?? 0,
+          series: playerMetrics?.seriesCount ?? 0,
+          supportStats: [],
+          effectiveMetrics: award ? award.metrics : [],
+          includesDemos: false,
+          reason: "Rating developing.",
+        });
+        continue;
+      }
+      results.push(resolveRating(def, playerMetrics, race));
+    }
+    out.set(player.id, results);
+  }
+  return out;
+}
+
 // Re-export shared helpers the card's disclosure reads, so the explanation text
 // always matches the calculation.
 export {

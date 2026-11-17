@@ -57,6 +57,7 @@ import {
   type TeamStatsRow,
 } from "@/components/public/StatsTables";
 import { AwardRaceSection } from "@/components/public/AwardRaceSection";
+import { RatingLeaderboards } from "@/components/public/RatingLeaderboards";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -453,6 +454,24 @@ export default function Stats() {
         />
       ) : (
         <div className="space-y-8">
+          {/* Ratings section — top-five rating cards from the shared player
+              and team rating engines. Players view shows Offensive / Defensive
+              / Playmaker (/100); Teams view shows Offensive / Defensive. The
+              calculation is scoped to the selected week (cumulative through
+              that week) by passing the week-scoped snapshot; ratings are
+              scores out of 100 and are unaffected by the Per Game / Totals
+              toggle. Placed above the statistical leaderboards. */}
+          <RatingLeaderboards
+            entity={entity}
+            snapshot={scoped.snapshot}
+            indexes={scoped.indexes}
+            sectionLabel={
+              scoped.isAllWeeks
+                ? "Ratings"
+                : `Ratings through Week ${weekValue}`
+            }
+          />
+
           {/* Featured Goals leaderboard — full-width first row, one vertical
               list of up to 10 eligible entries. Goals / Game in Per Game mode,
               Total Goals in Totals mode. Same metric key/label for players and
