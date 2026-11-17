@@ -83,6 +83,7 @@ import {
   buildScopeLabel,
   resolveWeekValue,
   weekScopeHasCompletedGames,
+  scopeSnapshotThroughWeek,
   type WeekOption,
 } from "@/lib/league/weekScope";
 import { useStatsLeaderboards } from "@/lib/league/useStatsLeaderboards";
@@ -146,6 +147,17 @@ export default function Stats() {
     sortKey,
     sortDir,
   });
+
+  // Rating leaderboards use a CUMULATIVE week scope (all results through the
+  // selected week), not the week-isolated scope the ordinary statistical
+  // leaderboards use. A player who reaches the participation minimum only
+  // after later-week games still qualifies once those games fall within the
+  // cumulative window; later weeks never influence earlier-week ratings. The
+  // shared engines run once over this scoped snapshot/indexes.
+  const ratingScoped = useMemo(() => {
+    if (!snapshot || !indexes) return null;
+    return scopeSnapshotThroughWeek(snapshot, indexes, weekValue);
+  }, [snapshot, indexes, weekValue]);
 
   // Clear table search when entity or season changes.
   useEffect(() => {
@@ -463,8 +475,8 @@ export default function Stats() {
               toggle. Placed above the statistical leaderboards. */}
           <RatingLeaderboards
             entity={entity}
-            snapshot={scoped.snapshot}
-            indexes={scoped.indexes}
+            snapshot={ratingScoped!.snapshot}
+            indexes={ratingScoped!.indexes}
             sectionLabel={
               scoped.isAllWeeks
                 ? "Ratings"

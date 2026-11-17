@@ -104,6 +104,13 @@ function matchInWeek(m: PubMatch, week: number): boolean {
  * existing selectors gate on completed status), but only rows tied to the
  * selected week's matches survive — so a Week 1 scope never sees Week 2
  * results, and vice versa.
+ *
+ * The ordinary statistical leaderboards/tables use this week-ISOLATED scope so
+ * a selected week shows only that week's totals. The rating leaderboards use
+ * the CUMULATIVE scope (see {@link scopeSnapshotThroughWeek}) so a selected
+ * week reflects all results through that week (a player who reaches the
+ * participation minimum only after later-week games still qualifies once those
+ * games fall within the cumulative window).
  */
 export function scopeSnapshotByWeek(
   snapshot: PublicSnapshot,
@@ -138,6 +145,76 @@ export function scopeSnapshotByWeek(
   }
 
   // Keep only stat rows whose game is in the selected week.
+  const filteredStats: PubStat[] = [];
+  for (const s of snapshot.stats) {
+    if (weekGameIds.has(s.game_id)) {
+      filteredStats.push(s);
+    }
+  }
+
+  const filtered: PublicSnapshot = {
+    ...snapshot,
+    matches: filteredMatches,
+    games: filteredGames,
+    stats: filteredStats,
+  };
+  return {
+    snapshot: filtered,
+    indexes: buildIndexes(filtered),
+    isAllWeeks: false,
+  };
+}
+
+/**
+ * Apply a CUMULATIVE week scope to the snapshot — keep every regular-season
+ * match whose competition week is ≤ the selected week, plus its games and
+ * stat rows. For "all" the original snapshot/indexes are returned unchanged.
+ *
+ * The rating leaderboards use this scope (NOT the week-isolated one) so a
+ * selected week reflects all results through that week: a player who reaches
+ * the participation minimum only after later-week games still qualifies once
+ * those games fall within the cumulative window, and later weeks never
+ * influence earlier-week ratings (a Week 1 cumulative window excludes Week 2
+ * exactly as the isolated scope does). With only weeks 1..N in the snapshot,
+ * the cumulative scope through the final week equals "All Weeks".
+ *
+ * This mirrors {@link scopeSnapshotByWeek} but uses `<=` instead of `===` for
+ * the week comparison. Non-completed games/matches remain (selectors gate on
+ * completed status); only rows tied to in-window matches survive.
+ */
+export function scopeSnapshotThroughWeek(
+  snapshot: PublicSnapshot,
+  indexes: SnapshotIndexes,
+  weekValue: string,
+): WeekScopedData {
+  if (weekValue === "all") {
+    return { snapshot, indexes, isAllWeeks: true };
+  }
+  const week = Number(weekValue);
+  if (!Number.isFinite(week) || week < 1) {
+    return { snapshot, indexes, isAllWeeks: true };
+  }
+
+  const weekMatchIds = new Set<string>();
+  const filteredMatches: PubMatch[] = [];
+  for (const m of snapshot.matches) {
+    if ((m.phase ?? "").toLowerCase() === "playoff") continue;
+    const mw = matchWeekNumber(m);
+    if (mw != null && mw <= week) {
+      weekMatchIds.add(m.id);
+      filteredMatches.push(m);
+    }
+  }
+
+  const weekGameIds = new Set<string>();
+  const filteredGames: PubGame[] = [];
+  for (const g of snapshot.games) {
+    if (weekMatchIds.has(g.match_id)) {
+      weekGameIds.add(g.id);
+      filteredGames.push(g);
+    }
+  }
+
   const filteredStats: PubStat[] = [];
   for (const s of snapshot.stats) {
     if (weekGameIds.has(s.game_id)) {
