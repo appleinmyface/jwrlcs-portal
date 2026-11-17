@@ -43,6 +43,7 @@ import {
   getMetricValue,
 } from "@/lib/league/awardRace";
 import type { ActiveAwardDef, AwardMetric } from "@/lib/league/awardRaceConfig";
+import { scoreLabelForAward } from "@/lib/league/awardRaceLabels";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 
 export interface AwardRaceCardProps {
@@ -188,6 +189,7 @@ function FeaturedCandidates({
           metrics={metricsByPlayer.get(first.playerId)}
           indexes={indexes}
           displayMetrics={displayMetrics}
+          scoreLabel={scoreLabelForAward(result.award.id)}
         />
       )}
       {rest.length > 0 && (
@@ -199,6 +201,7 @@ function FeaturedCandidates({
               metrics={metricsByPlayer.get(c.playerId)}
               indexes={indexes}
               displayMetrics={displayMetrics}
+              scoreLabel={scoreLabelForAward(result.award.id)}
             />
           ))}
         </ol>
@@ -213,11 +216,13 @@ function FeaturedHero({
   metrics,
   indexes,
   displayMetrics,
+  scoreLabel,
 }: {
   candidate: AwardCandidate;
   metrics: PlayerAwardMetrics | undefined;
   indexes: SnapshotIndexes;
   displayMetrics: { key: AwardMetricKey; label: string; weight: number }[];
+  scoreLabel: string;
 }) {
   if (!metrics) return null;
   const slug = playerSlug(candidate.playerId, indexes);
@@ -284,7 +289,7 @@ function FeaturedHero({
             <span className="text-xs font-normal text-muted"> /100</span>
           </p>
           <p className="mt-1 text-[10px] uppercase tracking-wide text-muted">
-            Race score
+            {scoreLabel}
           </p>
         </div>
       </div>
@@ -328,6 +333,7 @@ function CompactCandidates({
             metrics={metricsByPlayer.get(c.playerId)}
             indexes={indexes}
             displayMetrics={displayMetrics}
+            scoreLabel={scoreLabelForAward(result.award.id)}
           />
         ))}
       </ol>
@@ -341,11 +347,13 @@ function CompactRow({
   metrics,
   indexes,
   displayMetrics: _displayMetrics,
+  scoreLabel,
 }: {
   candidate: AwardCandidate;
   metrics: PlayerAwardMetrics | undefined;
   indexes: SnapshotIndexes;
   displayMetrics: { key: AwardMetricKey; label: string; weight: number }[];
+  scoreLabel: string;
 }) {
   if (!metrics) return null;
   const slug = playerSlug(candidate.playerId, indexes);
