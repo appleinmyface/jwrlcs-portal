@@ -282,7 +282,9 @@ export function ArchetypePanel({
                   Contribution trait
                 </span>
               </div>
-              <p className="text-xs text-secondary">{trait.trait.description}</p>
+              <p className="text-xs text-secondary">
+                {trait.trait.description}
+              </p>
               {trait.oneManArmy ? (
                 <OneManArmyBlock ctx={trait.oneManArmy} indexes={indexes} />
               ) : null}
