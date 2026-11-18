@@ -1,17 +1,17 @@
 /**
  * MatchSeriesRecap — completed-series summary for the match-detail page.
  *
- * Shows the winner and final series score, game-by-game final scores, series
- * team totals and per-game averages, goals scored/conceded and differential,
- * shots and aggregate shooting percentage, assists/saves/demos with correct
- * coverage, and series statistical leaders (scoring/assist/save/demo) when
- * supported. Handles ties explicitly. Never invents an official MVP from
- * scoreboard score — uses factual "Series statistical leaders" labels.
+ * Reading order:
+ *   1. Series result (winner + final series score + factual recap)
+ *   2. Game-by-game final scores (explicit "Game N" labels)
+ *   3. Team statistics comparison (Totals / Per Game toggle, 3-column)
+ *   4. Series MVP and SVP (side by side on wide screens)
+ *   5. Each team's statistical leaders
  *
  * Uses the existing resolved-match games + per-game stat rows. Pure
  * presentation over data already resolved by resolveMatch. No network requests.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type {
   ResolvedMatchGame,
   MatchGameStatRow,
@@ -195,6 +195,19 @@ function avg(n: number, d: number): number {
   return d > 0 ? n / d : 0;
 }
 
+/** Format a counting total with thousands separators. */
+function fmtCount(v: number | null): string {
+  if (v == null) return "—";
+  return v.toLocaleString("en-US");
+}
+
+/** Format a signed differential with a leading + for positive values. */
+function fmtDiff(v: number | null): string {
+  if (v == null) return "—";
+  if (v > 0) return `+${v.toLocaleString("en-US")}`;
+  return v.toLocaleString("en-US");
+}
+
 export default function MatchSeriesRecap({
   games,
   match,
@@ -207,6 +220,8 @@ export default function MatchSeriesRecap({
 }: Props) {
   const homeName = teamNameForSeasonTeam(homeSeasonTeamId, indexes);
   const awayName = teamNameForSeasonTeam(awaySeasonTeamId, indexes);
+
+  const [mode, setMode] = useState<"totals" | "perGame">("totals");
 
   const homeTotals = useMemo(
     () => computeSeriesTotals(games, homeSeasonTeamId),
@@ -248,14 +263,21 @@ export default function MatchSeriesRecap({
       return `Series tied ${homeSeriesWins}-${awaySeriesWins} across ${games.length} games.`;
     }
     if (!winnerName) return null;
-    const totalGoals = homeTotals.goals + awayTotals.goals;
-    const allScorers = [...homeLeaders.scorer, ...awayLeaders.scorer];
-    if (allScorers.length > 0) {
-      const top = allScorers.reduce((a, b) => (a.value >= b.value ? a : b));
-      const pName = playerDisplayName(top.playerId, indexes);
-      return `${winnerName} won ${winnerSeasonTeamId === homeSeasonTeamId ? homeSeriesWins : awaySeriesWins}-${winnerSeasonTeamId === homeSeasonTeamId ? awaySeriesWins : homeSeriesWins}, scoring ${totalGoals} goals across ${games.length} games. ${pName} led the series with ${top.value} goals.`;
-    }
-    return `${winnerName} won ${winnerSeasonTeamId === homeSeasonTeamId ? homeSeriesWins : awaySeriesWins}-${winnerSeasonTeamId === homeSeasonTeamId ? awaySeriesWins : homeSeriesWins} across ${games.length} games.`;
+    const winnerGoals =
+      winnerSeasonTeamId === homeSeasonTeamId
+        ? homeTotals.goals
+        : awayTotals.goals;
+    const loserGoals =
+      winnerSeasonTeamId === homeSeasonTeamId
+        ? awayTotals.goals
+        : homeTotals.goals;
+    const loserName =
+      winnerSeasonTeamId === homeSeasonTeamId ? awayName : homeName;
+    const winnerWins =
+      winnerSeasonTeamId === homeSeasonTeamId ? homeSeriesWins : awaySeriesWins;
+    const loserWins =
+      winnerSeasonTeamId === homeSeasonTeamId ? awaySeriesWins : homeSeriesWins;
+    return `${winnerName} won ${winnerWins}-${loserWins}, outscoring ${loserName} ${winnerGoals}-${loserGoals} across ${games.length} games.`;
   }, [
     isTie,
     winnerName,
@@ -265,14 +287,126 @@ export default function MatchSeriesRecap({
     games.length,
     homeTotals.goals,
     awayTotals.goals,
-    homeLeaders.scorer,
-    awayLeaders.scorer,
-    indexes,
+    homeName,
+    awayName,
   ]);
+
+  // Build comparison rows. Each row carries both a totals value and a
+  // per-game value for each team, plus a formatter chosen by row type.
+  type RowKind = "count" | "diff" | "pct";
+  interface CmpRow {
+    label: string;
+    kind: RowKind;
+    h: number | null;
+    a: number | null;
+    hPerGame: number | null;
+    aPerGame: number | null;
+  }
+  const rows: CmpRow[] = useMemo(() => {
+    const hG = homeTotals.games;
+    const aG = awayTotals.games;
+    const hDiff = homeTotals.goals - homeTotals.goalsAgainst;
+    const aDiff = awayTotals.goals - awayTotals.goalsAgainst;
+    return [
+      {
+        label: "Goals Scored",
+        kind: "count",
+        h: homeTotals.goals,
+        a: awayTotals.goals,
+        hPerGame: avg(homeTotals.goals, hG),
+        aPerGame: avg(awayTotals.goals, aG),
+      },
+      {
+        label: "Goals Conceded",
+        kind: "count",
+        h: homeTotals.goalsAgainst,
+        a: awayTotals.goalsAgainst,
+        hPerGame: avg(homeTotals.goalsAgainst, hG),
+        aPerGame: avg(awayTotals.goalsAgainst, aG),
+      },
+      {
+        label: "Goal Differential",
+        kind: "diff",
+        h: hDiff,
+        a: aDiff,
+        hPerGame: avg(hDiff, hG),
+        aPerGame: avg(aDiff, aG),
+      },
+      {
+        label: "Shots",
+        kind: "count",
+        h: homeTotals.shots,
+        a: awayTotals.shots,
+        hPerGame: avg(homeTotals.shots, hG),
+        aPerGame: avg(awayTotals.shots, aG),
+      },
+      {
+        label: "Shooting %",
+        kind: "pct",
+        h: shootingPercentage(homeTotals.playerGoals, homeTotals.shots),
+        a: shootingPercentage(awayTotals.playerGoals, awayTotals.shots),
+        // Shooting % is the aggregate goals-to-shots percentage in both modes.
+        hPerGame: shootingPercentage(homeTotals.playerGoals, homeTotals.shots),
+        aPerGame: shootingPercentage(awayTotals.playerGoals, awayTotals.shots),
+      },
+      {
+        label: "Assists",
+        kind: "count",
+        h: homeTotals.assists,
+        a: awayTotals.assists,
+        hPerGame: avg(homeTotals.assists, hG),
+        aPerGame: avg(awayTotals.assists, aG),
+      },
+      {
+        label: "Saves",
+        kind: "count",
+        h: homeTotals.saves,
+        a: awayTotals.saves,
+        hPerGame: avg(homeTotals.saves, hG),
+        aPerGame: avg(awayTotals.saves, aG),
+      },
+      {
+        label: "Demos Inflicted",
+        kind: "count",
+        h: homeTotals.demosInflicted,
+        a: awayTotals.demosInflicted,
+        hPerGame:
+          homeTotals.demosInflicted != null
+            ? avg(homeTotals.demosInflicted, hG)
+            : null,
+        aPerGame:
+          awayTotals.demosInflicted != null
+            ? avg(awayTotals.demosInflicted, aG)
+            : null,
+      },
+      {
+        label: "Demos Taken",
+        kind: "count",
+        h: homeTotals.demosTaken,
+        a: awayTotals.demosTaken,
+        hPerGame:
+          homeTotals.demosTaken != null ? avg(homeTotals.demosTaken, hG) : null,
+        aPerGame:
+          awayTotals.demosTaken != null ? avg(awayTotals.demosTaken, aG) : null,
+      },
+    ];
+  }, [homeTotals, awayTotals]);
+
+  const fmtValue = (kind: RowKind, v: number | null): string => {
+    if (v == null) return "—";
+    if (kind === "pct") return fmtPct(v);
+    if (kind === "diff") return fmtDiff(v);
+    return fmtCount(v);
+  };
+  const fmtPerGame = (kind: RowKind, v: number | null): string => {
+    if (v == null) return "—";
+    if (kind === "pct") return fmtPct(v);
+    return fmtNum(v, 2);
+  };
 
   return (
     <div className="space-y-4">
-      {/* Winner banner */}
+      {/* 1. Series result */}
       <div className="rounded-lg border border-border bg-card-grad card-edge p-4">
         <div className="flex flex-wrap items-center justify-center gap-3">
           {winnerName && (
@@ -295,13 +429,13 @@ export default function MatchSeriesRecap({
         )}
       </div>
 
-      {/* Game-by-game final scores */}
+      {/* 2. Game-by-game final scores */}
       <div className="rounded-lg border border-border bg-card-2/40 p-4">
         <h3 className="mb-2 text-display text-sm font-bold text-foreground">
           Game-by-Game Final Scores
         </h3>
         <div className="flex flex-wrap gap-2">
-          {games.map((g) => {
+          {games.map((g, i) => {
             const blueAbbrev = teamAbbrevForSeasonTeam(
               g.blueSeasonTeamId,
               indexes,
@@ -310,155 +444,123 @@ export default function MatchSeriesRecap({
               g.orangeSeasonTeamId,
               indexes,
             );
+            const blueWon = g.winnerSeasonTeamId === g.blueSeasonTeamId;
+            const orangeWon = g.winnerSeasonTeamId === g.orangeSeasonTeamId;
             return (
               <div
                 key={g.gameId}
-                className="flex items-center gap-2 rounded-md border border-border bg-card-2 px-3 py-2"
+                className="flex min-w-[7.5rem] flex-col gap-1 rounded-md border border-border bg-card-2 px-3 py-2"
+                aria-label={`Game ${i + 1}: ${blueAbbrev} ${g.blueScore ?? 0}, ${orangeAbbrev} ${g.orangeScore ?? 0}`}
               >
-                <span className="text-xs font-semibold text-cyan-bright">
-                  {blueAbbrev}
+                <span className="text-[10px] font-bold uppercase tracking-wide text-muted">
+                  Game {i + 1}
                 </span>
-                <span className="text-display text-base font-bold tnum text-foreground">
-                  {g.blueScore ?? 0} <span className="text-muted">–</span>{" "}
-                  {g.orangeScore ?? 0}
-                </span>
-                <span className="text-xs font-semibold text-warning">
-                  {orangeAbbrev}
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={cn(
+                      "text-xs font-semibold",
+                      blueWon ? "text-success" : "text-cyan-bright",
+                    )}
+                  >
+                    {blueAbbrev}
+                  </span>
+                  <span className="text-display text-base font-bold tnum text-foreground">
+                    {g.blueScore ?? 0} <span className="text-muted">–</span>{" "}
+                    {g.orangeScore ?? 0}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-xs font-semibold",
+                      orangeWon ? "text-success" : "text-warning",
+                    )}
+                  >
+                    {orangeAbbrev}
+                  </span>
+                </div>
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* Series totals comparison */}
+      {/* 3. Team statistics comparison */}
       <div className="overflow-hidden rounded-lg border border-border bg-card-grad card-edge">
-        <div className="border-b border-border px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <h3 className="text-display text-sm font-bold text-foreground">
-            Series Totals
+            Team Statistics
           </h3>
+          <div
+            role="tablist"
+            aria-label="Statistic mode"
+            className="inline-flex rounded-md border border-border bg-card-2 p-0.5"
+          >
+            {(["totals", "perGame"] as const).map((m) => (
+              <button
+                key={m}
+                role="tab"
+                type="button"
+                aria-selected={mode === m}
+                onClick={() => setMode(m)}
+                className={cn(
+                  "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+                  mode === m
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted hover:text-foreground",
+                )}
+              >
+                {m === "totals" ? "Totals" : "Per Game"}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="scroll-x">
-          <table className="w-full min-w-[560px] text-sm">
+          <table className="w-full min-w-[440px] text-sm">
             <thead className="bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
-                <th className="px-3 py-2 font-semibold">{homeName}</th>
+                <th className="px-3 py-2 text-left font-semibold">
+                  {homeName}
+                </th>
                 <th className="px-3 py-2 text-center font-semibold">
                   Statistic
                 </th>
                 <th className="px-3 py-2 text-right font-semibold">
                   {awayName}
                 </th>
-                <th className="px-3 py-2 text-right font-semibold">/ Game</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              <RecapRow
-                label="Goals Scored"
-                h={homeTotals.goals}
-                a={awayTotals.goals}
-                hAvg={avg(homeTotals.goals, homeTotals.games)}
-                aAvg={avg(awayTotals.goals, awayTotals.games)}
-              />
-              <RecapRow
-                label="Goals Conceded"
-                h={homeTotals.goalsAgainst}
-                a={awayTotals.goalsAgainst}
-                hAvg={avg(homeTotals.goalsAgainst, homeTotals.games)}
-                aAvg={avg(awayTotals.goalsAgainst, awayTotals.games)}
-              />
-              <RecapRow
-                label="Goal Differential"
-                h={homeTotals.goals - homeTotals.goalsAgainst}
-                a={awayTotals.goals - awayTotals.goalsAgainst}
-                hAvg={avg(
-                  homeTotals.goals - homeTotals.goalsAgainst,
-                  homeTotals.games,
-                )}
-                aAvg={avg(
-                  awayTotals.goals - awayTotals.goalsAgainst,
-                  awayTotals.games,
-                )}
-              />
-              <RecapRow
-                label="Shots"
-                h={homeTotals.shots}
-                a={awayTotals.shots}
-                hAvg={avg(homeTotals.shots, homeTotals.games)}
-                aAvg={avg(awayTotals.shots, awayTotals.games)}
-              />
-              <RecapRow
-                label="Shooting %"
-                h={shootingPercentage(homeTotals.playerGoals, homeTotals.shots)}
-                a={shootingPercentage(awayTotals.playerGoals, awayTotals.shots)}
-                hAvg={shootingPercentage(
-                  homeTotals.playerGoals,
-                  homeTotals.shots,
-                )}
-                aAvg={shootingPercentage(
-                  awayTotals.playerGoals,
-                  awayTotals.shots,
-                )}
-                isPct
-              />
-              <RecapRow
-                label="Assists"
-                h={homeTotals.assists}
-                a={awayTotals.assists}
-                hAvg={avg(homeTotals.assists, homeTotals.games)}
-                aAvg={avg(awayTotals.assists, awayTotals.games)}
-              />
-              <RecapRow
-                label="Saves"
-                h={homeTotals.saves}
-                a={awayTotals.saves}
-                hAvg={avg(homeTotals.saves, homeTotals.games)}
-                aAvg={avg(awayTotals.saves, awayTotals.games)}
-              />
-              <RecapRow
-                label="Demos Inflicted"
-                h={homeTotals.demosInflicted}
-                a={awayTotals.demosInflicted}
-                hAvg={
-                  homeTotals.demosInflicted != null
-                    ? avg(homeTotals.demosInflicted, homeTotals.games)
-                    : null
-                }
-                aAvg={
-                  awayTotals.demosInflicted != null
-                    ? avg(awayTotals.demosInflicted, awayTotals.games)
-                    : null
-                }
-              />
-              <RecapRow
-                label="Demos Taken"
-                h={homeTotals.demosTaken}
-                a={awayTotals.demosTaken}
-                hAvg={
-                  homeTotals.demosTaken != null
-                    ? avg(homeTotals.demosTaken, homeTotals.games)
-                    : null
-                }
-                aAvg={
-                  awayTotals.demosTaken != null
-                    ? avg(awayTotals.demosTaken, awayTotals.games)
-                    : null
-                }
-              />
+              {rows.map((r) => (
+                <tr key={r.label} className="hover:bg-muted/10">
+                  <td className="px-3 py-2 text-left tnum text-secondary">
+                    {mode === "totals"
+                      ? fmtValue(r.kind, r.h)
+                      : fmtPerGame(r.kind, r.hPerGame)}
+                  </td>
+                  <td className="px-3 py-2 text-center text-xs font-medium text-foreground">
+                    {r.label}
+                  </td>
+                  <td className="px-3 py-2 text-right tnum text-secondary">
+                    {mode === "totals"
+                      ? fmtValue(r.kind, r.a)
+                      : fmtPerGame(r.kind, r.aPerGame)}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
         <p className="px-4 py-2 text-[10px] text-muted">
           Goals scored/conceded from authoritative final game scores. Shooting %
-          = team goals / team shots. Demos shown only when verified coverage
-          exists; missing demos remain unavailable (—), never zero.
+          = team goals / team shots (aggregate, not an average of game
+          percentages). Demos shown only when verified coverage exists; missing
+          demos remain unavailable (—), never zero.
         </p>
       </div>
 
-      {/* Series MVP / Series SVP awards */}
+      {/* 4. Series MVP / Series SVP awards */}
       <SeriesAwardsSection awards={awards} indexes={indexes} />
 
-      {/* Series statistical leaders */}
+      {/* 5. Series statistical leaders */}
       <SeriesLeaders
         homeName={homeName}
         awayName={awayName}
@@ -467,40 +569,6 @@ export default function MatchSeriesRecap({
         indexes={indexes}
       />
     </div>
-  );
-}
-
-function RecapRow({
-  label,
-  h,
-  a,
-  hAvg,
-  aAvg,
-  isPct,
-}: {
-  label: string;
-  h: number | null;
-  a: number | null;
-  hAvg: number | null;
-  aAvg: number | null;
-  isPct?: boolean;
-}) {
-  const fmt = (v: number | null) => (v == null ? "—" : String(v));
-  const fmtAvg = (v: number | null) =>
-    v == null ? "—" : isPct ? fmtPct(v) : fmtNum(v, 2);
-  return (
-    <tr className="hover:bg-muted/10">
-      <td className="px-3 py-2 tnum text-secondary">{fmt(h)}</td>
-      <td className="px-3 py-2 text-center text-xs font-medium text-foreground">
-        {label}
-      </td>
-      <td className="px-3 py-2 text-right tnum text-secondary">{fmt(a)}</td>
-      <td className="px-3 py-2 text-right tnum text-muted">
-        <span className="mr-1">{fmtAvg(hAvg)}</span>
-        <span className="text-border">/</span>
-        <span className="ml-1">{fmtAvg(aAvg)}</span>
-      </td>
-    </tr>
   );
 }
 
