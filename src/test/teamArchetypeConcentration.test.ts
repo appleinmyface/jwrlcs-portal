@@ -86,7 +86,7 @@ function teamPopulation(
 ) {
   const pop: { stats: TeamSeasonStats; perf: TeamPerformanceStats }[] = [];
   for (let i = 0; i < n; i++)
-    pop.push({ stats: teamStats(`st${i}`, {}), perf: teamPerf() });
+    pop.push({ stats: teamStats(`comparison-${i}`, {}), perf: teamPerf() });
   pop.push({ stats: sStats, perf: sPerf });
   return pop;
 }
@@ -386,9 +386,9 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     // Three starters play DIFFERENT numbers of games (6, 5, 4) but produce
     // equivalent output PER APPEARANCE (2 goals + 2 assists each). Remaining
     // lineup slots are filled by a legitimate substitute (p4) so every game
-    // has complete participant statistics. Playing more games alone must not
-    // manufacture a carry relationship: p1's goals-plus-assists share stays
-    // well below the 45% gate because teammates produce comparably per game.
+    // has exactly three participants with complete statistics. Playing more
+    // games alone must not manufacture a carry relationship: p1's
+    // goals-plus-assists share stays well below the 45% gate because teammates
     const sub = { goals: 2, assists: 2, score: 400 };
     const mk = (p1: boolean, p2: boolean, p3: boolean, p4: boolean) => {
       const rows = [];
@@ -401,20 +401,40 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     const { snapshot, indexes } = buildConcentrationSnapshot({
       starterPlayerIds: ["p1", "p2", "p3"],
       games: [
-        // m1 (games 1-2): all three starters + sub
-        { id: "g1", matchId: "m1", rows: mk(true, true, true, true) },
-        { id: "g2", matchId: "m1", rows: mk(true, true, true, true) },
-        // m2 (games 3-4): p1 + p2 + sub (p3 absent)
-        { id: "g3", matchId: "m2", rows: mk(true, true, false, true) },
+        { id: "g1", matchId: "m1", rows: mk(true, true, true, false) },
+        { id: "g2", matchId: "m1", rows: mk(true, true, true, false) },
+        { id: "g3", matchId: "m2", rows: mk(true, true, true, false) },
         { id: "g4", matchId: "m2", rows: mk(true, true, false, true) },
-        // m3 (games 5-6): p1 + sub (p2, p3 absent)
-        { id: "g5", matchId: "m3", rows: mk(true, false, false, true) },
-        { id: "g6", matchId: "m3", rows: mk(true, false, false, true) },
+        { id: "g5", matchId: "m3", rows: mk(true, true, false, true) },
+        { id: "g6", matchId: "m3", rows: mk(true, false, true, true) },
       ],
     });
+
+    // Assert the fixture's actual participation: p1 plays 6, p2 plays 5,
+    // p3 plays 4, and every game has exactly three st1 participants.
+    const appearances = (playerId: string) =>
+      new Set(
+        snapshot.stats
+          .filter((row) => row.player_id === playerId)
+          .map((row) => row.game_id),
+      ).size;
+
+    expect(["p1", "p2", "p3"].map(appearances)).toEqual([6, 5, 4]);
+
+    for (const game of snapshot.games) {
+      const participants = new Set(
+        snapshot.stats
+          .filter(
+            (row) => row.game_id === game.id && row.season_team_id === "st1",
+          )
+          .map((row) => row.player_id),
+      );
+      expect(participants.size).toBe(3);
+    }
+
     const ctx = evaluateOneManArmy("st1", 6, snapshot, indexes);
     // p1 plays all 6 games but teammates produce comparably per appearance, so
-    // p1's share (12 of ~40 G+A ≈ 30%) is below the 45% gate — no carry.
+    // p1's share stays below the 45% gate — no carry.
     expect(ctx).toBeNull();
   });
 
@@ -728,7 +748,7 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     expect(ctx?.playerId).toBe("p1");
   });
 
-  it("assignTeamPlayStyle surfaces OMA as primary with context", () => {
+  it("lineup context adds an OMA trait without replacing the primary style", () => {
     const { snapshot, indexes } = omaFixture();
     const stats = teamStats("st1", {
       gamesPlayed: 6,
@@ -741,6 +761,14 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     const a = assignTeamPlayStyle(stats, perf, dist, {}, { snapshot, indexes });
     expect(a.contributionTrait).not.toBeNull();
     expect(a.contributionTrait?.oneManArmy?.playerId).toBe("p1");
+
+    const withoutLineupContext = assignTeamPlayStyle(stats, perf, dist, {}, {});
+
+    expect(withoutLineupContext.archetype).toBeTruthy();
+    expect(a.archetype).toEqual(withoutLineupContext.archetype);
+    expect(["One Man Army", "Three-Headed Attack"]).not.toContain(
+      a.archetype?.name,
+    );
   });
 });
 
