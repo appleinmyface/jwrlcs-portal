@@ -24,6 +24,7 @@ import type {
   ArchetypeAssignment,
   ArchetypeDef,
   ArchetypeScore,
+  ContributionTrait,
   Metric,
   OneManArmyContext,
   ThreeHeadedAttackContext,

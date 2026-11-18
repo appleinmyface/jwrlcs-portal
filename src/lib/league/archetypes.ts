@@ -132,6 +132,26 @@ export interface ArchetypeAssignment {
   mmr?: MmrContext | null;
   /** Why no archetype qualified (for the fallback disclosure). */
   fallbackReason?: string;
+  /**
+   * Contribution trait — an optional, independent classification of how
+   * production is distributed across the lineup (One Man Army /
+   * Three-Headed Attack). Evaluated separately from the primary playing
+   * style; never competes for the primary slot. Null when no trait
+   * qualifies or when lineup context is unavailable.
+   */
+  contributionTrait?: ContributionTrait | null;
+}
+
+/**
+ * A contribution trait describing production distribution, independent of the
+ * primary playing style. Carries the qualifying trait definition plus the
+ * structured context used to render its explanation.
+ */
+export interface ContributionTrait {
+  /** The trait definition (One Man Army or Three-Headed Attack). */
+  trait: ArchetypeDef;
+  /** Synthetic match score (0–100) for the trait, for display only. */
+  match: number;
   /** Detailed context when One Man Army is classified. */
   oneManArmy?: OneManArmyContext | null;
   /** Detailed context when Three-Headed Attack is classified. */

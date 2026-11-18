@@ -23,10 +23,12 @@ import {
   Hammer,
   Shield,
   Crown,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
   ArchetypeAssignment,
+  ContributionTrait,
   Metric,
   OneManArmyContext,
   ThreeHeadedAttackContext,
@@ -109,6 +111,40 @@ export function ArchetypeBadge({
       {assignment.status === "provisional" && (
         <span className="text-[8px] font-medium opacity-70">prov.</span>
       )}
+    </span>
+  );
+}
+
+/* ── Contribution trait badge ──────────────────────────────────────────── */
+
+/**
+ * A separate, clearly labeled badge for the contribution trait (One Man Army
+ * / Three-Headed Attack). Distinct from the primary playing-style badge and
+ * from Offensive/Defensive Ratings. Rendered only when a trait qualifies.
+ */
+export function ContributionTraitBadge({
+  trait,
+  className,
+  compact,
+}: {
+  trait: ContributionTrait;
+  className?: string;
+  /** Show the description in a tooltip title (for listing cards). */
+  compact?: boolean;
+}) {
+  const name = trait.trait.name;
+  const desc = trait.trait.description;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-md border border-purple/30 bg-purple/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple",
+        className,
+      )}
+      title={compact ? `${name}: ${desc}` : undefined}
+      tabIndex={0}
+    >
+      <Users className="h-3 w-3" aria-hidden="true" />
+      {name}
     </span>
   );
 }
