@@ -387,21 +387,9 @@ function whyThisFits(
   _values: Record<string, number>,
 ): string {
   if (!assignment.archetype) return "";
-  if (assignment.oneManArmy) {
-    const c = assignment.oneManArmy;
-    return `${c.playerName} concentrates ${fmtPct(
-      c.goalAssistShare * 100,
-    )} of team goals and assists across ${c.gamesPlayed} games (${c.seriesCount} series), with a ${fmtNum(
-      c.leadMargin * 100,
-      0,
-    )}-point lead over the next teammate.`;
-  }
-  if (assignment.threeHeadedAttack) {
-    const c = assignment.threeHeadedAttack;
-    return `Production is distributed across ${c.starterCount} starters; the top contributor holds ${fmtPct(
-      c.topShare * 100,
-    )} of team goals and assists.`;
-  }
+  // The primary playing style's explanation is derived from its metric
+  // components only. The contribution trait (One Man Army / Three-Headed
+  // Attack) renders its own dedicated block separately, below.
   const parts = assignment.components
     .sort((a, b) => b.weight - a.weight)
     .map((c) => {
@@ -409,5 +397,6 @@ function whyThisFits(
       const dir = c.direction === "low" ? "low" : "high";
       return `${dir} ${label} (${Math.round(c.percentile)}th pct, weight ${c.weight})`;
     });
+  if (parts.length === 0) return assignment.archetype.description;
   return `Weighted across ${parts.length} tendencies: ${parts.join("; ")}.`;
 }
