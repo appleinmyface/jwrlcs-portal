@@ -1,6 +1,7 @@
 /**
  * Team play-style assignment — the production path that classifies a team into
- * one primary archetype (and an optional secondary).
+ * one primary playing style (and an optional secondary), plus an independent
+ * contribution trait.
  *
  * Responsibilities:
  *  - Sample gate: ≥6 completed games across ≥2 series, else "Style developing"
@@ -10,10 +11,17 @@
  *    games. Missing demo data disables only demolition-dependent
  *    classification; non-demolition archetypes remain available on valid
  *    offensive/defensive statistics.
- *  - Lineup-concentration archetypes (One Man Army, Three-Headed Attack) are
- *    evaluated from per-player shared-game contributions and require the full
- *    snapshot + indexes. They are mutually exclusive (never primary+secondary
- *    together).
+ *  - Primary playing style: evaluated from the metric-based catalog (Offensive
+ *    Juggernaut, Clinical Attack, Lockdown, Shootout Squad, Demolition Crew,
+ *    Searching for the Finish, …). Every qualifying style is evaluated before
+ *    selecting the primary result; a balanced lineup never short-circuits
+ *    this process.
+ *  - Contribution trait (One Man Army / Three-Headed Attack): evaluated
+ *    INDEPENDENTLY from per-player shared-game contributions. It describes how
+ *    production is distributed across the lineup — a separate characteristic
+ *    from the statistical playing profile. It never competes for the primary
+ *    slot and surfaces as a separate, clearly labeled secondary badge. The two
+ *    traits are mutually exclusive. Requires the full snapshot + indexes.
  *  - Mixed Style: sufficient data but no specialist profile qualifies.
  *
  * The shared scoring primitives (scoreArchetype, archetypeQualifies,
@@ -25,9 +33,6 @@ import type {
   ArchetypeDef,
   ArchetypeScore,
   ContributionTrait,
-  Metric,
-  OneManArmyContext,
-  ThreeHeadedAttackContext,
 } from "./archetypes";
 import { TEAM_PLAY_STYLES } from "./archetypes";
 import type { TeamSeasonStats, TeamPerformanceStats } from "./teamStats";
@@ -94,8 +99,7 @@ export function assignTeamPlayStyle(
       status: "developing",
       components: [],
       unavailableMetrics: unavailableTeam(stats, perf),
-      oneManArmy: null,
-      threeHeadedAttack: null,
+      contributionTrait: null,
       fallbackReason: `Style developing — ${stats.gamesPlayed}/${minGames} games played across ${stats.seriesPlayed}/${minSeries} series.`,
     };
   }
@@ -114,106 +118,81 @@ export function assignTeamPlayStyle(
   const unavail = unavailableTeam(stats, perf);
   if (!demoEligible && !unavail.includes("D")) unavail.push("D");
 
-  // Lineup-concentration archetypes (One Man Army, Three-Headed Attack) require
-  // the full snapshot + indexes to evaluate per-player shared-game shares. When
-  // that context is absent, those two archetypes are explicitly unavailable —
-  // they are never silently impossible. Other metric-based archetypes remain
-  // selectable on valid offensive/defensive statistics. The hook always passes
-  // context for a real team, so this only affects direct callers without it.
+  // Lineup-concentration traits (One Man Army, Three-Headed Attack) are
+  // evaluated INDEPENDENTLY from the primary playing style. They describe how
+  // production is distributed across the lineup — a separate characteristic
+  // from the statistical playing profile. A balanced distribution must NOT
+  // short-circuit the metric-based playing-style evaluation, and a
+  // concentrated distribution must NOT override it. The trait surfaces as a
+  // separate, clearly labeled secondary badge; it never competes for the
+  // primary slot.
+  //
+  // These traits require the full snapshot + indexes to evaluate per-player
+  // shared-game shares. When that context is absent, the traits are
+  // explicitly unavailable — they are never silently impossible. The hook
+  // always passes context for a real team, so this only affects direct
+  // callers without it.
   const lineupContextAvailable = !!(ctx.snapshot && ctx.indexes);
 
-  let omaContext: OneManArmyContext | null = null;
-  let thaContext: ThreeHeadedAttackContext | null = null;
+  let contributionTrait: ContributionTrait | null = null;
   if (lineupContextAvailable) {
-    omaContext = evaluateOneManArmy(
+    const omaContext = evaluateOneManArmy(
       stats.seasonTeamId,
       stats.gamesPlayed,
       ctx.snapshot!,
       ctx.indexes!,
     );
-    if (!omaContext) {
-      thaContext = evaluateThreeHeadedAttack(
-        stats.seasonTeamId,
-        stats.gamesPlayed,
-        ctx.snapshot!,
-        ctx.indexes!,
-      );
-    }
-  }
-
-  const qualifying: ArchetypeScore[] = [];
-  for (const a of TEAM_PLAY_STYLES) {
-    if (a.name === "One Man Army") {
-      if (omaContext) {
+    if (omaContext) {
+      const traitDef = TEAM_PLAY_STYLES.find((a) => a.name === "One Man Army");
+      if (traitDef) {
         const match = Math.round(
           Math.min(
             98,
             60 + omaContext.goalAssistShare * 50 + omaContext.leadMargin * 30,
           ),
         );
-        qualifying.push({
-          archetype: a,
+        contributionTrait = {
+          trait: traitDef,
           match,
-          componentPercentiles: [
-            {
-              metric: "G",
-              percentile: Math.round(omaContext.goalAssistShare * 100),
-              weight: 50,
-              direction: "high",
-            },
-            {
-              metric: "A",
-              percentile: Math.round(omaContext.scoreShare * 100),
-              weight: 30,
-              direction: "high",
-            },
-            {
-              metric: "H",
-              percentile: Math.round(omaContext.leadMargin * 100),
-              weight: 20,
-              direction: "high",
-            },
-          ],
-        });
+          oneManArmy: omaContext,
+          threeHeadedAttack: null,
+        };
       }
-      continue;
-    }
-    if (a.name === "Three-Headed Attack") {
-      if (thaContext && !omaContext) {
-        const match = Math.round(
-          Math.min(95, 60 + (1 - thaContext.topShare) * 60),
+    } else {
+      const thaContext = evaluateThreeHeadedAttack(
+        stats.seasonTeamId,
+        stats.gamesPlayed,
+        ctx.snapshot!,
+        ctx.indexes!,
+      );
+      if (thaContext) {
+        const traitDef = TEAM_PLAY_STYLES.find(
+          (a) => a.name === "Three-Headed Attack",
         );
-        qualifying.push({
-          archetype: a,
-          match,
-          componentPercentiles: [
-            {
-              metric: "G",
-              percentile: Math.round((1 - thaContext.topShare) * 100),
-              weight: 40,
-              direction: "high",
-            },
-            {
-              metric: "A",
-              percentile: Math.round(
-                (thaContext.starterShares[1]?.share ?? 0.3) * 100,
-              ),
-              weight: 35,
-              direction: "high",
-            },
-            {
-              metric: "H",
-              percentile: Math.round(
-                (thaContext.starterShares[2]?.share ?? 0.25) * 100,
-              ),
-              weight: 25,
-              direction: "high",
-            },
-          ],
-        });
+        if (traitDef) {
+          const match = Math.round(
+            Math.min(95, 60 + (1 - thaContext.topShare) * 60),
+          );
+          contributionTrait = {
+            trait: traitDef,
+            match,
+            oneManArmy: null,
+            threeHeadedAttack: thaContext,
+          };
+        }
       }
-      continue;
     }
+  }
+
+  // Primary playing style — only the metric-based catalog entries compete.
+  // Trait entries (One Man Army, Three-Headed Attack) are skipped here; they
+  // are resolved above as an independent contribution trait. This ensures a
+  // balanced lineup still evaluates every specialist style (Offensive
+  // Juggernaut, Clinical Attack, Lockdown, Shootout Squad, Demolition Crew,
+  // Searching for the Finish, …) before selecting the primary result.
+  const qualifying: ArchetypeScore[] = [];
+  for (const a of TEAM_PLAY_STYLES) {
+    if (a.name === "One Man Army" || a.name === "Three-Headed Attack") continue;
     const availableSet = new Set<string>(vec.available);
     if (!demoEligible) availableSet.delete("D");
     const sc = scoreArchetype(a, vec.values, availableSet, distributions);
@@ -225,7 +204,7 @@ export function assignTeamPlayStyle(
 
   if (qualifying.length === 0) {
     const lineupDisclosure = !lineupContextAvailable
-      ? " Lineup-concentration archetypes (One Man Army, Three-Headed Attack) are unavailable without per-game lineup context."
+      ? " Lineup-concentration traits (One Man Army, Three-Headed Attack) are unavailable without per-game lineup context."
       : "";
     return {
       archetype: null,
@@ -236,8 +215,7 @@ export function assignTeamPlayStyle(
         stats.gamesPlayed < PROVISIONAL_GAMES ? "provisional" : "assigned",
       components: [],
       unavailableMetrics: unavail,
-      oneManArmy: omaContext,
-      threeHeadedAttack: thaContext,
+      contributionTrait,
       fallbackReason: `${TEAM_FALLBACK_DESC}${lineupDisclosure}`,
     };
   }
@@ -246,16 +224,9 @@ export function assignTeamPlayStyle(
   let secondary: ArchetypeDef | null = null;
   let secondaryMatch: number | null = null;
   if (qualifying.length > 1 && primary.match - qualifying[1].match <= 5) {
-    const secCandidate = qualifying[1].archetype;
-    const isContradiction =
-      (primary.archetype.name === "One Man Army" &&
-        secCandidate.name === "Three-Headed Attack") ||
-      (primary.archetype.name === "Three-Headed Attack" &&
-        secCandidate.name === "One Man Army");
-    if (!isContradiction) {
-      secondary = secCandidate;
-      secondaryMatch = qualifying[1].match;
-    }
+    // The secondary is a metric-based playing style only — never a trait.
+    secondary = qualifying[1].archetype;
+    secondaryMatch = qualifying[1].match;
   }
 
   return {
@@ -266,7 +237,6 @@ export function assignTeamPlayStyle(
     status: stats.gamesPlayed < PROVISIONAL_GAMES ? "provisional" : "assigned",
     components: primary.componentPercentiles,
     unavailableMetrics: unavail,
-    oneManArmy: omaContext,
-    threeHeadedAttack: thaContext,
+    contributionTrait,
   };
 }

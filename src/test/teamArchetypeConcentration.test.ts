@@ -710,8 +710,7 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     const pop = teamPopulation(4, subject, sPerf);
     const dist = buildTeamDistributions(pop);
     const a = assignTeamPlayStyle(subject, sPerf, dist, {}, {});
-    expect(a.oneManArmy).toBeNull();
-    expect(a.threeHeadedAttack).toBeNull();
+    expect(a.contributionTrait).toBeNull();
     if (!a.archetype) {
       expect(a.fallbackReason).toContain("Lineup-concentration");
     }
@@ -740,8 +739,8 @@ describe("lineup-concentration archetypes (One Man Army / Three-Headed Attack)",
     const pop = teamPopulation(4, stats, perf);
     const dist = buildTeamDistributions(pop);
     const a = assignTeamPlayStyle(stats, perf, dist, {}, { snapshot, indexes });
-    expect(a.oneManArmy).not.toBeNull();
-    expect(a.oneManArmy?.playerId).toBe("p1");
+    expect(a.contributionTrait).not.toBeNull();
+    expect(a.contributionTrait?.oneManArmy?.playerId).toBe("p1");
   });
 });
 

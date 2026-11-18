@@ -135,19 +135,32 @@ function omaAssignment(): ArchetypeAssignment {
       { metric: "H", percentile: 20, weight: 20, direction: "high" },
     ],
     unavailableMetrics: [],
-    oneManArmy: {
-      playerId: "p1",
-      playerSlug: "alpha-player",
-      playerName: "Alpha Player",
-      goalAssistShare: 0.6,
-      scoreShare: 0.55,
-      leadMargin: 0.3,
-      nextPlayerName: "Beta Player",
-      nextGoalAssistShare: 0.2,
-      seriesCount: 3,
-      gamesPlayed: 6,
+    contributionTrait: {
+      trait: {
+        name: "One Man Army",
+        description:
+          "Repeated concentration of team production in one established starter.",
+        weights: [
+          { metric: "G", weight: 50, direction: "high" },
+          { metric: "A", weight: 30, direction: "high" },
+          { metric: "H", weight: 20, direction: "high" },
+        ],
+      },
+      match: 92,
+      oneManArmy: {
+        playerId: "p1",
+        playerSlug: "alpha-player",
+        playerName: "Alpha Player",
+        goalAssistShare: 0.6,
+        scoreShare: 0.55,
+        leadMargin: 0.3,
+        nextPlayerName: "Beta Player",
+        nextGoalAssistShare: 0.2,
+        seriesCount: 3,
+        gamesPlayed: 6,
+      },
+      threeHeadedAttack: null,
     },
-    threeHeadedAttack: null,
   };
 }
 
@@ -173,16 +186,29 @@ function thaAssignment(): ArchetypeAssignment {
       { metric: "H", percentile: 25, weight: 25, direction: "high" },
     ],
     unavailableMetrics: [],
-    oneManArmy: null,
-    threeHeadedAttack: {
-      starterCount: 3,
-      topShare: 0.36,
-      starterShares: [
-        { playerId: "p1", playerName: "Alpha Player", share: 0.36 },
-        { playerId: "p2", playerName: "Beta Player", share: 0.33 },
-        { playerId: "p3", playerName: "Gamma Player", share: 0.31 },
-      ],
-      gamesPlayed: 6,
+    contributionTrait: {
+      trait: {
+        name: "Three-Headed Attack",
+        description:
+          "Offensive production distributed evenly across three participating starters.",
+        weights: [
+          { metric: "G", weight: 40, direction: "high" },
+          { metric: "A", weight: 35, direction: "high" },
+          { metric: "H", weight: 25, direction: "high" },
+        ],
+      },
+      match: 78,
+      oneManArmy: null,
+      threeHeadedAttack: {
+        starterCount: 3,
+        topShare: 0.36,
+        starterShares: [
+          { playerId: "p1", playerName: "Alpha Player", share: 0.36 },
+          { playerId: "p2", playerName: "Beta Player", share: 0.33 },
+          { playerId: "p3", playerName: "Gamma Player", share: 0.31 },
+        ],
+        gamesPlayed: 6,
+      },
     },
   };
 }
@@ -196,8 +222,7 @@ function developingAssignment(): ArchetypeAssignment {
     status: "developing",
     components: [],
     unavailableMetrics: [],
-    oneManArmy: null,
-    threeHeadedAttack: null,
+    contributionTrait: null,
   };
 }
 
@@ -210,8 +235,7 @@ function mixedAssignment(): ArchetypeAssignment {
     status: "assigned",
     components: [],
     unavailableMetrics: [],
-    oneManArmy: null,
-    threeHeadedAttack: null,
+    contributionTrait: null,
     fallbackReason:
       "Balanced statistical profile across scoring, playmaking, defense, and physical play without a single defining specialization.",
   };

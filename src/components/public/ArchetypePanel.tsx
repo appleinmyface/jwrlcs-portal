@@ -176,12 +176,11 @@ export function ArchetypePanel({
     kind === "player" ? PLAYER_FALLBACK_DESC : TEAM_FALLBACK_DESC;
   const name = assignment.archetype?.name ?? fallback;
   const desc = assignment.archetype?.description ?? fallbackDesc;
-  const isOma = assignment.archetype?.name === "One Man Army";
-  const isTha = assignment.archetype?.name === "Three-Headed Attack";
+  const trait = assignment.contributionTrait;
 
-  // Three defining stats = the three highest-weight components. For the
-  // lineup-concentration archetypes the "components" are synthetic shares, so
-  // we render the dedicated concentration block instead of metric tiles.
+  // Three defining stats = the three highest-weight components of the primary
+  // playing style. Contribution traits (One Man Army / Three-Headed Attack) are
+  // rendered separately below — they never replace the primary-style tiles.
   const comps = [...assignment.components]
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 3);
@@ -207,19 +206,8 @@ export function ArchetypePanel({
           <p className="text-sm font-bold text-foreground">{name}</p>
           <p className="mt-1 text-xs text-secondary">{desc}</p>
 
-          {/* One Man Army — qualifying starter + contribution shares. */}
-          {isOma && assignment.oneManArmy ? (
-            <OneManArmyBlock ctx={assignment.oneManArmy} indexes={indexes} />
-          ) : null}
-
-          {/* Three-Headed Attack — distribution across starters. */}
-          {isTha && assignment.threeHeadedAttack ? (
-            <ThreeHeadedAttackBlock ctx={assignment.threeHeadedAttack} />
-          ) : null}
-
-          {/* Defining metric tiles (hidden for the concentration archetypes,
-              which render their own evidence block above). */}
-          {comps.length > 0 && !isOma && !isTha ? (
+          {/* Defining metric tiles for the primary playing style. */}
+          {comps.length > 0 ? (
             <div className="mt-3 grid grid-cols-3 gap-2">
               {comps.map((c) => {
                 const info = METRIC_LABELS[c.metric];
@@ -255,7 +243,8 @@ export function ArchetypePanel({
             </div>
           ) : null}
 
-          {/* Why this fits — generated from the actual weighted metrics. */}
+          {/* Why this fits — generated from the actual weighted metrics of the
+              primary playing style. */}
           {assignment.archetype && (
             <p className="mt-3 border-t border-border/50 pt-2 text-[11px] text-muted">
               <span className="font-semibold text-secondary">
@@ -282,13 +271,33 @@ export function ArchetypePanel({
             )}
           </div>
 
+          {/* Contribution trait — an independent classification of production
+              distribution (One Man Army / Three-Headed Attack). Rendered
+              separately from the primary playing style. */}
+          {trait ? (
+            <div className="mt-3 border-t border-border/50 pt-3">
+              <div className="mb-1.5 flex items-center gap-2">
+                <ContributionTraitBadge trait={trait} />
+                <span className="text-[10px] text-muted">
+                  Contribution trait
+                </span>
+              </div>
+              <p className="text-xs text-secondary">{trait.trait.description}</p>
+              {trait.oneManArmy ? (
+                <OneManArmyBlock ctx={trait.oneManArmy} indexes={indexes} />
+              ) : null}
+              {trait.threeHeadedAttack ? (
+                <ThreeHeadedAttackBlock ctx={trait.threeHeadedAttack} />
+              ) : null}
+            </div>
+          ) : null}
+
           {/* Lineup-context disclosure when concentration data was unavailable. */}
-          {!assignment.oneManArmy &&
-            !assignment.threeHeadedAttack &&
+          {!trait &&
             assignment.fallbackReason?.includes("Lineup-concentration") && (
               <p className="mt-1 text-[10px] text-muted">
-                Lineup-concentration archetypes (One Man Army, Three-Headed
-                Attack) are unavailable without per-game lineup context.
+                Lineup-concentration traits (One Man Army, Three-Headed Attack)
+                are unavailable without per-game lineup context.
               </p>
             )}
         </>
