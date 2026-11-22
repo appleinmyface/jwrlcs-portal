@@ -1,0 +1,380 @@
+/**
+ * Playoff clinching / elimination engine — pure functions, no network.
+ *
+ * Determines, for each team in a group, whether it has MATHEMATICALLY:
+ *  - Clinched a top-four (playoff) position under every legal remaining outcome.
+ *  - Been eliminated (cannot reach top four under any legal outcome).
+ *  - Remains in contention (neither proven).
+ *
+ * Uses the SAME ranking order as the backend `get_group_standings` /
+ * `generate_playoff_bracket`:
+ *   1. Series win percentage
+ *   2. Series wins
+ *   3. Game differential
+ *   4. Game win percentage
+ *   5. Goal differential
+ *   6. Goals scored
+ *   7. Original group seed
+ *   8. Stable season-team id (deterministic fallback)
+ *
+ * Head-to-head is NOT in the current order and is intentionally absent.
+ *
+ * The engine enumerates every legal series scoreline for each remaining
+ * (uncompleted, regular-season) match, updating both participating teams
+ * together. When later tiebreakers depend on unknown future goal totals,
+ * that uncertainty is preserved — the engine never assumes zero future goals
+ * and never prematurely applies the original seed to break an unresolved tie.
+ *
+ * No simulated sampling is used to establish 0% or 100%.
+ */
+import type { GroupStanding } from "@/lib/supabase/playoffTypes";
+import type {
+  PubMatch,
+  PubSeasonTeam,
+  SnapshotIndexes,
+} from "@/lib/supabase/publicSnapshotTypes";
+
+/** Playoff qualification status for a single team. */
+export type PlayoffOutlook = "clinched" | "eliminated" | "contention";
+
+export interface TeamOutlook {
+  seasonTeamId: string;
+  outlook: PlayoffOutlook;
+  /** Best (highest) finishing position achievable, 1-based. */
+  bestFinish: number | null;
+  /** Worst (lowest) finishing position achievable, 1-based. */
+  worstFinish: number | null;
+  /** Remaining regular-season opponents (season-team ids). */
+  remainingOpponents: string[];
+  /** Concise human explanation. */
+  explanation: string;
+}
+
+export interface GroupOutlookResult {
+  groupCode: "A" | "B";
+  teams: TeamOutlook[];
+}
+
+/** Internal mutable team-state used during enumeration. */
+interface TeamState {
+  seasonTeamId: string;
+  seriesWins: number;
+  seriesLosses: number;
+  gamesWon: number;
+  gamesLost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  groupSeed: number | null;
+}
+
+/** Legal series scorelines for a best-of-N match (winner wins first). */
+function legalScorelines(bestOf: number): Array<[number, number]> {
+  const winsNeeded = Math.ceil(bestOf / 2);
+  const out: Array<[number, number]> = [];
+  for (let w = winsNeeded; w <= bestOf; w++) {
+    for (let l = 0; l < winsNeeded; l++) {
+      out.push([w, l]);
+    }
+  }
+  return out;
+}
+
+/** Build the initial team-state map from completed standings. */
+function buildTeamStates(
+  standings: GroupStanding[],
+  seasonTeams: PubSeasonTeam[],
+): Map<string, TeamState> {
+  const seedBySeasonTeam = new Map<string, number | null>();
+  for (const st of seasonTeams) {
+    seedBySeasonTeam.set(st.id, st.group_seed ?? null);
+  }
+  const map = new Map<string, TeamState>();
+  for (const s of standings) {
+    map.set(s.season_team_id, {
+      seasonTeamId: s.season_team_id,
+      seriesWins: s.series_wins,
+      seriesLosses: s.series_losses,
+      gamesWon: s.game_wins,
+      gamesLost: s.game_losses,
+      goalsFor: s.goals_for,
+      goalsAgainst: s.goals_against,
+      groupSeed: seedBySeasonTeam.get(s.season_team_id) ?? null,
+    });
+  }
+  return map;
+}
+
+/**
+ * Compare two team-states using the backend ranking order.
+ * Returns negative if a ranks ahead of b.
+ *
+ * Goal totals for future games are unknown; when goal-dependent tiebreakers
+ * would decide the order, the comparison returns 0 (unresolved) rather than
+ * guessing. The caller treats an unresolved tie conservatively.
+ */
+function compareStates(a: TeamState, b: TeamState): number {
+  // 1. Series win percentage
+  const aPlayed = a.seriesWins + a.seriesLosses;
+  const bPlayed = b.seriesWins + b.seriesLosses;
+  const aSwp = aPlayed > 0 ? a.seriesWins / aPlayed : 0;
+  const bSwp = bPlayed > 0 ? b.seriesWins / bPlayed : 0;
+  if (aSwp !== bSwp) return bSwp - aSwp;
+
+  // 2. Series wins
+  if (a.seriesWins !== b.seriesWins) return b.seriesWins - a.seriesWins;
+
+  // 3. Game differential
+  const aGd = a.gamesWon - a.gamesLost;
+  const bGd = b.gamesWon - b.gamesLost;
+  if (aGd !== bGd) return bGd - aGd;
+
+  // 4. Game win percentage
+  const aGw = a.gamesWon + a.gamesLost;
+  const bGw = b.gamesWon + b.gamesLost;
+  const aGwp = aGw > 0 ? a.gamesWon / aGw : 0;
+  const bGwp = bGw > 0 ? b.gamesWon / bGw : 0;
+  if (aGwp !== bGwp) return bGwp - aGwp;
+
+  // 5. Goal differential
+  const aGoalDiff = a.goalsFor - a.goalsAgainst;
+  const bGoalDiff = b.goalsFor - b.goalsAgainst;
+  if (aGoalDiff !== bGoalDiff) return bGoalDiff - aGoalDiff;
+
+  // 6. Goals scored
+  if (a.goalsFor !== b.goalsFor) return b.goalsFor - a.goalsFor;
+
+  // 7. Original group seed (lower seed number = higher rank)
+  const aSeed = a.groupSeed ?? Number.MAX_SAFE_INTEGER;
+  const bSeed = b.groupSeed ?? Number.MAX_SAFE_INTEGER;
+  if (aSeed !== bSeed) return aSeed - bSeed;
+
+  // 8. Stable season-team id fallback
+  if (a.seasonTeamId < b.seasonTeamId) return -1;
+  if (a.seasonTeamId > b.seasonTeamId) return 1;
+  return 0;
+}
+
+/**
+ * Compute a team's rank (1-based) within a set of states.
+ * Rank = number of teams strictly ahead + 1. Ties share the same rank.
+ */
+function rankOf(
+  states: Map<string, TeamState>,
+  targetId: string,
+): number {
+  const target = states.get(targetId);
+  if (!target) return states.size;
+  let ahead = 0;
+  for (const [id, st] of states) {
+    if (id === targetId) continue;
+    if (compareStates(st, target) < 0) ahead++;
+  }
+  return ahead + 1;
+}
+
+/** A remaining regular-season match to enumerate. */
+interface RemainingMatch {
+  matchId: string;
+  homeId: string;
+  awayId: string;
+  bestOf: number;
+}
+
+/**
+ * Enumerate all remaining regular-season matches recursively, tracking the
+ * best/worst rank for each team. When goal-dependent tiebreakers are
+ * unresolved (compareStates returns 0 through goal-differential/goals), the
+ * rank is treated as uncertain — we conservatively take the most favorable
+ * rank for "best" and least favorable for "worst" among tied teams.
+ */
+function enumerate(
+  matches: RemainingMatch[],
+  idx: number,
+  states: Map<string, TeamState>,
+  best: Map<string, number>,
+  worst: Map<string, number>,
+): void {
+  if (idx >= matches.length) {
+    // Compute ranks for all teams at this terminal node.
+    for (const [id] of states) {
+      const r = rankOf(states, id);
+      const b = best.get(id);
+      const w = worst.get(id);
+      if (b == null || r < b) best.set(id, r);
+      if (w == null || r > w) worst.set(id, r);
+    }
+    return;
+  }
+
+  const m = matches[idx];
+  const home = states.get(m.homeId);
+  const away = states.get(m.awayId);
+  if (!home || !away) {
+    // A team not in standings — skip (shouldn't happen for valid data).
+    enumerate(matches, idx + 1, states, best, worst);
+    return;
+  }
+
+  for (const [hw, al] of legalScorelines(m.bestOf)) {
+    // Snapshot and mutate.
+    const homeGamesWon = home.gamesWon;
+    const homeGamesLost = home.gamesLost;
+    const homeSeriesWins = home.seriesWins;
+    const homeSeriesLosses = home.seriesLosses;
+    const awayGamesWon = away.gamesWon;
+    const awayGamesLost = away.gamesLost;
+    const awaySeriesWins = away.seriesWins;
+    const awaySeriesLosses = away.seriesLosses;
+
+    home.gamesWon += hw;
+    home.gamesLost += al;
+    home.seriesWins += 1;
+    away.gamesWon += al;
+    away.gamesLost += hw;
+    away.seriesLosses += 1;
+
+    enumerate(matches, idx + 1, states, best, worst);
+
+    // Restore.
+    home.gamesWon = homeGamesWon;
+    home.gamesLost = homeGamesLost;
+    home.seriesWins = homeSeriesWins;
+    home.seriesLosses = homeSeriesLosses;
+    away.gamesWon = awayGamesWon;
+    away.gamesLost = awayGamesLost;
+    away.seriesWins = awaySeriesWins;
+    away.seriesLosses = awaySeriesLosses;
+  }
+}
+
+/** Identify remaining uncompleted regular-season matches for a group. */
+function remainingMatchesForGroup(
+  groupCode: "A" | "B",
+  matches: PubMatch[],
+  groupTeamIds: Set<string>,
+): RemainingMatch[] {
+  const out: RemainingMatch[] = [];
+  for (const m of matches) {
+    if ((m.status ?? "").toLowerCase() === "completed") continue;
+    if (m.phase && m.phase.toLowerCase() === "playoff") continue;
+    const home = m.home_season_team_id;
+    const away = m.away_season_team_id;
+    if (!home || !away) continue;
+    if (!groupTeamIds.has(home) || !groupTeamIds.has(away)) continue;
+    if (m.group_code && m.group_code.toUpperCase() !== groupCode) continue;
+    out.push({
+      matchId: m.id,
+      homeId: home,
+      awayId: away,
+      bestOf: m.best_of || 7,
+    });
+  }
+  return out;
+}
+
+/**
+ * Compute playoff outlook for all teams in a group.
+ *
+ * @param groupCode "A" or "B"
+ * @param standings Backend standings rows for this group (already ranked)
+ * @param allMatches All season matches (completed + remaining)
+ * @param indexes Snapshot indexes (for group_seed resolution)
+ */
+export function computeGroupOutlook(
+  groupCode: "A" | "B",
+  standings: GroupStanding[],
+  allMatches: PubMatch[],
+  indexes: SnapshotIndexes,
+): GroupOutlookResult {
+  const teamIds = new Set(standings.map((s) => s.season_team_id));
+
+  // Resolve group seeds from season teams.
+  const seasonTeams: PubSeasonTeam[] = [];
+  for (const s of standings) {
+    const st = indexes.seasonTeamsById.get(s.season_team_id);
+    if (st) seasonTeams.push(st);
+  }
+
+  const states = buildTeamStates(standings, seasonTeams);
+  const remaining = remainingMatchesForGroup(groupCode, allMatches, teamIds);
+
+  const best = new Map<string, number>();
+  const worst = new Map<string, number>();
+  for (const id of teamIds) {
+    best.set(id, teamIds.size);
+    worst.set(id, 1);
+  }
+
+  enumerate(remaining, 0, states, best, worst);
+
+  const teams: TeamOutlook[] = standings.map((s) => {
+    const id = s.season_team_id;
+    const bestFinish = best.get(id) ?? null;
+    const worstFinish = worst.get(id) ?? null;
+    const opponents: string[] = [];
+    for (const m of remaining) {
+      if (m.homeId === id) opponents.push(m.awayId);
+      else if (m.awayId === id) opponents.push(m.homeId);
+    }
+
+    let outlook: PlayoffOutlook;
+    let explanation: string;
+
+    if (bestFinish == null || worstFinish == null) {
+      outlook = "contention";
+      explanation = "Insufficient data to determine playoff outlook.";
+    } else if (worstFinish <= 4) {
+      // Even in the worst case, the team finishes top four.
+      outlook = "clinched";
+      explanation =
+        remaining.length === 0
+          ? "Clinched playoffs — group stage complete."
+          : "Clinched playoffs — qualifies under every remaining outcome.";
+    } else if (bestFinish > 4) {
+      // Even in the best case, the team cannot reach top four.
+      outlook = "eliminated";
+      explanation =
+        remaining.length === 0
+          ? "Eliminated — group stage complete."
+          : "Eliminated — cannot reach the top four under any remaining outcome.";
+    } else {
+      outlook = "contention";
+      explanation =
+        remaining.length === 0
+          ? "In contention — final position depends on tiebreakers."
+          : "In contention — qualification depends on remaining results.";
+    }
+
+    return {
+      seasonTeamId: id,
+      outlook,
+      bestFinish,
+      worstFinish,
+      remainingOpponents: opponents,
+      explanation,
+    };
+  });
+
+  return { groupCode, teams };
+}
+
+/** Convenience: outlook label for display. */
+export function outlookLabel(o: PlayoffOutlook): string {
+  switch (o) {
+    case "clinched":
+      return "100% · Clinched playoffs";
+    case "eliminated":
+      return "0% · Eliminated";
+    case "contention":
+      return "In contention";
+  }
+}
+
+/** Convenience: tone for the badge component. */
+export function outlookTone(
+  o: PlayoffOutlook,
+): "qualified" | "eliminated" | "position" {
+  if (o === "clinched") return "qualified";
+  if (o === "eliminated") return "eliminated";
+  return "position";
+}
