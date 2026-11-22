@@ -35,7 +35,7 @@ import type {
 } from "@/lib/supabase/publicSnapshotTypes";
 
 /** Playoff qualification status for a single team. */
-export type PlayoffOutlook = "clinched" | "eliminated" | "contention";
+export type PlayoffOutlook = "clinched" | "eliminated" | "contention" | "unavailable";
 
 export interface TeamOutlook {
   seasonTeamId: string;
@@ -67,13 +67,26 @@ interface TeamState {
   groupSeed: number | null;
 }
 
-/** Legal series scorelines for a best-of-N match (winner wins first). */
+/**
+ * Legal series scorelines for a best-of-N match. The winner must reach the
+ * majority (winsNeeded) and the series ends once it does — so the winner has
+ * at most winsNeeded+1..bestOf wins and the loser has 0..winsNeeded-1 losses.
+ *
+ * Returns [winnerGames, loserGames] pairs where winnerGames >= loserGames
+ * and winnerGames >= winsNeeded. Both home-win and away-win directions are
+ * handled by the caller, which assigns winner/loser to home/away as needed.
+ */
 function legalScorelines(bestOf: number): Array<[number, number]> {
   const winsNeeded = Math.ceil(bestOf / 2);
   const out: Array<[number, number]> = [];
   for (let w = winsNeeded; w <= bestOf; w++) {
     for (let l = 0; l < winsNeeded; l++) {
-      out.push([w, l]);
+      // A series ends when the winner reaches winsNeeded wins, so the
+      // winner has exactly winsNeeded..bestOf wins and the loser has
+      // 0..winsNeeded-1 losses.
+      if (w + l <= bestOf) {
+        out.push([w, l]);
+      }
     }
   }
   return out;
@@ -186,15 +199,24 @@ interface RemainingMatch {
  * unresolved (compareStates returns 0 through goal-differential/goals), the
  * rank is treated as uncertain — we conservatively take the most favorable
  * rank for "best" and least favorable for "worst" among tied teams.
+ *
+ * A computation limit guards against combinatorial explosion: if the number
+ * of terminal nodes exceeds the limit, enumeration aborts and the caller
+ * reports an "unavailable" outlook.
  */
+const MAX_TERMINAL_NODES = 200_000;
+
 function enumerate(
   matches: RemainingMatch[],
   idx: number,
   states: Map<string, TeamState>,
   best: Map<string, number>,
   worst: Map<string, number>,
-): void {
+  counter: { count: number },
+): boolean {
+  if (counter.count > MAX_TERMINAL_NODES) return false;
   if (idx >= matches.length) {
+    counter.count++;
     // Compute ranks for all teams at this terminal node.
     for (const [id] of states) {
       const r = rankOf(states, id);
@@ -203,7 +225,7 @@ function enumerate(
       if (b == null || r < b) best.set(id, r);
       if (w == null || r > w) worst.set(id, r);
     }
-    return;
+    return true;
   }
 
   const m = matches[idx];
@@ -211,40 +233,59 @@ function enumerate(
   const away = states.get(m.awayId);
   if (!home || !away) {
     // A team not in standings — skip (shouldn't happen for valid data).
-    enumerate(matches, idx + 1, states, best, worst);
-    return;
+    return enumerate(matches, idx + 1, states, best, worst, counter);
   }
 
-  for (const [hw, al] of legalScorelines(m.bestOf)) {
-    // Snapshot and mutate.
-    const homeGamesWon = home.gamesWon;
-    const homeGamesLost = home.gamesLost;
-    const homeSeriesWins = home.seriesWins;
-    const homeSeriesLosses = home.seriesLosses;
-    const awayGamesWon = away.gamesWon;
-    const awayGamesLost = away.gamesLost;
-    const awaySeriesWins = away.seriesWins;
-    const awaySeriesLosses = away.seriesLosses;
+  // Each legal scoreline [winnerGames, loserGames] is applied in both
+  // directions: home wins and away wins. This enumerates every legal outcome.
+  for (const [winnerGames, loserGames] of legalScorelines(m.bestOf)) {
+    for (const homeWins of [true, false]) {
+      const wg = homeWins ? home : away;
+      const lg = homeWins ? away : home;
 
-    home.gamesWon += hw;
-    home.gamesLost += al;
-    home.seriesWins += 1;
-    away.gamesWon += al;
-    away.gamesLost += hw;
-    away.seriesLosses += 1;
+      // Snapshot fields we mutate.
+      const wgGamesWon = wg.gamesWon;
+      const wgGamesLost = wg.gamesLost;
+      const wgSeriesWins = wg.seriesWins;
+      const wgSeriesLosses = wg.seriesLosses;
+      const lgGamesWon = lg.gamesWon;
+      const lgGamesLost = lg.gamesLost;
+      const lgSeriesWins = lg.seriesWins;
+      const lgSeriesLosses = lg.seriesLosses;
 
-    enumerate(matches, idx + 1, states, best, worst);
+      wg.gamesWon += winnerGames;
+      wg.gamesLost += loserGames;
+      wg.seriesWins += 1;
+      lg.gamesWon += loserGames;
+      lg.gamesLost += winnerGames;
+      lg.seriesLosses += 1;
 
-    // Restore.
-    home.gamesWon = homeGamesWon;
-    home.gamesLost = homeGamesLost;
-    home.seriesWins = homeSeriesWins;
-    home.seriesLosses = homeSeriesLosses;
-    away.gamesWon = awayGamesWon;
-    away.gamesLost = awayGamesLost;
-    away.seriesWins = awaySeriesWins;
-    away.seriesLosses = awaySeriesLosses;
+      const ok = enumerate(matches, idx + 1, states, best, worst, counter);
+      if (!ok) {
+        // Restore before aborting.
+        wg.gamesWon = wgGamesWon;
+        wg.gamesLost = wgGamesLost;
+        wg.seriesWins = wgSeriesWins;
+        wg.seriesLosses = wgSeriesLosses;
+        lg.gamesWon = lgGamesWon;
+        lg.gamesLost = lgGamesLost;
+        lg.seriesWins = lgSeriesWins;
+        lg.seriesLosses = lgSeriesLosses;
+        return false;
+      }
+
+      // Restore.
+      wg.gamesWon = wgGamesWon;
+      wg.gamesLost = wgGamesLost;
+      wg.seriesWins = wgSeriesWins;
+      wg.seriesLosses = wgSeriesLosses;
+      lg.gamesWon = lgGamesWon;
+      lg.gamesLost = lgGamesLost;
+      lg.seriesWins = lgSeriesWins;
+      lg.seriesLosses = lgSeriesLosses;
+    }
   }
+  return true;
 }
 
 /** Identify remaining uncompleted regular-season matches for a group. */
@@ -305,7 +346,15 @@ export function computeGroupOutlook(
     worst.set(id, 1);
   }
 
-  enumerate(remaining, 0, states, best, worst);
+  const counter = { count: 0 };
+  const completed = enumerate(
+    remaining,
+    0,
+    states,
+    best,
+    worst,
+    counter,
+  );
 
   const teams: TeamOutlook[] = standings.map((s) => {
     const id = s.season_team_id;
@@ -320,8 +369,13 @@ export function computeGroupOutlook(
     let outlook: PlayoffOutlook;
     let explanation: string;
 
-    if (bestFinish == null || worstFinish == null) {
-      outlook = "contention";
+    if (!completed) {
+      // Enumeration hit the computation limit — cannot make a reliable claim.
+      outlook = "unavailable";
+      explanation =
+        "Playoff outlook unavailable — too many remaining scenarios to evaluate.";
+    } else if (bestFinish == null || worstFinish == null) {
+      outlook = "unavailable";
       explanation = "Insufficient data to determine playoff outlook.";
     } else if (worstFinish <= 4) {
       // Even in the worst case, the team finishes top four.
@@ -367,14 +421,17 @@ export function outlookLabel(o: PlayoffOutlook): string {
       return "0% · Eliminated";
     case "contention":
       return "In contention";
+    case "unavailable":
+      return "Unavailable";
   }
 }
 
 /** Convenience: tone for the badge component. */
 export function outlookTone(
   o: PlayoffOutlook,
-): "qualified" | "eliminated" | "position" {
+): "qualified" | "eliminated" | "position" | "neutral" {
   if (o === "clinched") return "qualified";
   if (o === "eliminated") return "eliminated";
+  if (o === "unavailable") return "neutral";
   return "position";
 }
