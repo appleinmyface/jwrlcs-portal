@@ -12,18 +12,46 @@ import { Link } from "react-router-dom";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { usePlayoffs } from "@/lib/usePlayoffs";
 import { sortedGroup } from "@/lib/league/playoffSelectors";
+import { computeGroupOutlook } from "@/lib/league/playoffOutlook";
+import type { GroupOutlookResult, TeamOutlook } from "@/lib/league/playoffOutlook";
 import { GroupStandingsTable } from "@/components/public/GroupStandingsTable";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
 import { Swords } from "lucide-react";
+import { useMemo } from "react";
 
 export default function Standings() {
   const { snapshot, indexes, usingCsv } = usePublicSnapshot();
   const seasonId = snapshot?.selectedSeasonId ?? null;
   const { standings, isLoading, isStandingsError, standingsError, matches } =
     usePlayoffs(seasonId);
+
+  const groupA = standings ? sortedGroup(standings, "A") : [];
+  const groupB = standings ? sortedGroup(standings, "B") : [];
+  const hasOfficialBracket = matches.length > 0;
+  const noMatches = standings ? standings.source_match_count === 0 : true;
+  // Snapshot matches (regular-season + playoff) feed recent-form, group
+  // completion, and the outlook engine; the playoff-only `matches` above is
+  // used only to detect an official bracket.
+  const seasonMatches = snapshot?.matches ?? [];
+
+  // Compute playoff outlook once per data change, shared across desktop/mobile.
+  const outlookA = useMemo(
+    () =>
+      standings && indexes
+        ? computeGroupOutlook("A", groupA, seasonMatches, indexes)
+        : null,
+    [standings, indexes, groupA, seasonMatches],
+  );
+  const outlookB = useMemo(
+    () =>
+      standings && indexes
+        ? computeGroupOutlook("B", groupB, seasonMatches, indexes)
+        : null,
+    [standings, indexes, groupB, seasonMatches],
+  );
 
   if (usingCsv)
     return (
@@ -39,15 +67,6 @@ export default function Standings() {
     );
   if (!standings || !indexes)
     return <EmptyState title="No standings available." />;
-
-  const groupA = sortedGroup(standings, "A");
-  const groupB = sortedGroup(standings, "B");
-  const hasOfficialBracket = matches.length > 0;
-  const noMatches = standings.source_match_count === 0;
-  // Snapshot matches (regular-season + playoff) feed recent-form and group
-  // completion; the playoff-only `matches` above is used only to detect an
-  // official bracket. Use the snapshot's PubMatch[] for the standings table.
-  const seasonMatches = snapshot?.matches ?? [];
 
   return (
     <div>
@@ -78,6 +97,7 @@ export default function Standings() {
             indexes={indexes}
             hasOfficialBracket={hasOfficialBracket}
             matches={seasonMatches}
+            outlook={outlookA}
           />
           {/* Group B — full width, stacked below Group A. */}
           <GroupStandingsTable
@@ -86,6 +106,7 @@ export default function Standings() {
             indexes={indexes}
             hasOfficialBracket={hasOfficialBracket}
             matches={seasonMatches}
+            outlook={outlookB}
           />
           <p className="text-center text-xs text-muted">
             {hasOfficialBracket

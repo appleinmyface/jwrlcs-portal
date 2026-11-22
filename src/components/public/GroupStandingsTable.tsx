@@ -31,6 +31,10 @@ import {
 import ResponsiveTeamIdentity from "@/components/public/ResponsiveTeamIdentity";
 import StandingsQualificationBadge from "@/components/public/StandingsQualificationBadge";
 import MobileStandingCard from "@/components/public/MobileStandingCard";
+import type {
+  GroupOutlookResult,
+  TeamOutlook,
+} from "@/lib/league/playoffOutlook";
 import {
   qualificationForRank,
   recentFormForTeam,
@@ -49,6 +53,16 @@ export interface GroupStandingsTableProps {
   hasOfficialBracket: boolean;
   /** Completed matches for the selected season (for form + completion). */
   matches?: PubMatch[];
+  /** Calculated playoff outlook (from the engine). Shared desktop + mobile. */
+  outlook?: GroupOutlookResult | null;
+}
+
+/** Build a season-team-id → TeamOutlook lookup map from the engine result. */
+function outlookByTeam(
+  result: GroupOutlookResult | null | undefined,
+): Map<string, TeamOutlook> {
+  if (!result) return new Map();
+  return new Map(result.teams.map((t) => [t.seasonTeamId, t]));
 }
 
 export function GroupStandingsTable({
@@ -57,7 +71,9 @@ export function GroupStandingsTable({
   indexes,
   hasOfficialBracket,
   matches = [],
+  outlook,
 }: GroupStandingsTableProps) {
+  const outlookMap = outlookByTeam(outlook);
   const isMobile = useIsMobile();
   if (standings.length === 0) {
     return (
@@ -185,7 +201,7 @@ export function GroupStandingsTable({
                   scope="col"
                   className="px-3 py-2.5 text-center font-semibold"
                 >
-                  Status
+                  Playoff outlook
                 </th>
               </tr>
             </thead>
@@ -208,6 +224,7 @@ export function GroupStandingsTable({
                 const info = qualificationForRank(rank, groupComplete);
                 const form = recentFormForTeam(s.season_team_id, matches);
                 const showCutoff = rank === 4 && standings.length > 4;
+                const teamOutlook = outlookMap.get(s.season_team_id);
 
                 return (
                   <StandingRow
@@ -223,6 +240,8 @@ export function GroupStandingsTable({
                     info={info}
                     form={form}
                     showCutoff={showCutoff}
+                    outlook={teamOutlook?.outlook ?? undefined}
+                    outlookReason={teamOutlook?.explanation}
                   />
                 );
               })}
@@ -249,6 +268,7 @@ export function GroupStandingsTable({
         <ul className="divide-y divide-border/50">
           {standings.map((s, i) => {
             const rank = i + 1;
+            const teamOutlook = outlookMap.get(s.season_team_id);
             return (
               <li key={s.season_team_id}>
                 <MobileStandingCard
@@ -257,6 +277,8 @@ export function GroupStandingsTable({
                   indexes={indexes}
                   matches={matches}
                   groupComplete={groupComplete}
+                  outlook={teamOutlook?.outlook ?? undefined}
+                  outlookReason={teamOutlook?.explanation}
                 />
                 {rank === 4 && standings.length > 4 && (
                   <CutoffDivider compact />
@@ -282,6 +304,8 @@ function StandingRow({
   info,
   form,
   showCutoff,
+  outlook,
+  outlookReason,
 }: {
   standing: GroupStanding;
   rank: number;
@@ -294,6 +318,8 @@ function StandingRow({
   info: ReturnType<typeof qualificationForRank>;
   form: ReturnType<typeof recentFormForTeam>;
   showCutoff: boolean;
+  outlook?: import("@/lib/league/playoffOutlook").PlayoffOutlook;
+  outlookReason?: string;
 }) {
   return (
     <>
@@ -348,7 +374,11 @@ function StandingRow({
           <FormStrip form={form} />
         </td>
         <td className="px-3 py-2.5 text-center">
-          <StandingsQualificationBadge info={info} />
+          <StandingsQualificationBadge
+            info={info}
+            outlook={outlook}
+            outlookReason={outlookReason}
+          />
         </td>
       </tr>
       {showCutoff && (

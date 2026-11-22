@@ -14,6 +14,7 @@ import type {
   SnapshotIndexes,
   PubMatch,
 } from "@/lib/supabase/publicSnapshotTypes";
+import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
 import {
   teamNameForSeasonTeam,
   teamAbbrevForSeasonTeam,
@@ -38,6 +39,10 @@ interface Props {
   indexes: SnapshotIndexes;
   matches: PubMatch[];
   groupComplete: boolean;
+  /** Calculated playoff outlook from the engine. */
+  outlook?: PlayoffOutlook;
+  /** Optional explanation (used for the unavailable state). */
+  outlookReason?: string;
 }
 
 export default function MobileStandingCard({
@@ -46,6 +51,8 @@ export default function MobileStandingCard({
   indexes,
   matches,
   groupComplete,
+  outlook,
+  outlookReason,
 }: Props) {
   const [open, setOpen] = useState(false);
   const name = teamNameForSeasonTeam(standing.season_team_id, indexes);
@@ -101,7 +108,18 @@ export default function MobileStandingCard({
             {standing.game_wins}-{standing.game_losses}
           </span>
         </div>
-        <StandingsQualificationBadge info={info} />
+        <div className="flex flex-col items-end gap-1">
+          <StandingsQualificationBadge
+            info={info}
+            outlook={outlook}
+            outlookReason={outlookReason}
+          />
+          {outlook === "unavailable" && outlookReason && (
+            <span className="max-w-[12rem] text-right text-[10px] leading-tight text-muted">
+              {outlookReason}
+            </span>
+          )}
+        </div>
       </div>
 
       {open && (
