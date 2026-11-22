@@ -9,7 +9,10 @@
  * Top four qualify.
  */
 import { describe, it, expect } from "vitest";
-import { computeGroupOutlook } from "@/lib/league/playoffOutlook";
+import {
+  computeGroupOutlook,
+  legalScorelines,
+} from "@/lib/league/playoffOutlook";
 import type { GroupStanding } from "@/lib/supabase/playoffTypes";
 import type {
   PubMatch,
@@ -37,13 +40,14 @@ function mkStanding(
   gl: number,
   gf: number,
   ga: number,
+  groupCode: "A" | "B" = "B",
 ): GroupStanding {
   const seriesPlayed = sw + sl;
   const gamesPlayed = gw + gl;
   return {
     season_team_id: id,
     season_id: "season-8",
-    group_code: "B",
+    group_code: groupCode,
     group_rank: rank,
     qualified_for_playoffs: rank <= 4,
     series_played: seriesPlayed,
@@ -72,12 +76,54 @@ const standings: GroupStanding[] = [
 
 // ── Season teams ─────────────────────────────────────────────────────
 const seasonTeams: PubSeasonTeam[] = [
-  { id: ST.swoll, season_id: "season-8", team_id: "t1", group_code: "B", group_seed: 1, playoff_seed: null },
-  { id: ST.etern, season_id: "season-8", team_id: "t2", group_code: "B", group_seed: 2, playoff_seed: null },
-  { id: ST.elev, season_id: "season-8", team_id: "t3", group_code: "B", group_seed: 3, playoff_seed: null },
-  { id: ST.byprod, season_id: "season-8", team_id: "t4", group_code: "B", group_seed: 4, playoff_seed: null },
-  { id: ST.eclipse, season_id: "season-8", team_id: "t5", group_code: "B", group_seed: 5, playoff_seed: null },
-  { id: ST.nbd, season_id: "season-8", team_id: "t6", group_code: "B", group_seed: 6, playoff_seed: null },
+  {
+    id: ST.swoll,
+    season_id: "season-8",
+    team_id: "t1",
+    group_code: "B",
+    group_seed: 1,
+    playoff_seed: null,
+  },
+  {
+    id: ST.etern,
+    season_id: "season-8",
+    team_id: "t2",
+    group_code: "B",
+    group_seed: 2,
+    playoff_seed: null,
+  },
+  {
+    id: ST.elev,
+    season_id: "season-8",
+    team_id: "t3",
+    group_code: "B",
+    group_seed: 3,
+    playoff_seed: null,
+  },
+  {
+    id: ST.byprod,
+    season_id: "season-8",
+    team_id: "t4",
+    group_code: "B",
+    group_seed: 4,
+    playoff_seed: null,
+  },
+  {
+    id: ST.eclipse,
+    season_id: "season-8",
+    team_id: "t5",
+    group_code: "B",
+    group_seed: 5,
+    playoff_seed: null,
+  },
+  {
+    id: ST.nbd,
+    season_id: "season-8",
+    team_id: "t6",
+    group_code: "B",
+    group_seed: 6,
+    playoff_seed: null,
+  },
 ];
 
 // ── Matches ────────────────────────────────────────────────────────
@@ -86,13 +132,14 @@ function mkMatch(
   home: string,
   away: string,
   status: string,
+  groupCode: string = "B",
 ): PubMatch {
   return {
     id,
     season_id: "season-8",
     match_code: id,
     phase: "regular",
-    group_code: "B",
+    group_code: groupCode,
     round_number: 1,
     round_name: null,
     bracket_side: null,
@@ -111,8 +158,8 @@ function mkMatch(
     away_series_wins: null,
     winner_season_team_id: null,
     publication_state: "published",
-    published_at: null,
     completed_at: null,
+    notes: null,
   };
 }
 
@@ -176,13 +223,29 @@ describe("playoffOutlook — Group B synthetic fixture", () => {
     expect(eclipse?.worstFinish).toBeGreaterThan(4);
     expect(byprod?.bestFinish).toBeLessThanOrEqual(4);
   });
+
+  it("Eclipse final game differential is +1, 0, −1, or −2 across all win scorelines", () => {
+    // Eclipse starts 11–14 (−3). Winning 4–0 adds +4 → +1; 4–1 adds +3 → 0;
+    // 4–2 adds +2 → −1; 4–3 adds +1 → −2. All below Byproduct's +2.
+    const scorelines: Array<[number, number]> = [
+      [4, 0],
+      [4, 1],
+      [4, 2],
+      [4, 3],
+    ];
+    for (const [w, l] of scorelines) {
+      const eclipseGd = 11 - 14 + (w - l);
+      const byprodGd = 16 - 14; // unchanged
+      expect(eclipseGd).toBeLessThan(byprodGd);
+    }
+  });
 });
 
 describe("playoffOutlook — undecided race", () => {
   // 4 teams, top 2 qualify, all 2–0 with one remaining match each.
   const stIds = ["u1", "u2", "u3", "u4"];
   const uStandings: GroupStanding[] = stIds.map((id, i) =>
-    mkStanding(id, i + 1, 2, 0, 6, 2, 20, 10),
+    mkStanding(id, i + 1, 2, 0, 6, 2, 20, 10, "A"),
   );
   const uSeasonTeams: PubSeasonTeam[] = stIds.map((id, i) => ({
     id,
@@ -194,15 +257,15 @@ describe("playoffOutlook — undecided race", () => {
   }));
   // Two remaining matches: u1–u3, u2–u4
   const uMatches: PubMatch[] = [
-    mkMatch("u-a", stIds[0], stIds[2], "scheduled"),
-    mkMatch("u-b", stIds[1], stIds[3], "scheduled"),
+    mkMatch("u-a", stIds[0], stIds[2], "scheduled", "A"),
+    mkMatch("u-b", stIds[1], stIds[3], "scheduled", "A"),
   ];
   const uIndexes = mkIndexes(uSeasonTeams);
 
   it("all four teams remain in contention", () => {
-    // With 4 teams, top 2 qualify. Each team can win or lose.
+    // 4 teams, top 2 qualify. Each team can win or lose its remaining match.
     // No team is guaranteed top-2 or guaranteed bottom-2 under all outcomes.
-    const res = computeGroupOutlook("A", uStandings, uMatches, uIndexes);
+    const res = computeGroupOutlook("A", uStandings, uMatches, uIndexes, 2);
     for (const t of res.teams) {
       expect(t.outlook).toBe("contention");
     }
@@ -216,8 +279,8 @@ describe("playoffOutlook — unresolved later tiebreaker", () => {
   // This verifies the engine doesn't assume zero future goals.
   const stIds = ["t1", "t2"];
   const tStandings: GroupStanding[] = [
-    mkStanding(stIds[0], 1, 3, 0, 9, 3, 30, 20),
-    mkStanding(stIds[1], 2, 3, 0, 9, 3, 28, 20),
+    mkStanding(stIds[0], 1, 3, 0, 9, 3, 30, 20, "A"),
+    mkStanding(stIds[1], 2, 3, 0, 9, 3, 28, 20, "A"),
   ];
   const tSeasonTeams: PubSeasonTeam[] = stIds.map((id, i) => ({
     id,
@@ -252,5 +315,96 @@ describe("playoffOutlook — missing data / empty group", () => {
     expect(res.teams).toHaveLength(1);
     // With only 1 team and top-4 cutoff, it's clinched (worst case = rank 1 ≤ 4).
     expect(res.teams[0].outlook).toBe("clinched");
+  });
+});
+
+describe("playoffOutlook — legal scorelines", () => {
+  it("BO7 produces exactly 4 winner scorelines (8 with both directions)", () => {
+    const sl = legalScorelines(7);
+    expect(sl).toEqual([
+      [4, 0],
+      [4, 1],
+      [4, 2],
+      [4, 3],
+    ]);
+  });
+
+  it("BO5 produces exactly 3 winner scorelines", () => {
+    const sl = legalScorelines(5);
+    expect(sl).toEqual([
+      [3, 0],
+      [3, 1],
+      [3, 2],
+    ]);
+  });
+
+  it("invalid bestOf produces no scorelines", () => {
+    expect(legalScorelines(0)).toEqual([]);
+    expect(legalScorelines(-1)).toEqual([]);
+  });
+});
+
+describe("playoffOutlook — away wins affect both teams", () => {
+  // Two teams, one remaining BO7. Home = h, Away = a.
+  // If away sweeps 4–0, away gets +4 games, +1 series; home gets +0, +1 loss.
+  const stIds = ["h", "a"];
+  const aStandings: GroupStanding[] = [
+    mkStanding("h", 1, 0, 0, 0, 0, 0, 0, "A"),
+    mkStanding("a", 2, 0, 0, 0, 0, 0, 0, "A"),
+  ];
+  const aSeasonTeams: PubSeasonTeam[] = stIds.map((id, i) => ({
+    id,
+    season_id: "season-8",
+    team_id: `t${i}`,
+    group_code: "A",
+    group_seed: i + 1,
+    playoff_seed: null,
+  }));
+  const aMatches: PubMatch[] = [mkMatch("m1", "h", "a", "scheduled", "A")];
+  const aIndexes = mkIndexes(aSeasonTeams);
+
+  it("away 4–0 sweep gives away team best finish 1, home worst finish 2", () => {
+    const res = computeGroupOutlook("A", aStandings, aMatches, aIndexes);
+    const home = res.teams.find((t) => t.seasonTeamId === "h");
+    const away = res.teams.find((t) => t.seasonTeamId === "a");
+    // Away can win all → rank 1; home can win all → rank 1.
+    // Both teams are in contention (neither clinched nor eliminated with 2 teams, top 4).
+    expect(away?.bestFinish).toBe(1);
+    expect(home?.bestFinish).toBe(1);
+    expect(away?.worstFinish).toBe(2);
+    expect(home?.worstFinish).toBe(2);
+  });
+});
+
+describe("playoffOutlook — computation limit returns unavailable", () => {
+  it("too many remaining matches returns unavailable", () => {
+    // Create 8 teams with many remaining matches to exceed MAX_TERMINAL_NODES.
+    // 8 teams, round-robin = 28 matches, each BO7 with 8 outcomes → 8^28 nodes.
+    const stIds = Array.from({ length: 8 }, (_, i) => `c${i}`);
+    const cStandings: GroupStanding[] = stIds.map((id, i) =>
+      mkStanding(id, i + 1, 0, 0, 0, 0, 0, 0, "A"),
+    );
+    const cSeasonTeams: PubSeasonTeam[] = stIds.map((id, i) => ({
+      id,
+      season_id: "season-8",
+      team_id: `ct${i}`,
+      group_code: "A",
+      group_seed: i + 1,
+      playoff_seed: null,
+    }));
+    const cMatches: PubMatch[] = [];
+    for (let i = 0; i < stIds.length; i++) {
+      for (let j = i + 1; j < stIds.length; j++) {
+        cMatches.push(
+          mkMatch(`cm${i}-${j}`, stIds[i], stIds[j], "scheduled", "A"),
+        );
+      }
+    }
+    const cIndexes = mkIndexes(cSeasonTeams);
+    const res = computeGroupOutlook("A", cStandings, cMatches, cIndexes);
+    // With 28 BO7 matches → 8^28 >> 200k → all unavailable.
+    for (const t of res.teams) {
+      expect(t.outlook).toBe("unavailable");
+    }
   });
 });

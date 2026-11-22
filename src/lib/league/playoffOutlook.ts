@@ -35,7 +35,8 @@ import type {
 } from "@/lib/supabase/publicSnapshotTypes";
 
 /** Playoff qualification status for a single team. */
-export type PlayoffOutlook = "clinched" | "eliminated" | "contention" | "unavailable";
+export type PlayoffOutlook =
+  "clinched" | "eliminated" | "contention" | "unavailable";
 
 export interface TeamOutlook {
   seasonTeamId: string;
@@ -76,18 +77,12 @@ interface TeamState {
  * and winnerGames >= winsNeeded. Both home-win and away-win directions are
  * handled by the caller, which assigns winner/loser to home/away as needed.
  */
-function legalScorelines(bestOf: number): Array<[number, number]> {
-  const winsNeeded = Math.ceil(bestOf / 2);
+export function legalScorelines(bestOf: number): Array<[number, number]> {
+  if (bestOf < 1) return []; // Invalid format → no legal outcomes.
+  const winsNeeded = Math.floor(bestOf / 2) + 1;
   const out: Array<[number, number]> = [];
-  for (let w = winsNeeded; w <= bestOf; w++) {
-    for (let l = 0; l < winsNeeded; l++) {
-      // A series ends when the winner reaches winsNeeded wins, so the
-      // winner has exactly winsNeeded..bestOf wins and the loser has
-      // 0..winsNeeded-1 losses.
-      if (w + l <= bestOf) {
-        out.push([w, l]);
-      }
-    }
+  for (let losingWins = 0; losingWins < winsNeeded; losingWins++) {
+    out.push([winsNeeded, losingWins]);
   }
   return out;
 }
@@ -171,10 +166,7 @@ function compareStates(a: TeamState, b: TeamState): number {
  * Compute a team's rank (1-based) within a set of states.
  * Rank = number of teams strictly ahead + 1. Ties share the same rank.
  */
-function rankOf(
-  states: Map<string, TeamState>,
-  targetId: string,
-): number {
+function rankOf(states: Map<string, TeamState>, targetId: string): number {
   const target = states.get(targetId);
   if (!target) return states.size;
   let ahead = 0;
@@ -326,6 +318,7 @@ export function computeGroupOutlook(
   standings: GroupStanding[],
   allMatches: PubMatch[],
   indexes: SnapshotIndexes,
+  qualifyCount: number = 4,
 ): GroupOutlookResult {
   const teamIds = new Set(standings.map((s) => s.season_team_id));
 
@@ -347,14 +340,7 @@ export function computeGroupOutlook(
   }
 
   const counter = { count: 0 };
-  const completed = enumerate(
-    remaining,
-    0,
-    states,
-    best,
-    worst,
-    counter,
-  );
+  const completed = enumerate(remaining, 0, states, best, worst, counter);
 
   const teams: TeamOutlook[] = standings.map((s) => {
     const id = s.season_team_id;
@@ -377,20 +363,20 @@ export function computeGroupOutlook(
     } else if (bestFinish == null || worstFinish == null) {
       outlook = "unavailable";
       explanation = "Insufficient data to determine playoff outlook.";
-    } else if (worstFinish <= 4) {
-      // Even in the worst case, the team finishes top four.
+    } else if (worstFinish <= qualifyCount) {
+      // Even in the worst case, the team finishes in a qualifying position.
       outlook = "clinched";
       explanation =
         remaining.length === 0
           ? "Clinched playoffs — group stage complete."
           : "Clinched playoffs — qualifies under every remaining outcome.";
-    } else if (bestFinish > 4) {
-      // Even in the best case, the team cannot reach top four.
+    } else if (bestFinish > qualifyCount) {
+      // Even in the best case, the team cannot reach a qualifying position.
       outlook = "eliminated";
       explanation =
         remaining.length === 0
           ? "Eliminated — group stage complete."
-          : "Eliminated — cannot reach the top four under any remaining outcome.";
+          : "Eliminated — cannot reach a qualifying position under any remaining outcome.";
     } else {
       outlook = "contention";
       explanation =
