@@ -248,13 +248,67 @@ describe("playoffOutlook — position uncertainty and computation limits", () =>
   }
 
   it("goal-decided ordering suppresses exact reachable positions but keeps bounds", () => {
-    // Three teams. g1 and g2 are tied through game win percentage; their
-    // relative order is decided only by goal differential (g1 +10, g2 +8).
-    // g1 has a remaining match vs g3 (a competitive team). g1 could win or
-    // lose, changing its game totals — but goals aren't modeled in future
-    // games, so the goal-differential gap between g1 and g2 is fixed.
-    // However, g1's position relative to g2 is goal-decided and g1 has
-    // remaining matches, so exact positions are suppressed.
+    // Four teams. g1 and g2 are tied through criteria 1-4 (series win %,
+    // series wins, game differential, game win %). Their relative order is
+    // decided only by goal differential (g1 +10, g2 +8). BOTH g1 and g2 have
+    // remaining matches (g1 vs g3, g2 vs g4), so when both win with the same
+    // scoreline they remain tied through criteria 1-4 and the order falls to
+    // goal differential — but future goal totals are unknown, so exact
+    // positions are suppressed.
+    //
+    // A 3-team fixture (g1 vs g3 only, g2 idle) is insufficient: the series
+    // result changes g1's series-wins count, breaking the g1/g2 tie at
+    // criterion 2 (series wins) before goal differential (criterion 5) is
+    // ever consulted. The order is then never goal-decided, so no
+    // uncertainty is produced — that is correct engine behavior, not a
+    // defect.
+    const ids = ["g1", "g2", "g3", "g4"];
+    const gStandings: GroupStanding[] = [
+      mkStanding(ids[0], 1, 2, 2, 8, 8, 30, 20, "A"),
+      mkStanding(ids[1], 2, 2, 2, 8, 8, 28, 20, "A"),
+      mkStanding(ids[2], 3, 2, 2, 8, 8, 25, 25, "A"),
+      mkStanding(ids[3], 4, 2, 2, 8, 8, 25, 25, "A"),
+    ];
+    const gSeasonTeams: PubSeasonTeam[] = ids.map((id, i) => ({
+      id,
+      season_id: SEASON_ID,
+      team_id: `gt${i}`,
+      group_code: "A",
+      group_seed: i + 1,
+      playoff_seed: null,
+    }));
+    const gMatches: PubMatch[] = [
+      mkMatch("gm1", ids[0], ids[2], "A"),
+      mkMatch("gm2", ids[1], ids[3], "A"),
+    ];
+    const res = computeGroupOutlook(
+      "A",
+      gStandings,
+      gMatches,
+      mkIndexesFor(gSeasonTeams),
+    );
+    const g1 = res.teams.find((t) => t.seasonTeamId === ids[0])!;
+    const g2 = res.teams.find((t) => t.seasonTeamId === ids[1])!;
+    // g1 and g2 are ordered by goal differential in scenarios where both win
+    // with the same scoreline; both have remaining matches so future goal
+    // totals are unknown → exact positions suppressed.
+    expect(g1.reachablePositions).toBeNull();
+    expect(g1.positionUncertainty).toMatch(/goal-based tiebreakers/i);
+    expect(g1.positionLocked).toBe(false);
+    expect(g2.reachablePositions).toBeNull();
+    expect(g2.positionUncertainty).toMatch(/goal-based tiebreakers/i);
+    expect(g2.positionLocked).toBe(false);
+    // Conservative bounds remain available.
+    expect(g1.bestFinish).toBeGreaterThan(0);
+    expect(g1.worstFinish).toBeGreaterThan(0);
+  });
+
+  it("earlier ranking criteria settle the order without goal uncertainty", () => {
+    // Same 3-team shape that was previously misused: g1 vs g3 remaining, g2
+    // idle. g1 and g2 start tied at 2-2 series. The series result changes
+    // g1's series-wins count (criterion 2), which resolves the tie BEFORE
+    // goal differential (criterion 5) is consulted. The order is never
+    // goal-decided, so exact positions are published without uncertainty.
     const ids = ["g1", "g2", "g3"];
     const gStandings: GroupStanding[] = [
       mkStanding(ids[0], 1, 2, 2, 8, 8, 30, 20, "A"),
@@ -277,18 +331,11 @@ describe("playoffOutlook — position uncertainty and computation limits", () =>
       mkIndexesFor(gSeasonTeams),
     );
     const g1 = res.teams.find((t) => t.seasonTeamId === ids[0])!;
-    const g2 = res.teams.find((t) => t.seasonTeamId === ids[1])!;
-    // g1 and g2 are ordered by goal differential; g1 has remaining matches
-    // so future goal totals are unknown → exact positions suppressed.
-    expect(g1.reachablePositions).toBeNull();
-    expect(g1.positionUncertainty).toMatch(/goal-based tiebreakers/i);
+    // g1 wins → 3 series wins (ahead of g2's 2); g1 loses → 2 series wins
+    // (behind g2's 2, since g2 has fewer losses). Series wins decides.
+    expect(g1.reachablePositions).toEqual([1, 3]);
+    expect(g1.positionUncertainty).toBeNull();
     expect(g1.positionLocked).toBe(false);
-    expect(g2.reachablePositions).toBeNull();
-    expect(g2.positionUncertainty).toMatch(/goal-based tiebreakers/i);
-    expect(g2.positionLocked).toBe(false);
-    // Conservative bounds remain available.
-    expect(g1.bestFinish).toBeGreaterThan(0);
-    expect(g1.worstFinish).toBeGreaterThan(0);
   });
 
   it("computation limit yields unavailable outlook without exact positions", () => {
