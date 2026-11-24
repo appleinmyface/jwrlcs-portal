@@ -2,65 +2,144 @@
  * "How your position can change" explanation generator.
  *
  * Derives concise, data-backed explanations from the playoff-outlook engine's
- * enumerated position paths. Never uses team strength, current position, or
+ * collapsed position paths. Never uses team strength, current position, or
  * hardcoded team-specific rules — every condition comes from a calculated
  * outcome set.
+ *
+ * Each kept match is formatted as an OR-list of its observed outcomes (the
+ * outcomes that produced this finish). The generated condition is sound:
+ * every legal completion consistent with the kept conditions produces the
+ * stated position, because omitted matches varied freely without changing the
+ * finish.
+ *
+ * Scorelines are formatted from the named team's perspective: if the team
+ * won, "beat Opponent 4–2"; if it lost, "lost to Opponent 2–4". Other teams'
+ * results are phrased from the winner's perspective.
  */
-import type { PositionPath } from "@/lib/league/playoffOutlook";
+import type {
+  CollapsedPath,
+  SeriesOutcome,
+} from "@/lib/league/playoffOutlook";
 
 /** One explanation for how a team reaches a specific group finish. */
 export interface PositionPathExplanation {
   position: number;
-  /** The team's own series result, e.g. "beat Eternity 4–0". Empty if idle. */
+  /** The team's own series result(s), e.g. "beat Eternity 4–0 or 4–1". Empty if idle. */
   ownResult: string;
   /** Other series results required, e.g. "Eternity beats Swoll 4–2". */
   otherResults: string[];
 }
 
 /** Ordinal suffix for a 1-based position number. */
-function ordinalSuffix(n: number): string {
+export function ordinalSuffix(n: number): string {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
 /**
+ * Format a single series outcome from a given team's perspective.
+ *
+ * @param o The series outcome (recorded from the winner's perspective).
+ * @param perspectiveTeamId The team whose viewpoint to use.
+ * @param nameFor season-team-id → display name resolver.
+ * @returns "beat Opp 4–2", "lost to Opp 2–4", or null if the team is not a
+ * participant.
+ */
+function formatOutcomeFromPerspective(
+  o: SeriesOutcome,
+  perspectiveTeamId: string,
+  nameFor: (seasonTeamId: string) => string,
+): string | null {
+  const oppName = nameFor(o.opponentId);
+  if (o.teamId === perspectiveTeamId) {
+    // The perspective team is the recorded winner.
+    return o.won
+      ? `beat ${oppName} ${o.teamGames}–${o.opponentGames}`
+      : `lost to ${oppName} ${o.teamGames}–${o.opponentGames}`;
+  }
+  if (o.opponentId === perspectiveTeamId) {
+    // The perspective team is the recorded loser — invert the scoreline.
+    return o.won
+      ? `lost to ${nameFor(o.teamId)} ${o.opponentGames}–${o.teamGames}`
+      : `beat ${nameFor(o.teamId)} ${o.opponentGames}–${o.teamGames}`;
+  }
+  return null;
+}
+
+/**
+ * Format another team's series result from the winner's perspective.
+ * e.g. "Eternity beats Swoll 4–2" or "Eternity loses to Swoll 2–4".
+ */
+function formatOtherOutcome(
+  o: SeriesOutcome,
+  nameFor: (seasonTeamId: string) => string,
+): string {
+  const subjectName = nameFor(o.teamId);
+  const oppName = nameFor(o.opponentId);
+  return o.won
+    ? `${subjectName} beats ${oppName} ${o.teamGames}–${o.opponentGames}`
+    : `${subjectName} loses to ${oppName} ${o.teamGames}–${o.opponentGames}`;
+}
+
+/** Join a list of phrases with "or". */
+function orJoin(items: string[]): string {
+  if (items.length === 0) return "";
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} or ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
+/**
+ * Format one match's outcome set from the perspective team's viewpoint.
+ * Groups outcomes into "beat Opp X–Y" / "lost to Opp X–Y" alternatives.
+ */
+function formatMatchFromPerspective(
+  outcomes: SeriesOutcome[],
+  perspectiveTeamId: string,
+  nameFor: (seasonTeamId: string) => string,
+): string | null {
+  const own = outcomes
+    .map((o) => formatOutcomeFromPerspective(o, perspectiveTeamId, nameFor))
+    .filter((s): s is string => s != null);
+  if (own.length > 0) return orJoin(own);
+  return null;
+}
+
+/** Format one match's outcome set from the winner's perspective (other teams). */
+function formatMatchAsOther(
+  outcomes: SeriesOutcome[],
+  nameFor: (seasonTeamId: string) => string,
+): string {
+  return orJoin(outcomes.map((o) => formatOtherOutcome(o, nameFor)));
+}
+
+/**
  * Generate concise "how your position can change" explanations for each
- * reachable group finish. Derives conditions from the enumerated outcome
- * paths — never from team strength or current position.
+ * reachable group finish, from the named team's perspective.
  *
  * @param teamId The team whose perspective to explain.
- * @param paths The team's positionPaths (null → returns null).
+ * @param collapsedPaths The team's collapsedPaths (null → returns null).
  * @param nameFor A function resolving season-team-id → display name.
  * @returns One explanation per reachable position, or null when unavailable.
  */
 export function generatePositionPathExplanations(
   teamId: string,
-  paths: PositionPath[] | null,
+  collapsedPaths: CollapsedPath[] | null,
   nameFor: (seasonTeamId: string) => string,
 ): PositionPathExplanation[] | null {
-  if (!paths || paths.length === 0) return null;
+  if (!collapsedPaths || collapsedPaths.length === 0) return null;
 
-  return paths.map((path) => {
+  return collapsedPaths.map((path) => {
     const own: string[] = [];
     const others: string[] = [];
 
-    for (const o of path.outcomes) {
-      const oppName = nameFor(o.opponentId);
-      const scoreline = `${o.teamGames}–${o.opponentGames}`;
-      if (o.teamId === teamId) {
-        own.push(
-          o.won
-            ? `beat ${oppName} ${scoreline}`
-            : `lost to ${oppName} ${scoreline}`,
-        );
+    for (const outcomes of path.conditions.values()) {
+      const ownText = formatMatchFromPerspective(outcomes, teamId, nameFor);
+      if (ownText) {
+        own.push(ownText);
       } else {
-        const subjectName = nameFor(o.teamId);
-        others.push(
-          o.won
-            ? `${subjectName} beats ${oppName} ${scoreline}`
-            : `${subjectName} loses to ${oppName} ${scoreline}`,
-        );
+        others.push(formatMatchAsOther(outcomes, nameFor));
       }
     }
 

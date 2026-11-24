@@ -358,7 +358,7 @@ function PositionPathsExplanation({
   }
 
   // Unavailable — show the reason rather than fabricating a path.
-  if (!outlook.positionPaths || outlook.positionPaths.length === 0) {
+  if (!outlook.collapsedPaths || outlook.collapsedPaths.length === 0) {
     if (outlook.positionUncertainty) {
       return (
         <p className="mt-1 text-[11px] text-muted">
@@ -371,7 +371,7 @@ function PositionPathsExplanation({
 
   const explanations = generatePositionPathExplanations(
     outlook.seasonTeamId,
-    outlook.positionPaths,
+    outlook.collapsedPaths,
     (id) => teamNameForSeasonTeam(id, indexes),
   );
 

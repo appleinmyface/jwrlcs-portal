@@ -33,6 +33,7 @@ import type {
   PubSeasonTeam,
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
+import { buildCollapsedPaths } from "@/lib/league/playoffOutlookCollapse";
 
 /** Playoff qualification status for a single team. */
 export type PlayoffOutlook =
@@ -69,6 +70,22 @@ export interface PositionPath {
   outcomes: SeriesOutcome[];
 }
 
+/**
+ * A collapsed, relevance-filtered path to a specific group finish. Each
+ * remaining match is reduced to the SET of outcomes observed across every
+ * terminal node that produced this finish. A match is omitted entirely when
+ * its observed set equals the full legal outcome set (every outcome of that
+ * match still yields the same position — the match is irrelevant). Conditions
+ * are keyed by match id so the generator can format them from the named
+ * team's perspective, expanding each match's outcome set into an OR-list.
+ */
+export interface CollapsedPath {
+  /** The group finish (1-based position) this path leads to. */
+  position: number;
+  /** matchId → the observed outcome set (from the winner's perspective). */
+  conditions: Map<string, SeriesOutcome[]>;
+}
+
 export interface TeamOutlook {
   seasonTeamId: string;
   outlook: PlayoffOutlook;
@@ -101,6 +118,14 @@ export interface TeamOutlook {
    * collapses these into scoreline conditions.
    */
   positionPaths: PositionPath[] | null;
+  /**
+   * Collapsed, relevance-filtered paths to each reachable group finish. Null
+   * when exact positions are unavailable. Each entry pairs a finish with the
+   * minimum necessary match conditions (matches whose result is irrelevant to
+   * that finish are omitted). Used by the "how your position can change"
+   * generator so it never lists a match that does not affect the finish.
+   */
+  collapsedPaths: CollapsedPath[] | null;
 }
 
 export interface GroupOutlookResult {
@@ -165,7 +190,7 @@ function buildTeamStates(
 }
 
 /** A remaining regular-season match to enumerate. */
-interface RemainingMatch {
+export interface RemainingMatch {
   matchId: string;
   homeId: string;
   awayId: string;
@@ -190,7 +215,7 @@ const MAX_TERMINAL_NODES = 200_000;
  * a team's position within a node depends on goal-based tiebreakers (future
  * goal totals are unknown), that team's position in this node is uncertain.
  */
-interface TerminalNode {
+export interface TerminalNode {
   /** seasonTeamId → observed 1-based position at this node. */
   positions: Map<string, number>;
   /** Team ids whose position at this node is goal-tiebreak uncertain. */
@@ -563,6 +588,16 @@ export function computeGroupOutlook(
             outcomes: teamPaths.get(pos) ?? [],
           }))
         : null;
+    // Collapsed, relevance-filtered paths: only matches that are necessary
+    // for each finish. Null when exact positions are unavailable.
+    const collapsedPaths = buildCollapsedPaths(
+      id,
+      reachablePositions,
+      nodes,
+      remaining,
+      completed,
+      isUncertain,
+    );
     const opponents: string[] = [];
     for (const m of remaining) {
       if (m.homeId === id) opponents.push(m.awayId);
@@ -613,6 +648,7 @@ export function computeGroupOutlook(
       remainingOpponents: opponents,
       explanation,
       positionPaths,
+      collapsedPaths,
     };
   });
 
