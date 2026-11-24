@@ -24,6 +24,7 @@ import type {
 } from "@/lib/league/playoffOutlook";
 import { GroupStandingsTable } from "@/components/public/GroupStandingsTable";
 import PlayoffScenariosTab from "@/components/public/PlayoffScenariosTab";
+import StandingsRulesDisclosure from "@/components/public/StandingsRulesDisclosure";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
@@ -92,6 +93,8 @@ export default function Standings() {
           </Link>
         }
       />
+
+      <StandingsRulesDisclosure className="mb-4" />
 
       {noMatches && groupA.length === 0 && groupB.length === 0 ? (
         <EmptyState
