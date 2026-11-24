@@ -13,7 +13,10 @@ import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { usePlayoffs } from "@/lib/usePlayoffs";
 import { sortedGroup } from "@/lib/league/playoffSelectors";
 import { computeGroupOutlook } from "@/lib/league/playoffOutlook";
-import type { GroupOutlookResult, TeamOutlook } from "@/lib/league/playoffOutlook";
+import type {
+  GroupOutlookResult,
+  TeamOutlook,
+} from "@/lib/league/playoffOutlook";
 import { GroupStandingsTable } from "@/components/public/GroupStandingsTable";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";

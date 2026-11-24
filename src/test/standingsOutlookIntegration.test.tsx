@@ -18,7 +18,7 @@
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import {
   buildIndexes,
@@ -233,7 +233,10 @@ vi.mock("@/lib/usePlayoffs", () => ({
     invalidate: () => {},
   }),
   useInvalidatePlayoffAdjacent: () => () => {},
-  useGenerateBracket: () => ({ generate: () => Promise.resolve({}), isPending: false }),
+  useGenerateBracket: () => ({
+    generate: () => Promise.resolve({}),
+    isPending: false,
+  }),
   PLAYOFFS_KEY: "jwrlcs-playoffs",
   GROUP_STANDING_KEY: "jwrlcs-group-standings",
 }));
@@ -261,6 +264,23 @@ vi.mock("@/components/MobileNavigation", () => ({ default: () => null }));
 /* ── render helper ───────────────────────────────────────────────────── */
 import Standings from "@/pages/Standings";
 
+const byproductHref = `/teams/${ST.byprod}`;
+const eclipseHref = `/teams/${ST.eclipse}`;
+
+function getDesktopTeamRow(container: HTMLElement, href: string) {
+  const link = container.querySelector<HTMLAnchorElement>(
+    `table tbody a[href="${href}"]`,
+  );
+  if (!link) {
+    throw new Error(`Desktop team link not found: ${href}`);
+  }
+  const row = link.closest("tr");
+  if (!row) {
+    throw new Error(`Desktop standings row not found: ${href}`);
+  }
+  return row;
+}
+
 function renderStandings() {
   return render(
     <MemoryRouter>
@@ -276,31 +296,14 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
   });
 
   it("passes calculated outlooks to desktop badges (Byproduct clinched, Eclipse eliminated)", () => {
-    renderStandings();
+    const { container } = renderStandings();
 
-    // The desktop table renders a <table> with Group B rows. Scope to the
-    // Group B table so duplicate mobile content cannot interfere.
-    const groupBHeading = screen.getByRole("heading", { name: "Group B" });
-    const groupBCard = groupBHeading.closest(".surface-card")!;
-
-    // Byproduct row — clinched. Locate the row via its team-profile link
-    // href (the visible name is duplicated in an sr-only span and the
-    // accessible name includes the abbreviation).
-    const byprodLink = groupBCard.querySelector<HTMLAnchorElement>(
-      'a[href="/teams/st-byprod"]',
+    expect(getDesktopTeamRow(container, byproductHref)).toHaveTextContent(
+      /100%\s*·\s*Clinched playoffs/i,
     );
-    expect(byprodLink).toBeTruthy();
-    const byprodRow = byprodLink!.closest("tr")!;
-    expect(
-      within(byprodRow).getByText("100% · Clinched playoffs"),
-    ).toBeInTheDocument();
 
-    // Eclipse row — eliminated.
-    const eclipseLink = groupBCard.querySelector<HTMLAnchorElement>(
-      'a[href="/teams/st-eclipse"]',
+    expect(getDesktopTeamRow(container, eclipseHref)).toHaveTextContent(
+      /0%\s*·\s*Eliminated/i,
     );
-    expect(eclipseLink).toBeTruthy();
-    const eclipseRow = eclipseLink!.closest("tr")!;
-    expect(within(eclipseRow).getByText("0% · Eliminated")).toBeInTheDocument();
   });
 });
