@@ -313,7 +313,7 @@ function getScenarioCard(scope: HTMLElement, href: string) {
   if (!link) {
     throw new Error(`Scenario card team link not found: ${href}`);
   }
-  const card = link.closest('[data-scenario-card]');
+  const card = link.closest("[data-scenario-card]");
   if (!card) {
     throw new Error(`Scenario card not found for: ${href}`);
   }

@@ -205,7 +205,9 @@ function ScenarioCard({
                       {oppName}
                     </Link>
                   ) : (
-                    <span className="font-medium text-secondary">{oppName}</span>
+                    <span className="font-medium text-secondary">
+                      {oppName}
+                    </span>
                   )}{" "}
                   <span className="text-muted-foreground">
                     ({formatBestOf(r.bestOf)})
