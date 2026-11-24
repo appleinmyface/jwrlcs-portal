@@ -7,6 +7,11 @@
  * the rest of the portal. Top-four positions are labeled "Current Playoff
  * Position" before an official bracket exists, "Qualified" after. Every team
  * name and logo links to the existing team profile.
+ *
+ * Two tabs share the same selected season and calculated outlook results:
+ *  - "Standings" (default): the existing group tables + mobile cards.
+ *  - "Playoff Scenarios": one card per team with the engine's outlook,
+ *    remaining opponents/formats, and explanation.
  */
 import { Link } from "react-router-dom";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
@@ -18,6 +23,8 @@ import type {
   TeamOutlook,
 } from "@/lib/league/playoffOutlook";
 import { GroupStandingsTable } from "@/components/public/GroupStandingsTable";
+import PlayoffScenariosTab from "@/components/public/PlayoffScenariosTab";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -92,31 +99,82 @@ export default function Standings() {
           message="Group standings will populate once completed group-stage results are recorded."
         />
       ) : (
-        <div className="space-y-6">
-          {/* Group A — full width, stacked above Group B. */}
-          <GroupStandingsTable
-            groupCode="A"
-            standings={groupA}
-            indexes={indexes}
-            hasOfficialBracket={hasOfficialBracket}
-            matches={seasonMatches}
-            outlook={outlookA}
-          />
-          {/* Group B — full width, stacked below Group A. */}
-          <GroupStandingsTable
-            groupCode="B"
-            standings={groupB}
-            indexes={indexes}
-            hasOfficialBracket={hasOfficialBracket}
-            matches={seasonMatches}
-            outlook={outlookB}
-          />
-          <p className="text-center text-xs text-muted">
-            {hasOfficialBracket
-              ? "Top four teams per group have qualified for the playoffs."
-              : "Projected from current group standings. Seeds may change until the official playoff bracket is generated."}
-          </p>
-        </div>
+        <Tabs defaultValue="standings">
+          <TabsList aria-label="Standings views">
+            <TabsTrigger value="standings">Standings</TabsTrigger>
+            <TabsTrigger value="scenarios">Playoff Scenarios</TabsTrigger>
+          </TabsList>
+
+          {/* Standings tab — existing tables + mobile cards. */}
+          <TabsContent value="standings">
+            <div className="space-y-6">
+              {/* Group A — full width, stacked above Group B. */}
+              <GroupStandingsTable
+                groupCode="A"
+                standings={groupA}
+                indexes={indexes}
+                hasOfficialBracket={hasOfficialBracket}
+                matches={seasonMatches}
+                outlook={outlookA}
+              />
+              {/* Group B — full width, stacked below Group A. */}
+              <GroupStandingsTable
+                groupCode="B"
+                standings={groupB}
+                indexes={indexes}
+                hasOfficialBracket={hasOfficialBracket}
+                matches={seasonMatches}
+                outlook={outlookB}
+              />
+              <p className="text-center text-xs text-muted">
+                {hasOfficialBracket
+                  ? "Top four teams per group have qualified for the playoffs."
+                  : "Projected from current group standings. Seeds may change until the official playoff bracket is generated."}
+              </p>
+            </div>
+          </TabsContent>
+
+          {/* Playoff Scenarios tab — one card per team, reusing the same
+              calculated outlook results (no separate calculation). */}
+          <TabsContent value="scenarios">
+            <p className="mb-3 text-xs text-muted">
+              Clinching playoffs guarantees qualification; the final seed may
+              still change until the group stage is complete.
+            </p>
+            <div className="space-y-6">
+              <section aria-labelledby="scenarios-group-a">
+                <h3
+                  id="scenarios-group-a"
+                  className="text-display mb-2 text-base font-bold text-foreground"
+                >
+                  Group A
+                </h3>
+                <PlayoffScenariosTab
+                  groupCode="A"
+                  standings={groupA}
+                  indexes={indexes}
+                  outlook={outlookA}
+                  matches={seasonMatches}
+                />
+              </section>
+              <section aria-labelledby="scenarios-group-b">
+                <h3
+                  id="scenarios-group-b"
+                  className="text-display mb-2 text-base font-bold text-foreground"
+                >
+                  Group B
+                </h3>
+                <PlayoffScenariosTab
+                  groupCode="B"
+                  standings={groupB}
+                  indexes={indexes}
+                  outlook={outlookB}
+                  matches={seasonMatches}
+                />
+              </section>
+            </div>
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   );

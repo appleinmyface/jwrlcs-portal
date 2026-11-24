@@ -18,7 +18,7 @@
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen, within, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import {
   buildIndexes,
@@ -289,6 +289,37 @@ function renderStandings() {
   );
 }
 
+/** Render helper for tab interactions (fireEvent-based; user-event unavailable). */
+function renderStandingsWithUser() {
+  const utils = render(
+    <MemoryRouter>
+      <Standings />
+    </MemoryRouter>,
+  );
+  const clickTab = (name: string) => {
+    const tab = screen.getByRole("tab", { name });
+    if (!tab) throw new Error(`Tab not found: ${name}`);
+    fireEvent.click(tab);
+  };
+  return { clickTab, ...utils };
+}
+
+/**
+ * Locate a team's scenario card inside a group section by its team-profile
+ * link href (stable, unlike display names duplicated across cards).
+ */
+function getScenarioCard(scope: HTMLElement, href: string) {
+  const link = scope.querySelector<HTMLAnchorElement>(`a[href="${href}"]`);
+  if (!link) {
+    throw new Error(`Scenario card team link not found: ${href}`);
+  }
+  const card = link.closest('[data-scenario-card]');
+  if (!card) {
+    throw new Error(`Scenario card not found for: ${href}`);
+  }
+  return card as HTMLElement;
+}
+
 describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", () => {
   beforeEach(() => {
     // Force desktop rendering so the <table> path (not mobile cards) runs.
@@ -302,6 +333,42 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
       /100%\s*·\s*Clinched playoffs/i,
     );
 
+    expect(getDesktopTeamRow(container, eclipseHref)).toHaveTextContent(
+      /0%\s*·\s*Eliminated/i,
+    );
+  });
+
+  it("Playoff Scenarios tab shows remaining opponents, statuses, and returns to Standings", async () => {
+    const { clickTab, container } = renderStandingsWithUser();
+
+    // Open the Playoff Scenarios tab.
+    clickTab("Playoff Scenarios");
+
+    // Scope to the active tab panel's Group B section.
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveAttribute("data-state", "active");
+    const groupBSection = panel.querySelector<HTMLElement>(
+      'section[aria-labelledby="scenarios-group-b"]',
+    );
+    if (!groupBSection) {
+      throw new Error("Group B scenarios section not found");
+    }
+
+    // Eclipse: eliminated, with its remaining opponent NBD Esports.
+    const eclipseCard = getScenarioCard(groupBSection, eclipseHref);
+    expect(eclipseCard).toHaveTextContent(/0%\s*·\s*Eliminated/i);
+    expect(eclipseCard).toHaveTextContent("NBD Esports");
+
+    // Byproduct: clinched, with no remaining series.
+    const byprodCard = getScenarioCard(groupBSection, byproductHref);
+    expect(byprodCard).toHaveTextContent(/100%\s*·\s*Clinched playoffs/i);
+    expect(byprodCard).toHaveTextContent(/No remaining series/i);
+
+    // Return to the Standings tab — the existing table is preserved.
+    clickTab("Standings");
+    expect(getDesktopTeamRow(container, byproductHref)).toHaveTextContent(
+      /100%\s*·\s*Clinched playoffs/i,
+    );
     expect(getDesktopTeamRow(container, eclipseHref)).toHaveTextContent(
       /0%\s*·\s*Eliminated/i,
     );
