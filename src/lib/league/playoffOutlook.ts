@@ -36,7 +36,38 @@ import type {
 
 /** Playoff qualification status for a single team. */
 export type PlayoffOutlook =
-  "clinched" | "eliminated" | "contention" | "unavailable";
+  | "clinched"
+  | "eliminated"
+  | "contention"
+  | "unavailable";
+
+/** One remaining series outcome, from a team's perspective. */
+export interface SeriesOutcome {
+  /** The match id. */
+  matchId: string;
+  /** Season-team id of the team whose perspective this is. */
+  teamId: string;
+  /** Opponent season-team id. */
+  opponentId: string;
+  /** Whether this team won the series. */
+  won: boolean;
+  /** Games this team won in the series. */
+  teamGames: number;
+  /** Games the opponent won in the series. */
+  opponentGames: number;
+}
+
+/**
+ * A path to a specific group finish: the set of remaining-series outcomes
+ * (across all remaining matches in the group) that produced this position.
+ * Used to explain "how your position can change".
+ */
+export interface PositionPath {
+  /** The group finish (1-based position) this path leads to. */
+  position: number;
+  /** One complete set of series outcomes producing this position. */
+  outcomes: SeriesOutcome[];
+}
 
 export interface TeamOutlook {
   seasonTeamId: string;
@@ -63,6 +94,13 @@ export interface TeamOutlook {
   remainingOpponents: string[];
   /** Concise human explanation. */
   explanation: string;
+  /**
+   * Paths to each reachable group finish. Null when exact positions are
+   * unavailable (goal-tiebreak uncertainty or computation limit). Each entry
+   * pairs a finish with one representative outcome set; the generator
+   * collapses these into scoreline conditions.
+   */
+  positionPaths: PositionPath[] | null;
 }
 
 export interface GroupOutlookResult {
@@ -157,6 +195,8 @@ interface TerminalNode {
   positions: Map<string, number>;
   /** Team ids whose position at this node is goal-tiebreak uncertain. */
   uncertain: Set<string>;
+  /** matchId → the series outcome at this node. */
+  outcomes: Map<string, SeriesOutcome>;
 }
 
 /**
@@ -246,6 +286,7 @@ function rankOf(states: Map<string, TeamState>, targetId: string): number {
 function positionsAtNode(
   states: Map<string, TeamState>,
   teamsWithRemainingMatches: Set<string>,
+  outcomes: Map<string, SeriesOutcome>,
 ): TerminalNode {
   const ids = [...states.keys()];
   const positions = new Map<string, number>();
@@ -276,7 +317,7 @@ function positionsAtNode(
     }
     positions.set(id, ahead + 1);
   }
-  return { positions, uncertain };
+  return { positions, uncertain, outcomes };
 }
 
 function enumerate(
@@ -286,11 +327,14 @@ function enumerate(
   nodes: TerminalNode[],
   counter: { count: number },
   teamsWithRemainingMatches: Set<string>,
+  outcomes: Map<string, SeriesOutcome>,
 ): boolean {
   if (counter.count > MAX_TERMINAL_NODES) return false;
   if (idx >= matches.length) {
     counter.count++;
-    nodes.push(positionsAtNode(states, teamsWithRemainingMatches));
+    nodes.push(
+      positionsAtNode(states, teamsWithRemainingMatches, new Map(outcomes)),
+    );
     return true;
   }
 
@@ -306,6 +350,7 @@ function enumerate(
       nodes,
       counter,
       teamsWithRemainingMatches,
+      outcomes,
     );
   }
 
@@ -315,6 +360,8 @@ function enumerate(
     for (const homeWins of [true, false]) {
       const wg = homeWins ? home : away;
       const lg = homeWins ? away : home;
+      const wgId = homeWins ? m.homeId : m.awayId;
+      const lgId = homeWins ? m.awayId : m.homeId;
 
       // Snapshot fields we mutate.
       const wgGamesWon = wg.gamesWon;
@@ -333,6 +380,16 @@ function enumerate(
       lg.gamesLost += winnerGames;
       lg.seriesLosses += 1;
 
+      // Record this match's outcome from both participants' perspectives.
+      outcomes.set(m.matchId, {
+        matchId: m.matchId,
+        teamId: wgId,
+        opponentId: lgId,
+        won: true,
+        teamGames: winnerGames,
+        opponentGames: loserGames,
+      });
+
       const ok = enumerate(
         matches,
         idx + 1,
@@ -340,9 +397,11 @@ function enumerate(
         nodes,
         counter,
         teamsWithRemainingMatches,
+        outcomes,
       );
       if (!ok) {
         // Restore before aborting.
+        outcomes.delete(m.matchId);
         wg.gamesWon = wgGamesWon;
         wg.gamesLost = wgGamesLost;
         wg.seriesWins = wgSeriesWins;
@@ -355,6 +414,7 @@ function enumerate(
       }
 
       // Restore.
+      outcomes.delete(m.matchId);
       wg.gamesWon = wgGamesWon;
       wg.gamesLost = wgGamesLost;
       wg.seriesWins = wgSeriesWins;
@@ -430,6 +490,7 @@ export function computeGroupOutlook(
 
   const nodes: TerminalNode[] = [];
   const counter = { count: 0 };
+  const initialOutcomes = new Map<string, SeriesOutcome>();
   const completed = enumerate(
     remaining,
     0,
@@ -437,6 +498,7 @@ export function computeGroupOutlook(
     nodes,
     counter,
     teamsWithRemainingMatches,
+    initialOutcomes,
   );
 
   // Derive per-team reachable positions / bounds from the terminal nodes.
@@ -444,10 +506,13 @@ export function computeGroupOutlook(
   const worst = new Map<string, number>();
   const reachable = new Map<string, Set<number>>();
   const uncertainTeams = new Set<string>();
+  // position → one representative outcome set (for path explanations)
+  const pathsByTeam = new Map<string, Map<number, SeriesOutcome[]>>();
   for (const id of teamIds) {
     best.set(id, teamIds.size);
     worst.set(id, 1);
     reachable.set(id, new Set());
+    pathsByTeam.set(id, new Map());
   }
   for (const node of nodes) {
     for (const [id, pos] of node.positions) {
@@ -457,6 +522,12 @@ export function computeGroupOutlook(
       if (w == null || pos > w) worst.set(id, pos);
       reachable.get(id)?.add(pos);
       if (node.uncertain.has(id)) uncertainTeams.add(id);
+      // Record one representative path per (team, position). Later nodes
+      // overwrite, but any representative is sufficient for explanation.
+      const teamPaths = pathsByTeam.get(id);
+      if (teamPaths && !teamPaths.has(pos)) {
+        teamPaths.set(pos, [...node.outcomes.values()]);
+      }
     }
   }
 
@@ -482,6 +553,16 @@ export function computeGroupOutlook(
       reachablePositions.length === 1 &&
       bestFinish === worstFinish &&
       reachablePositions[0] === bestFinish;
+    // Build position paths from the collected representative outcomes. Null
+    // when exact positions are unavailable (uncertainty / computation limit).
+    const teamPaths = pathsByTeam.get(id);
+    const positionPaths: PositionPath[] | null =
+      completed && !isUncertain && reachablePositions && teamPaths
+        ? reachablePositions.map((pos) => ({
+            position: pos,
+            outcomes: teamPaths.get(pos) ?? [],
+          }))
+        : null;
     const opponents: string[] = [];
     for (const m of remaining) {
       if (m.homeId === id) opponents.push(m.awayId);
@@ -531,6 +612,7 @@ export function computeGroupOutlook(
       positionUncertainty,
       remainingOpponents: opponents,
       explanation,
+      positionPaths,
     };
   });
 

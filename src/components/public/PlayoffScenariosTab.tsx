@@ -12,8 +12,9 @@
  * Clinching playoffs guarantees qualification; the final seed may still
  * change — stated once near the section heading, not per card.
  */
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarX } from "lucide-react";
+import { CalendarX, ChevronRight } from "lucide-react";
 import type { GroupStanding } from "@/lib/supabase/playoffTypes";
 import type {
   SnapshotIndexes,
@@ -33,6 +34,10 @@ import {
 import StandingsQualificationBadge from "@/components/public/StandingsQualificationBadge";
 import ResponsiveTeamIdentity from "@/components/public/ResponsiveTeamIdentity";
 import { cn } from "@/lib/utils";
+import {
+  generatePositionPathExplanations,
+  formatPositionPathExplanation,
+} from "@/lib/league/playoffOutlookPaths";
 
 export interface PlayoffScenariosTabProps {
   groupCode: "A" | "B";
@@ -148,6 +153,7 @@ function ScenarioCard({
   const logoUrl = teamLogoForSeasonTeam(standing.season_team_id, indexes);
   const slug = teamSlugForSeasonTeam(standing.season_team_id, indexes);
   const to = slug ? `/teams/${slug}` : "#";
+  const [pathsOpen, setPathsOpen] = useState(false);
 
   return (
     <div
@@ -234,6 +240,16 @@ function ScenarioCard({
 
       {/* Group position / reachable finishes */}
       {teamOutlook && <GroupPositionLine outlook={teamOutlook} />}
+
+      {/* How your position can change — expandable path explanations */}
+      {teamOutlook && (
+        <PositionPathsExplanation
+          outlook={teamOutlook}
+          indexes={indexes}
+          open={pathsOpen}
+          onToggle={() => setPathsOpen((v) => !v)}
+        />
+      )}
     </div>
   );
 }
@@ -313,4 +329,73 @@ function GroupPositionLine({ outlook }: { outlook: TeamOutlook }) {
   }
 
   return null;
+}
+
+/**
+ * Expandable "How your position can change" section. Derives concise
+ * scoreline-based explanations from the engine's enumerated position paths.
+ * Never generates unsupported claims from current position or team strength.
+ */
+function PositionPathsExplanation({
+  outlook,
+  indexes,
+  open,
+  onToggle,
+}: {
+  outlook: TeamOutlook;
+  indexes: SnapshotIndexes;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  // Locked position — no movement possible.
+  if (outlook.positionLocked && outlook.reachablePositions) {
+    return (
+      <p className="mt-1 text-[11px] font-medium text-muted">
+        Position locked at {ordinal(outlook.reachablePositions[0])} regardless
+        of remaining results.
+      </p>
+    );
+  }
+
+  // Unavailable — show the reason rather than fabricating a path.
+  if (!outlook.positionPaths || outlook.positionPaths.length === 0) {
+    if (outlook.positionUncertainty) {
+      return (
+        <p className="mt-1 text-[11px] text-muted">
+          {outlook.positionUncertainty}
+        </p>
+      );
+    }
+    return null;
+  }
+
+  const explanations = generatePositionPathExplanations(
+    outlook.seasonTeamId,
+    outlook.positionPaths,
+    (id) => teamNameForSeasonTeam(id, indexes),
+  );
+
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex items-center gap-1 text-[11px] font-medium text-secondary underline-offset-2 hover:underline"
+      >
+        <ChevronRight
+          className={cn("h-3 w-3 transition-transform", open && "rotate-90")}
+          aria-hidden="true"
+        />
+        How your position can change
+      </button>
+      {open && (
+        <ul className="mt-1 space-y-1 text-[11px] leading-relaxed text-muted">
+          {explanations?.map((exp, i) => (
+            <li key={i}>{formatPositionPathExplanation(exp)}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
