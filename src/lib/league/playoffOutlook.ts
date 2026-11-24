@@ -236,7 +236,17 @@ function rankOf(states: Map<string, TeamState>, targetId: string): number {
  * position relative to another team was decided only by goal-dependent
  * tiebreakers (future goal totals unknown → position uncertain).
  */
-function positionsAtNode(states: Map<string, TeamState>): TerminalNode {
+/**
+ * Compute each team's position at one terminal node. A team's position is
+ * flagged uncertain when it was decided by goal-dependent tiebreakers
+ * (criteria 5/6) AND there are remaining matches whose unknown goal totals
+ * could change that ordering. When the group schedule is complete, goals are
+ * final and goal-decided positions are exact.
+ */
+function positionsAtNode(
+  states: Map<string, TeamState>,
+  teamsWithRemainingMatches: Set<string>,
+): TerminalNode {
   const ids = [...states.keys()];
   const positions = new Map<string, number>();
   const uncertain = new Set<string>();
@@ -250,7 +260,19 @@ function positionsAtNode(states: Map<string, TeamState>): TerminalNode {
         target,
       );
       if (cmp < 0) ahead++;
-      else if (cmp === 0 && goalDecided) uncertain.add(id);
+      // A non-zero goal-decided comparison means the relative order of these
+      // two teams was set by goal differential or goals scored. If EITHER
+      // team still has remaining matches, future goal totals could change
+      // that ordering — mark both teams' positions uncertain.
+      if (
+        cmp !== 0 &&
+        goalDecided &&
+        (teamsWithRemainingMatches.has(id) ||
+          teamsWithRemainingMatches.has(otherId))
+      ) {
+        uncertain.add(id);
+        uncertain.add(otherId);
+      }
     }
     positions.set(id, ahead + 1);
   }
@@ -263,11 +285,12 @@ function enumerate(
   states: Map<string, TeamState>,
   nodes: TerminalNode[],
   counter: { count: number },
+  teamsWithRemainingMatches: Set<string>,
 ): boolean {
   if (counter.count > MAX_TERMINAL_NODES) return false;
   if (idx >= matches.length) {
     counter.count++;
-    nodes.push(positionsAtNode(states));
+    nodes.push(positionsAtNode(states, teamsWithRemainingMatches));
     return true;
   }
 
@@ -276,7 +299,14 @@ function enumerate(
   const away = states.get(m.awayId);
   if (!home || !away) {
     // A team not in standings — skip (shouldn't happen for valid data).
-    return enumerate(matches, idx + 1, states, nodes, counter);
+    return enumerate(
+      matches,
+      idx + 1,
+      states,
+      nodes,
+      counter,
+      teamsWithRemainingMatches,
+    );
   }
 
   // Each legal scoreline [winnerGames, loserGames] is applied in both
@@ -303,7 +333,14 @@ function enumerate(
       lg.gamesLost += winnerGames;
       lg.seriesLosses += 1;
 
-      const ok = enumerate(matches, idx + 1, states, nodes, counter);
+      const ok = enumerate(
+        matches,
+        idx + 1,
+        states,
+        nodes,
+        counter,
+        teamsWithRemainingMatches,
+      );
       if (!ok) {
         // Restore before aborting.
         wg.gamesWon = wgGamesWon;
@@ -383,9 +420,24 @@ export function computeGroupOutlook(
   const states = buildTeamStates(standings, seasonTeams);
   const remaining = remainingMatchesForGroup(groupCode, allMatches, teamIds);
 
+  // Teams that still have at least one remaining match — their goal totals
+  // could still change, making goal-dependent tiebreakers uncertain.
+  const teamsWithRemainingMatches = new Set<string>();
+  for (const m of remaining) {
+    teamsWithRemainingMatches.add(m.homeId);
+    teamsWithRemainingMatches.add(m.awayId);
+  }
+
   const nodes: TerminalNode[] = [];
   const counter = { count: 0 };
-  const completed = enumerate(remaining, 0, states, nodes, counter);
+  const completed = enumerate(
+    remaining,
+    0,
+    states,
+    nodes,
+    counter,
+    teamsWithRemainingMatches,
+  );
 
   // Derive per-team reachable positions / bounds from the terminal nodes.
   const best = new Map<string, number>();

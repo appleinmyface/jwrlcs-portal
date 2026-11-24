@@ -102,13 +102,18 @@ const teams: PubTeam[] = seasonTeams.map((st) => ({
   secondary_color: null,
 }));
 
-function mkMatch(id: string, home: string, away: string): PubMatch {
+function mkMatch(
+  id: string,
+  home: string,
+  away: string,
+  group: "A" | "B" = "B",
+): PubMatch {
   return {
     id,
     season_id: SEASON_ID,
     match_code: id,
     phase: "regular",
-    group_code: "B",
+    group_code: group,
     round_number: 1,
     round_name: null,
     bracket_side: null,
@@ -243,13 +248,18 @@ describe("playoffOutlook — position uncertainty and computation limits", () =>
   }
 
   it("goal-decided ordering suppresses exact reachable positions but keeps bounds", () => {
-    // Two teams tied through game win percentage; ordering decided only by
-    // goal differential / goals scored. Future goal totals are unknown, so
-    // exact positions must not be published.
-    const ids = ["g1", "g2"];
+    // Three teams. g1 and g2 are tied through game win percentage; their
+    // relative order is decided only by goal differential (g1 +10, g2 +8).
+    // g1 has a remaining match vs g3 (a competitive team). g1 could win or
+    // lose, changing its game totals — but goals aren't modeled in future
+    // games, so the goal-differential gap between g1 and g2 is fixed.
+    // However, g1's position relative to g2 is goal-decided and g1 has
+    // remaining matches, so exact positions are suppressed.
+    const ids = ["g1", "g2", "g3"];
     const gStandings: GroupStanding[] = [
-      mkStanding(ids[0], 1, 3, 0, 9, 3, 30, 20, "A"),
-      mkStanding(ids[1], 2, 3, 0, 9, 3, 28, 20, "A"),
+      mkStanding(ids[0], 1, 2, 2, 8, 8, 30, 20, "A"),
+      mkStanding(ids[1], 2, 2, 2, 8, 8, 28, 20, "A"),
+      mkStanding(ids[2], 3, 2, 2, 8, 8, 25, 25, "A"),
     ];
     const gSeasonTeams: PubSeasonTeam[] = ids.map((id, i) => ({
       id,
@@ -259,20 +269,26 @@ describe("playoffOutlook — position uncertainty and computation limits", () =>
       group_seed: i + 1,
       playoff_seed: null,
     }));
+    const gMatches: PubMatch[] = [mkMatch("gm1", ids[0], ids[2], "A")];
     const res = computeGroupOutlook(
       "A",
       gStandings,
-      [],
+      gMatches,
       mkIndexesFor(gSeasonTeams),
     );
-    for (const t of res.teams) {
-      expect(t.reachablePositions).toBeNull();
-      expect(t.positionUncertainty).toMatch(/goal-based tiebreakers/i);
-      expect(t.positionLocked).toBe(false);
-      // Conservative bounds remain available.
-      expect(t.bestFinish).toBeGreaterThan(0);
-      expect(t.worstFinish).toBeGreaterThan(0);
-    }
+    const g1 = res.teams.find((t) => t.seasonTeamId === ids[0])!;
+    const g2 = res.teams.find((t) => t.seasonTeamId === ids[1])!;
+    // g1 and g2 are ordered by goal differential; g1 has remaining matches
+    // so future goal totals are unknown → exact positions suppressed.
+    expect(g1.reachablePositions).toBeNull();
+    expect(g1.positionUncertainty).toMatch(/goal-based tiebreakers/i);
+    expect(g1.positionLocked).toBe(false);
+    expect(g2.reachablePositions).toBeNull();
+    expect(g2.positionUncertainty).toMatch(/goal-based tiebreakers/i);
+    expect(g2.positionLocked).toBe(false);
+    // Conservative bounds remain available.
+    expect(g1.bestFinish).toBeGreaterThan(0);
+    expect(g1.worstFinish).toBeGreaterThan(0);
   });
 
   it("computation limit yields unavailable outlook without exact positions", () => {
@@ -291,7 +307,7 @@ describe("playoffOutlook — position uncertainty and computation limits", () =>
     const cMatches: PubMatch[] = [];
     for (let i = 0; i < ids.length; i++) {
       for (let j = i + 1; j < ids.length; j++) {
-        cMatches.push(mkMatch(`cm${i}-${j}`, ids[i], ids[j]));
+        cMatches.push(mkMatch(`cm${i}-${j}`, ids[i], ids[j], "A"));
       }
     }
     const res = computeGroupOutlook(

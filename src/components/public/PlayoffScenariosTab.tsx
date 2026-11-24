@@ -186,6 +186,11 @@ function ScenarioCard({
         </div>
       </div>
 
+      {/* Current group position — standings position, not a bracket seed. */}
+      <p className="mt-1 text-[11px] text-muted">
+        Current group position: {ordinal(rank)}
+      </p>
+
       {/* Remaining opponents + format */}
       <div className="mt-2 text-xs text-muted">
         {remaining.length === 0 ? (
@@ -227,19 +232,85 @@ function ScenarioCard({
         </p>
       )}
 
-      {/* Finish bounds only when the engine established them */}
-      {teamOutlook &&
-        teamOutlook.bestFinish != null &&
-        teamOutlook.worstFinish != null &&
-        teamOutlook.outlook !== "unavailable" && (
-          <p className="mt-1 text-[10px] text-muted">
-            Projected finish range: {teamOutlook.bestFinish}–
-            {teamOutlook.worstFinish}
-            {teamOutlook.worstFinish > 4
-              ? " (seed may still change)"
-              : " (qualification guaranteed)"}
-          </p>
-        )}
+      {/* Group position / reachable finishes */}
+      {teamOutlook && <GroupPositionLine outlook={teamOutlook} />}
     </div>
   );
+}
+
+/** Ordinal suffix for a 1-based position number. */
+function ordinal(n: number): string {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+/** Format an exact reachable-positions set as an English list of ordinals. */
+function formatReachable(positions: number[]): string {
+  if (positions.length === 0) return "";
+  const sorted = [...positions].sort((a, b) => a - b);
+  if (sorted.length === 1) return ordinal(sorted[0]);
+  if (sorted.length === 2) return `${ordinal(sorted[0])} or ${ordinal(sorted[1])}`;
+  const head = sorted.slice(0, -1).map(ordinal).join(", ");
+  return `${head} or ${ordinal(sorted[sorted.length - 1])}`;
+}
+
+/**
+ * Group position / reachable finishes line. These are group standings
+ * positions, distinct from official playoff bracket seeds.
+ */
+function GroupPositionLine({ outlook }: { outlook: TeamOutlook }) {
+  // Locked position — single proven reachable finish.
+  if (outlook.positionLocked && outlook.reachablePositions) {
+    return (
+      <p className="mt-1 text-[11px] font-medium text-secondary">
+        Group position locked: {ordinal(outlook.reachablePositions[0])}
+      </p>
+    );
+  }
+
+  // Exact reachable set available (not locked).
+  if (outlook.reachablePositions && outlook.reachablePositions.length > 0) {
+    const text = formatReachable(outlook.reachablePositions);
+    const lo = outlook.reachablePositions[0];
+    const hi =
+      outlook.reachablePositions[outlook.reachablePositions.length - 1];
+    const bounds =
+      lo === hi ? ordinal(lo) : `${ordinal(lo)}–${ordinal(hi)}`;
+    return (
+      <p className="mt-1 text-[11px] text-muted">
+        Possible group finish: {text}
+        <span className="text-muted-foreground">
+          {" "}
+          (highest {ordinal(lo)}, lowest {ordinal(hi)}; range {bounds})
+        </span>
+      </p>
+    );
+  }
+
+  // Unavailable exact set — show the engine's uncertainty reason, or
+  // conservative bounds labeled as bounds (not exact finishes).
+  if (outlook.positionUncertainty) {
+    return (
+      <p className="mt-1 text-[11px] text-muted">
+        {outlook.positionUncertainty}
+      </p>
+    );
+  }
+
+  // Conservative bounds only (e.g. unavailable outlook).
+  if (
+    outlook.bestFinish != null &&
+    outlook.worstFinish != null &&
+    outlook.outlook !== "unavailable"
+  ) {
+    return (
+      <p className="mt-1 text-[11px] text-muted">
+        Projected finish bounds: {ordinal(outlook.bestFinish)}–
+        {ordinal(outlook.worstFinish)}
+      </p>
+    );
+  }
+
+  return null;
 }

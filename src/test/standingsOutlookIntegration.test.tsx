@@ -382,4 +382,184 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
       /0%\s*·\s*Eliminated/i,
     );
   });
+
+  it("Playoff Scenarios tab shows reachable group finishes and locked positions", () => {
+    const { clickTab } = renderStandingsWithUser();
+    clickTab("Playoff Scenarios");
+
+    const panel = screen.getByRole("tabpanel", {
+      name: /Playoff Scenarios/i,
+    });
+    const groupBSection = panel.querySelector<HTMLElement>(
+      'section[aria-labelledby="scenarios-group-b"]',
+    );
+    if (!groupBSection) {
+      throw new Error("Group B scenarios section not found");
+    }
+
+    // Byproduct: clinched and locked into 4th.
+    const byprodCard = getScenarioCard(groupBSection, byproductHref);
+    expect(byprodCard).toHaveTextContent(/Group position locked:\s*4th/i);
+
+    // Swoll: clinched but can finish 1st or 2nd.
+    const swollHref = `/teams/${ST.swoll}`;
+    const swollCard = getScenarioCard(groupBSection, swollHref);
+    expect(swollCard).toHaveTextContent(/Possible group finish:\s*1st or 2nd/i);
+
+    // Elevate: no remaining series but can move (2nd or 3rd).
+    const elevHref = `/teams/${ST.elev}`;
+    const elevCard = getScenarioCard(groupBSection, elevHref);
+    expect(elevCard).toHaveTextContent(/Possible group finish:\s*2nd or 3rd/i);
+
+    // Eclipse: eliminated but can still finish 5th or 6th.
+    const eclipseCard = getScenarioCard(groupBSection, eclipseHref);
+    expect(eclipseCard).toHaveTextContent(/Possible group finish:\s*5th or 6th/i);
+  });
+
+  it("Playoff Scenarios tab shows current group position label on each card", () => {
+    const { clickTab } = renderStandingsWithUser();
+    clickTab("Playoff Scenarios");
+
+    const panel = screen.getByRole("tabpanel", {
+      name: /Playoff Scenarios/i,
+    });
+    const groupBSection = panel.querySelector<HTMLElement>(
+      'section[aria-labelledby="scenarios-group-b"]',
+    );
+    if (!groupBSection) {
+      throw new Error("Group B scenarios section not found");
+    }
+
+    // Byproduct is currently 4th.
+    const byprodCard = getScenarioCard(groupBSection, byproductHref);
+    expect(byprodCard).toHaveTextContent(/Current group position:\s*4th/i);
+
+    // Swoll is currently 1st.
+    const swollHref = `/teams/${ST.swoll}`;
+    const swollCard = getScenarioCard(groupBSection, swollHref);
+    expect(swollCard).toHaveTextContent(/Current group position:\s*1st/i);
+  });
+
+  it("uncertain outlook displays its reason without claiming an exact finish", () => {
+    // Override the outlook mock to force a goal-tiebreak-uncertain result for
+    // one team, then verify the card shows the uncertainty reason and never
+    // claims an exact reachable finish.
+    vi.doMock("@/lib/league/playoffOutlook", async () => {
+      const actual = await vi.importActual<
+        typeof import("@/lib/league/playoffOutlook")
+      >("@/lib/league/playoffOutlook");
+      const wrapped = (groupCode: "A" | "B", standings: any, matches: any, indexes: any) => {
+        const res = actual.computeGroupOutlook(groupCode, standings, matches, indexes);
+        if (groupCode === "B") {
+          res.teams = res.teams.map((t) =>
+            t.seasonTeamId === ST.byprod
+              ? {
+                  ...t,
+                  reachablePositions: null,
+                  positionLocked: false,
+                  positionUncertainty:
+                    "Final position may depend on goal-based tiebreakers in remaining games.",
+                }
+              : t,
+          );
+        }
+        return res;
+      };
+      return { ...actual, computeGroupOutlook: wrapped };
+    });
+
+    // Re-import Standings so it picks up the mocked module.
+    vi.resetModules();
+    const { default: StandingsMod } = await import("@/pages/Standings");
+    const utils = render(
+      <MemoryRouter>
+        <StandingsMod />
+      </MemoryRouter>,
+    );
+    const clickTab = (name: string) => {
+      const tab = screen.getByRole("tab", { name });
+      fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+    };
+    clickTab("Playoff Scenarios");
+
+    const panel = screen.getByRole("tabpanel", {
+      name: /Playoff Scenarios/i,
+    });
+    const groupBSection = panel.querySelector<HTMLElement>(
+      'section[aria-labelledby="scenarios-group-b"]',
+    );
+    if (!groupBSection) {
+      throw new Error("Group B scenarios section not found");
+    }
+
+    const byprodCard = getScenarioCard(groupBSection, byproductHref);
+    expect(byprodCard).toHaveTextContent(
+      /Final position may depend on goal-based tiebreakers/i,
+    );
+    // Must NOT claim an exact finish or a locked position.
+    expect(byprodCard).not.toHaveTextContent(/Group position locked/i);
+    expect(byprodCard).not.toHaveTextContent(/Possible group finish:/i);
+
+    utils.unmount();
+    vi.doUnmock("@/lib/league/playoffOutlook");
+    vi.resetModules();
+  });
+
+  it("noncontiguous reachable set is represented accurately without implying gaps are reachable", () => {
+    vi.doMock("@/lib/league/playoffOutlook", async () => {
+      const actual = await vi.importActual<
+        typeof import("@/lib/league/playoffOutlook")
+      >("@/lib/league/playoffOutlook");
+      const wrapped = (groupCode: "A" | "B", standings: any, matches: any, indexes: any) => {
+        const res = actual.computeGroupOutlook(groupCode, standings, matches, indexes);
+        if (groupCode === "B") {
+          res.teams = res.teams.map((t) =>
+            t.seasonTeamId === ST.etern
+              ? {
+                  ...t,
+                  reachablePositions: [2, 4],
+                  positionLocked: false,
+                  positionUncertainty: null,
+                }
+              : t,
+          );
+        }
+        return res;
+      };
+      return { ...actual, computeGroupOutlook: wrapped };
+    });
+
+    vi.resetModules();
+    const { default: StandingsMod } = await import("@/pages/Standings");
+    const utils = render(
+      <MemoryRouter>
+        <StandingsMod />
+      </MemoryRouter>,
+    );
+    const clickTab = (name: string) => {
+      const tab = screen.getByRole("tab", { name });
+      fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+    };
+    clickTab("Playoff Scenarios");
+
+    const panel = screen.getByRole("tabpanel", {
+      name: /Playoff Scenarios/i,
+    });
+    const groupBSection = panel.querySelector<HTMLElement>(
+      'section[aria-labelledby="scenarios-group-b"]',
+    );
+    if (!groupBSection) {
+      throw new Error("Group B scenarios section not found");
+    }
+
+    const eternHref = `/teams/${ST.etern}`;
+    const eternCard = getScenarioCard(groupBSection, eternHref);
+    // Noncontiguous set [2, 4] must show "2nd or 4th" — not "2nd, 3rd or 4th".
+    expect(eternCard).toHaveTextContent(/Possible group finish:\s*2nd or 4th/i);
+    expect(eternCard).not.toHaveTextContent(/3rd/);
+
+    utils.unmount();
+    vi.doUnmock("@/lib/league/playoffOutlook");
+    vi.resetModules();
+  });
 });
