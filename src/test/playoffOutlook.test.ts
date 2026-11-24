@@ -408,3 +408,39 @@ describe("playoffOutlook — computation limit returns unavailable", () => {
     }
   });
 });
+
+describe("playoffOutlook — reachable group positions (same fixture)", () => {
+  const result = computeGroupOutlook("B", standings, matches, indexes);
+  const byId = new Map(result.teams.map((t) => [t.seasonTeamId, t]));
+
+  it("publishes exact reachable positions for all six teams", () => {
+    expect(byId.get(ST.swoll)?.reachablePositions).toEqual([1, 2]);
+    expect(byId.get(ST.etern)?.reachablePositions).toEqual([1, 2, 3]);
+    expect(byId.get(ST.elev)?.reachablePositions).toEqual([2, 3]);
+    expect(byId.get(ST.byprod)?.reachablePositions).toEqual([4]);
+    expect(byId.get(ST.eclipse)?.reachablePositions).toEqual([5, 6]);
+    expect(byId.get(ST.nbd)?.reachablePositions).toEqual([5, 6]);
+  });
+
+  it("marks only Byproduct as position-locked", () => {
+    for (const t of result.teams) {
+      const expected = t.seasonTeamId === ST.byprod;
+      expect(t.positionLocked).toBe(expected);
+    }
+  });
+
+  it("reports no goal-tiebreak uncertainty for this fixture", () => {
+    for (const t of result.teams) {
+      expect(t.positionUncertainty).toBeNull();
+    }
+  });
+
+  it("bounds agree with reachable positions", () => {
+    for (const t of result.teams) {
+      expect(t.bestFinish).toBe(t.reachablePositions?.[0] ?? null);
+      expect(t.worstFinish).toBe(
+        t.reachablePositions?.[t.reachablePositions.length - 1] ?? null,
+      );
+    }
+  });
+});

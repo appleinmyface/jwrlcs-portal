@@ -45,6 +45,20 @@ export interface TeamOutlook {
   bestFinish: number | null;
   /** Worst (lowest) finishing position achievable, 1-based. */
   worstFinish: number | null;
+  /**
+   * Exact reachable group positions across all enumerated outcomes, sorted
+   * ascending. Null when the final position depends on goal-based tiebreakers
+   * (future goal totals are unknown) or when enumeration did not complete —
+   * in those cases only best/worst conservative bounds are meaningful.
+   */
+  reachablePositions: number[] | null;
+  /**
+   * True only when every legal remaining outcome leaves the team in the same
+   * group position AND that position is proven (no goal-tiebreak uncertainty).
+   */
+  positionLocked: boolean;
+  /** Why exact positions are unavailable, when applicable. */
+  positionUncertainty: string | null;
   /** Remaining regular-season opponents (season-team ids). */
   remainingOpponents: string[];
   /** Concise human explanation. */
@@ -112,71 +126,6 @@ function buildTeamStates(
   return map;
 }
 
-/**
- * Compare two team-states using the backend ranking order.
- * Returns negative if a ranks ahead of b.
- *
- * Goal totals for future games are unknown; when goal-dependent tiebreakers
- * would decide the order, the comparison returns 0 (unresolved) rather than
- * guessing. The caller treats an unresolved tie conservatively.
- */
-function compareStates(a: TeamState, b: TeamState): number {
-  // 1. Series win percentage
-  const aPlayed = a.seriesWins + a.seriesLosses;
-  const bPlayed = b.seriesWins + b.seriesLosses;
-  const aSwp = aPlayed > 0 ? a.seriesWins / aPlayed : 0;
-  const bSwp = bPlayed > 0 ? b.seriesWins / bPlayed : 0;
-  if (aSwp !== bSwp) return bSwp - aSwp;
-
-  // 2. Series wins
-  if (a.seriesWins !== b.seriesWins) return b.seriesWins - a.seriesWins;
-
-  // 3. Game differential
-  const aGd = a.gamesWon - a.gamesLost;
-  const bGd = b.gamesWon - b.gamesLost;
-  if (aGd !== bGd) return bGd - aGd;
-
-  // 4. Game win percentage
-  const aGw = a.gamesWon + a.gamesLost;
-  const bGw = b.gamesWon + b.gamesLost;
-  const aGwp = aGw > 0 ? a.gamesWon / aGw : 0;
-  const bGwp = bGw > 0 ? b.gamesWon / bGw : 0;
-  if (aGwp !== bGwp) return bGwp - aGwp;
-
-  // 5. Goal differential
-  const aGoalDiff = a.goalsFor - a.goalsAgainst;
-  const bGoalDiff = b.goalsFor - b.goalsAgainst;
-  if (aGoalDiff !== bGoalDiff) return bGoalDiff - aGoalDiff;
-
-  // 6. Goals scored
-  if (a.goalsFor !== b.goalsFor) return b.goalsFor - a.goalsFor;
-
-  // 7. Original group seed (lower seed number = higher rank)
-  const aSeed = a.groupSeed ?? Number.MAX_SAFE_INTEGER;
-  const bSeed = b.groupSeed ?? Number.MAX_SAFE_INTEGER;
-  if (aSeed !== bSeed) return aSeed - bSeed;
-
-  // 8. Stable season-team id fallback
-  if (a.seasonTeamId < b.seasonTeamId) return -1;
-  if (a.seasonTeamId > b.seasonTeamId) return 1;
-  return 0;
-}
-
-/**
- * Compute a team's rank (1-based) within a set of states.
- * Rank = number of teams strictly ahead + 1. Ties share the same rank.
- */
-function rankOf(states: Map<string, TeamState>, targetId: string): number {
-  const target = states.get(targetId);
-  if (!target) return states.size;
-  let ahead = 0;
-  for (const [id, st] of states) {
-    if (id === targetId) continue;
-    if (compareStates(st, target) < 0) ahead++;
-  }
-  return ahead + 1;
-}
-
 /** A remaining regular-season match to enumerate. */
 interface RemainingMatch {
   matchId: string;
@@ -198,25 +147,127 @@ interface RemainingMatch {
  */
 const MAX_TERMINAL_NODES = 200_000;
 
+/**
+ * One terminal node's observed ordering. Positions are recorded per team; when
+ * a team's position within a node depends on goal-based tiebreakers (future
+ * goal totals are unknown), that team's position in this node is uncertain.
+ */
+interface TerminalNode {
+  /** seasonTeamId → observed 1-based position at this node. */
+  positions: Map<string, number>;
+  /** Team ids whose position at this node is goal-tiebreak uncertain. */
+  uncertain: Set<string>;
+}
+
+/**
+ * Compare two team-states using the backend ranking order, reporting whether
+ * the comparison was decided only by goal-dependent criteria (5/6) that future
+ * matches could still change. Returns negative if a ranks ahead of b.
+ */
+function compareStatesDetailed(
+  a: TeamState,
+  b: TeamState,
+): { cmp: number; goalDecided: boolean } {
+  // 1. Series win percentage
+  const aPlayed = a.seriesWins + a.seriesLosses;
+  const bPlayed = b.seriesWins + b.seriesLosses;
+  const aSwp = aPlayed > 0 ? a.seriesWins / aPlayed : 0;
+  const bSwp = bPlayed > 0 ? b.seriesWins / bPlayed : 0;
+  if (aSwp !== bSwp) return { cmp: bSwp - aSwp, goalDecided: false };
+
+  // 2. Series wins
+  if (a.seriesWins !== b.seriesWins)
+    return { cmp: b.seriesWins - a.seriesWins, goalDecided: false };
+
+  // 3. Game differential
+  const aGd = a.gamesWon - a.gamesLost;
+  const bGd = b.gamesWon - b.gamesLost;
+  if (aGd !== bGd) return { cmp: bGd - aGd, goalDecided: false };
+
+  // 4. Game win percentage
+  const aGw = a.gamesWon + a.gamesLost;
+  const bGw = b.gamesWon + b.gamesLost;
+  const aGwp = aGw > 0 ? a.gamesWon / aGw : 0;
+  const bGwp = bGw > 0 ? b.gamesWon / bGw : 0;
+  if (aGwp !== bGwp) return { cmp: bGwp - aGwp, goalDecided: false };
+
+  // 5. Goal differential — future goals unknown, so this is provisional.
+  const aGoalDiff = a.goalsFor - a.goalsAgainst;
+  const bGoalDiff = b.goalsFor - b.goalsAgainst;
+  if (aGoalDiff !== bGoalDiff)
+    return { cmp: bGoalDiff - aGoalDiff, goalDecided: true };
+
+  // 6. Goals scored — also goal-dependent.
+  if (a.goalsFor !== b.goalsFor)
+    return { cmp: b.goalsFor - a.goalsFor, goalDecided: true };
+
+  // 7. Original group seed (lower seed number = higher rank)
+  const aSeed = a.groupSeed ?? Number.MAX_SAFE_INTEGER;
+  const bSeed = b.groupSeed ?? Number.MAX_SAFE_INTEGER;
+  if (aSeed !== bSeed) return { cmp: aSeed - bSeed, goalDecided: false };
+
+  // 8. Stable season-team id fallback
+  if (a.seasonTeamId < b.seasonTeamId) return { cmp: -1, goalDecided: false };
+  if (a.seasonTeamId > b.seasonTeamId) return { cmp: 1, goalDecided: false };
+  return { cmp: 0, goalDecided: false };
+}
+
+function compareStates(a: TeamState, b: TeamState): number {
+  return compareStatesDetailed(a, b).cmp;
+}
+
+/**
+ * Compute a team's rank (1-based) within a set of states. Rank = number of
+ * teams strictly ahead + 1. Ties share the same rank.
+ */
+function rankOf(states: Map<string, TeamState>, targetId: string): number {
+  const target = states.get(targetId);
+  if (!target) return states.size;
+  let ahead = 0;
+  for (const [id, st] of states) {
+    if (id === targetId) continue;
+    if (compareStates(st, target) < 0) ahead++;
+  }
+  return ahead + 1;
+}
+
+/**
+ * Compute each team's position at one terminal node, flagging teams whose
+ * position relative to another team was decided only by goal-dependent
+ * tiebreakers (future goal totals unknown → position uncertain).
+ */
+function positionsAtNode(states: Map<string, TeamState>): TerminalNode {
+  const ids = [...states.keys()];
+  const positions = new Map<string, number>();
+  const uncertain = new Set<string>();
+  for (const id of ids) {
+    const target = states.get(id)!;
+    let ahead = 0;
+    for (const otherId of ids) {
+      if (otherId === id) continue;
+      const { cmp, goalDecided } = compareStatesDetailed(
+        states.get(otherId)!,
+        target,
+      );
+      if (cmp < 0) ahead++;
+      else if (cmp === 0 && goalDecided) uncertain.add(id);
+    }
+    positions.set(id, ahead + 1);
+  }
+  return { positions, uncertain };
+}
+
 function enumerate(
   matches: RemainingMatch[],
   idx: number,
   states: Map<string, TeamState>,
-  best: Map<string, number>,
-  worst: Map<string, number>,
+  nodes: TerminalNode[],
   counter: { count: number },
 ): boolean {
   if (counter.count > MAX_TERMINAL_NODES) return false;
   if (idx >= matches.length) {
     counter.count++;
-    // Compute ranks for all teams at this terminal node.
-    for (const [id] of states) {
-      const r = rankOf(states, id);
-      const b = best.get(id);
-      const w = worst.get(id);
-      if (b == null || r < b) best.set(id, r);
-      if (w == null || r > w) worst.set(id, r);
-    }
+    nodes.push(positionsAtNode(states));
     return true;
   }
 
@@ -225,7 +276,7 @@ function enumerate(
   const away = states.get(m.awayId);
   if (!home || !away) {
     // A team not in standings — skip (shouldn't happen for valid data).
-    return enumerate(matches, idx + 1, states, best, worst, counter);
+    return enumerate(matches, idx + 1, states, nodes, counter);
   }
 
   // Each legal scoreline [winnerGames, loserGames] is applied in both
@@ -252,7 +303,7 @@ function enumerate(
       lg.gamesLost += winnerGames;
       lg.seriesLosses += 1;
 
-      const ok = enumerate(matches, idx + 1, states, best, worst, counter);
+      const ok = enumerate(matches, idx + 1, states, nodes, counter);
       if (!ok) {
         // Restore before aborting.
         wg.gamesWon = wgGamesWon;
@@ -332,20 +383,53 @@ export function computeGroupOutlook(
   const states = buildTeamStates(standings, seasonTeams);
   const remaining = remainingMatchesForGroup(groupCode, allMatches, teamIds);
 
+  const nodes: TerminalNode[] = [];
+  const counter = { count: 0 };
+  const completed = enumerate(remaining, 0, states, nodes, counter);
+
+  // Derive per-team reachable positions / bounds from the terminal nodes.
   const best = new Map<string, number>();
   const worst = new Map<string, number>();
+  const reachable = new Map<string, Set<number>>();
+  const uncertainTeams = new Set<string>();
   for (const id of teamIds) {
     best.set(id, teamIds.size);
     worst.set(id, 1);
+    reachable.set(id, new Set());
   }
-
-  const counter = { count: 0 };
-  const completed = enumerate(remaining, 0, states, best, worst, counter);
+  for (const node of nodes) {
+    for (const [id, pos] of node.positions) {
+      const b = best.get(id);
+      const w = worst.get(id);
+      if (b == null || pos < b) best.set(id, pos);
+      if (w == null || pos > w) worst.set(id, pos);
+      reachable.get(id)?.add(pos);
+      if (node.uncertain.has(id)) uncertainTeams.add(id);
+    }
+  }
 
   const teams: TeamOutlook[] = standings.map((s) => {
     const id = s.season_team_id;
     const bestFinish = best.get(id) ?? null;
     const worstFinish = worst.get(id) ?? null;
+    const posSet = reachable.get(id);
+    const isUncertain = uncertainTeams.has(id);
+    // Exact reachable positions are published only when enumeration completed
+    // AND no observed position depended on unknown future goal totals.
+    const reachablePositions =
+      completed && posSet && posSet.size > 0 && !isUncertain
+        ? [...posSet].sort((a, b) => a - b)
+        : null;
+    const positionUncertainty = !completed
+      ? "Too many remaining scenarios to evaluate every outcome."
+      : isUncertain
+        ? "Final position may depend on goal-based tiebreakers in remaining games."
+        : null;
+    const positionLocked =
+      reachablePositions != null &&
+      reachablePositions.length === 1 &&
+      bestFinish === worstFinish &&
+      reachablePositions[0] === bestFinish;
     const opponents: string[] = [];
     for (const m of remaining) {
       if (m.homeId === id) opponents.push(m.awayId);
@@ -390,6 +474,9 @@ export function computeGroupOutlook(
       outlook,
       bestFinish,
       worstFinish,
+      reachablePositions,
+      positionLocked,
+      positionUncertainty,
       remainingOpponents: opponents,
       explanation,
     };
