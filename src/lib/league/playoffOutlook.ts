@@ -37,10 +37,7 @@ import { buildCollapsedPaths } from "@/lib/league/playoffOutlookCollapse";
 
 /** Playoff qualification status for a single team. */
 export type PlayoffOutlook =
-  | "clinched"
-  | "eliminated"
-  | "contention"
-  | "unavailable";
+  "clinched" | "eliminated" | "contention" | "unavailable";
 
 /** One remaining series outcome, from a team's perspective. */
 export interface SeriesOutcome {

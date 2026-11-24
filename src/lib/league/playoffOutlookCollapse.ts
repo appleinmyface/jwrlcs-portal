@@ -99,12 +99,7 @@ export function buildCollapsedPaths(
   if (!completed || isUncertain || !reachablePositions) return null;
   const out: CollapsedPath[] = [];
   for (const pos of reachablePositions) {
-    const conditions = collapsePathsForPosition(
-      teamId,
-      pos,
-      nodes,
-      remaining,
-    );
+    const conditions = collapsePathsForPosition(teamId, pos, nodes, remaining);
     if (conditions) out.push({ position: pos, conditions });
   }
   return out.length > 0 ? out : null;

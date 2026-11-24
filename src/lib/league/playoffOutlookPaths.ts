@@ -16,10 +16,7 @@
  * won, "beat Opponent 4–2"; if it lost, "lost to Opponent 2–4". Other teams'
  * results are phrased from the winner's perspective.
  */
-import type {
-  CollapsedPath,
-  SeriesOutcome,
-} from "@/lib/league/playoffOutlook";
+import type { CollapsedPath, SeriesOutcome } from "@/lib/league/playoffOutlook";
 
 /** One explanation for how a team reaches a specific group finish. */
 export interface PositionPathExplanation {
