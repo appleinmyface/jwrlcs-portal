@@ -250,7 +250,8 @@ function formatReachable(positions: number[]): string {
   if (positions.length === 0) return "";
   const sorted = [...positions].sort((a, b) => a - b);
   if (sorted.length === 1) return ordinal(sorted[0]);
-  if (sorted.length === 2) return `${ordinal(sorted[0])} or ${ordinal(sorted[1])}`;
+  if (sorted.length === 2)
+    return `${ordinal(sorted[0])} or ${ordinal(sorted[1])}`;
   const head = sorted.slice(0, -1).map(ordinal).join(", ");
   return `${head} or ${ordinal(sorted[sorted.length - 1])}`;
 }
@@ -275,8 +276,7 @@ function GroupPositionLine({ outlook }: { outlook: TeamOutlook }) {
     const lo = outlook.reachablePositions[0];
     const hi =
       outlook.reachablePositions[outlook.reachablePositions.length - 1];
-    const bounds =
-      lo === hi ? ordinal(lo) : `${ordinal(lo)}–${ordinal(hi)}`;
+    const bounds = lo === hi ? ordinal(lo) : `${ordinal(lo)}–${ordinal(hi)}`;
     return (
       <p className="mt-1 text-[11px] text-muted">
         Possible group finish: {text}

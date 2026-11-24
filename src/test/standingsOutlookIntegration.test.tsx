@@ -311,15 +311,17 @@ function renderStandingsWithUser() {
  * link href (stable, unlike display names duplicated across cards).
  */
 function getScenarioCard(scope: HTMLElement, href: string) {
-  const link = scope.querySelector<HTMLAnchorElement>(`a[href="${href}"]`);
-  if (!link) {
-    throw new Error(`Scenario card team link not found: ${href}`);
+  // A team's href can appear as an opponent link inside another team's card
+  // (e.g. Swoll's card links to Eternity as a remaining opponent). Match the
+  // card whose own identity link (the first <a> in the card) equals the href.
+  const cards = scope.querySelectorAll<HTMLElement>("[data-scenario-card]");
+  for (const card of cards) {
+    const identityLink = card.querySelector<HTMLAnchorElement>("a[href]");
+    if (identityLink && identityLink.getAttribute("href") === href) {
+      return card;
+    }
   }
-  const card = link.closest("[data-scenario-card]");
-  if (!card) {
-    throw new Error(`Scenario card not found for: ${href}`);
-  }
-  return card as HTMLElement;
+  throw new Error(`Scenario card not found for: ${href}`);
 }
 
 describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", () => {
@@ -413,7 +415,9 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
 
     // Eclipse: eliminated but can still finish 5th or 6th.
     const eclipseCard = getScenarioCard(groupBSection, eclipseHref);
-    expect(eclipseCard).toHaveTextContent(/Possible group finish:\s*5th or 6th/i);
+    expect(eclipseCard).toHaveTextContent(
+      /Possible group finish:\s*5th or 6th/i,
+    );
   });
 
   it("Playoff Scenarios tab shows current group position label on each card", () => {
@@ -440,7 +444,7 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
     expect(swollCard).toHaveTextContent(/Current group position:\s*1st/i);
   });
 
-  it("uncertain outlook displays its reason without claiming an exact finish", () => {
+  it("uncertain outlook displays its reason without claiming an exact finish", async () => {
     // Override the outlook mock to force a goal-tiebreak-uncertain result for
     // one team, then verify the card shows the uncertainty reason and never
     // claims an exact reachable finish.
@@ -448,8 +452,18 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
       const actual = await vi.importActual<
         typeof import("@/lib/league/playoffOutlook")
       >("@/lib/league/playoffOutlook");
-      const wrapped = (groupCode: "A" | "B", standings: any, matches: any, indexes: any) => {
-        const res = actual.computeGroupOutlook(groupCode, standings, matches, indexes);
+      const wrapped = (
+        groupCode: "A" | "B",
+        standings: any,
+        matches: any,
+        indexes: any,
+      ) => {
+        const res = actual.computeGroupOutlook(
+          groupCode,
+          standings,
+          matches,
+          indexes,
+        );
         if (groupCode === "B") {
           res.teams = res.teams.map((t) =>
             t.seasonTeamId === ST.byprod
@@ -505,13 +519,23 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
     vi.resetModules();
   });
 
-  it("noncontiguous reachable set is represented accurately without implying gaps are reachable", () => {
+  it("noncontiguous reachable set is represented accurately without implying gaps are reachable", async () => {
     vi.doMock("@/lib/league/playoffOutlook", async () => {
       const actual = await vi.importActual<
         typeof import("@/lib/league/playoffOutlook")
       >("@/lib/league/playoffOutlook");
-      const wrapped = (groupCode: "A" | "B", standings: any, matches: any, indexes: any) => {
-        const res = actual.computeGroupOutlook(groupCode, standings, matches, indexes);
+      const wrapped = (
+        groupCode: "A" | "B",
+        standings: any,
+        matches: any,
+        indexes: any,
+      ) => {
+        const res = actual.computeGroupOutlook(
+          groupCode,
+          standings,
+          matches,
+          indexes,
+        );
         if (groupCode === "B") {
           res.teams = res.teams.map((t) =>
             t.seasonTeamId === ST.etern
