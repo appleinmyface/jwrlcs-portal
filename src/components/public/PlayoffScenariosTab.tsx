@@ -151,6 +151,7 @@ function ScenarioCard({
 
   return (
     <div
+      data-scenario-card=""
       className={cn(
         "surface-card relative px-4 py-3",
         rank <= 4 && "bg-primary/[0.04]",

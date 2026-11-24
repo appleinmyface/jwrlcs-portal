@@ -289,7 +289,8 @@ function renderStandings() {
   );
 }
 
-/** Render helper for tab interactions (fireEvent-based; user-event unavailable). */
+/** Render helper for tab interactions (fireEvent-based; user-event unavailable).
+ *  Radix Tabs activate on mouseDown (button 0, no ctrlKey), not click. */
 function renderStandingsWithUser() {
   const utils = render(
     <MemoryRouter>
@@ -299,7 +300,8 @@ function renderStandingsWithUser() {
   const clickTab = (name: string) => {
     const tab = screen.getByRole("tab", { name });
     if (!tab) throw new Error(`Tab not found: ${name}`);
-    fireEvent.click(tab);
+    // Radix Tabs use onMouseDown for activation in jsdom.
+    fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
   };
   return { clickTab, ...utils };
 }
@@ -344,9 +346,16 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
     // Open the Playoff Scenarios tab.
     clickTab("Playoff Scenarios");
 
-    // Scope to the active tab panel's Group B section.
-    const panel = screen.getByRole("tabpanel");
+    // Verify the trigger is selected, then locate the active panel.
+    const trigger = screen.getByRole("tab", { name: "Playoff Scenarios" });
+    expect(trigger).toHaveAttribute("aria-selected", "true");
+
+    const panel = screen.getByRole("tabpanel", {
+      name: /Playoff Scenarios/i,
+    });
     expect(panel).toHaveAttribute("data-state", "active");
+
+    // Group B section lives inside the active scenarios panel.
     const groupBSection = panel.querySelector<HTMLElement>(
       'section[aria-labelledby="scenarios-group-b"]',
     );
