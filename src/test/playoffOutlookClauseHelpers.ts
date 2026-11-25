@@ -33,7 +33,9 @@ export type Completion = Map<string, SeriesOutcome>;
  * contributes 2 × legalScorelines(bestOf) outcomes (both directions). For two
  * BO7 matches this is 8 × 8 = 64 completions.
  */
-export function enumerateCompletions(remaining: RemainingMatch[]): Completion[] {
+export function enumerateCompletions(
+  remaining: RemainingMatch[],
+): Completion[] {
   const out: Completion[] = [];
   const cur = new Map<string, SeriesOutcome>();
   function rec(i: number) {

@@ -206,7 +206,12 @@ const groupBMatches: PubMatch[] = [
 
 describe("playoffOutlook — clause soundness/completeness (Group B fixture)", () => {
   const indexes = buildFixture(groupBSeasonTeams, groupBTeams, groupBMatches);
-  const result = computeGroupOutlook("B", groupBStandings, groupBMatches, indexes);
+  const result = computeGroupOutlook(
+    "B",
+    groupBStandings,
+    groupBMatches,
+    indexes,
+  );
   const map = new Map(result.teams.map((t) => [t.seasonTeamId, t]));
   const remaining = remainingOf(groupBMatches);
   const completions = enumerateCompletions(remaining);
@@ -449,7 +454,9 @@ describe("playoffOutlook — dependent-match counterexample (AND/OR preservation
   it("Target's 2nd-place clauses preserve the AND relationship (both-win/both-lose rejected)", () => {
     const t = map.get(DX.t)!;
     expect(t.reachablePositions).toEqual([1, 2, 3]);
-    const secondClauses = (t.collapsedPaths ?? []).filter((c) => c.position === 2);
+    const secondClauses = (t.collapsedPaths ?? []).filter(
+      (c) => c.position === 2,
+    );
     expect(secondClauses.length).toBeGreaterThan(0);
     // Each clause must keep BOTH matches (neither is irrelevant).
     for (const cp of secondClauses) {
@@ -486,7 +493,11 @@ describe("playoffOutlook — dependent-match counterexample (AND/OR preservation
 
   it("generated text for Target 2nd expresses the AND/OR relationship", () => {
     const t = map.get(DX.t)!;
-    const exps = generatePositionPathExplanations(DX.t, t.collapsedPaths, nameFor);
+    const exps = generatePositionPathExplanations(
+      DX.t,
+      t.collapsedPaths,
+      nameFor,
+    );
     expect(exps).not.toBeNull();
     const texts = exps!.map(formatPositionPathExplanation);
     const secondTexts = texts.filter((t) => t.startsWith("Finishes 2nd"));

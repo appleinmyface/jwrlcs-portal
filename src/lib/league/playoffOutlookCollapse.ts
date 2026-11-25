@@ -194,7 +194,13 @@ function buildClausesForPosition(
     }
 
     // Prune irrelevant matches within this sound clause.
-    const conditions = pruneIrrelevant(acc, remaining, allNodes, teamId, position);
+    const conditions = pruneIrrelevant(
+      acc,
+      remaining,
+      allNodes,
+      teamId,
+      position,
+    );
     results.push({ position, conditions });
   }
 
@@ -243,7 +249,12 @@ export function buildCollapsedPaths(
   if (!completed || isUncertain || !reachablePositions) return null;
   const out: CollapsedPath[] = [];
   for (const pos of reachablePositions) {
-    const clauseConditions = collapsePathsForPosition(teamId, pos, nodes, remaining);
+    const clauseConditions = collapsePathsForPosition(
+      teamId,
+      pos,
+      nodes,
+      remaining,
+    );
     if (!clauseConditions) continue;
     for (const conditions of clauseConditions) {
       out.push({ position: pos, conditions });
