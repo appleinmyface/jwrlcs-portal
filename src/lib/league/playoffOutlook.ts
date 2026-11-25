@@ -618,7 +618,9 @@ export function computeGroupOutlook(
       explanation =
         remaining.length === 0
           ? "Clinched playoffs — group stage complete."
-          : "Clinched playoffs — qualifies under every remaining outcome.";
+          : isUncertain
+            ? "Clinched playoffs — qualifies under every remaining outcome."
+            : "Clinched playoffs — qualifies under every remaining outcome.";
     } else if (bestFinish > qualifyCount) {
       // Even in the best case, the team cannot reach a qualifying position.
       outlook = "eliminated";

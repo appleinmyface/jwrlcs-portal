@@ -27,6 +27,13 @@ export interface PositionPathExplanation {
   otherResults: string[];
 }
 
+/** Grouped position explanations for a single finish: multiple alternative clauses joined by OR. */
+export interface GroupedPositionExplanation {
+  position: number;
+  /** Each clause represents one alternative path. */
+  clauses: PositionPathExplanation[];
+}
+
 /** Ordinal suffix for a 1-based position number. */
 export function ordinalSuffix(n: number): string {
   const s = ["th", "st", "nd", "rd"];
@@ -168,4 +175,40 @@ export function formatPositionPathExplanation(
   }
   const condition = parts.join(" and ");
   return `Finishes ${pos} with ${condition}.`;
+}
+
+/**
+ * Format only the condition portion of a clause (without the "Finishes Nth with" prefix).
+ * Useful when presenting multiple alternative clauses for the same position.
+ */
+export function formatClauseCondition(exp: PositionPathExplanation): string {
+  const parts: string[] = [];
+  if (exp.ownResult) {
+    parts.push(exp.ownResult);
+  }
+  if (exp.otherResults.length > 0) {
+    parts.push(exp.otherResults.join("; "));
+  }
+  if (parts.length === 0) {
+    return "regardless of remaining results";
+  }
+  return parts.join(" and ");
+}
+
+/**
+ * Group explanations by finishing position so alternative paths to the same
+ * position can be presented with an explicit OR separator.
+ */
+export function groupExplanationsByPosition(
+  explanations: PositionPathExplanation[],
+): GroupedPositionExplanation[] {
+  const byPos = new Map<number, PositionPathExplanation[]>();
+  for (const exp of explanations) {
+    const list = byPos.get(exp.position) ?? [];
+    list.push(exp);
+    byPos.set(exp.position, list);
+  }
+  return [...byPos.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([position, clauses]) => ({ position, clauses }));
 }

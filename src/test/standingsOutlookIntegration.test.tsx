@@ -406,17 +406,21 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
     // Swoll: clinched but can finish 1st or 2nd.
     const swollHref = `/teams/${ST.swoll}`;
     const swollCard = getScenarioCard(groupBSection, swollHref);
-    expect(swollCard).toHaveTextContent(/Possible group finish:\s*1st or 2nd/i);
+    expect(swollCard).toHaveTextContent(
+      /Possible (group )?finish(es)?:\s*1st or 2nd/i,
+    );
 
     // Elevate: no remaining series but can move (2nd or 3rd).
     const elevHref = `/teams/${ST.elev}`;
     const elevCard = getScenarioCard(groupBSection, elevHref);
-    expect(elevCard).toHaveTextContent(/Possible group finish:\s*2nd or 3rd/i);
+    expect(elevCard).toHaveTextContent(
+      /Possible (group )?finish(es)?:\s*2nd or 3rd/i,
+    );
 
     // Eclipse: eliminated but can still finish 5th or 6th.
     const eclipseCard = getScenarioCard(groupBSection, eclipseHref);
     expect(eclipseCard).toHaveTextContent(
-      /Possible group finish:\s*5th or 6th/i,
+      /Possible (group )?finish(es)?:\s*5th or 6th/i,
     );
   });
 
@@ -436,12 +440,12 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
 
     // Byproduct is currently 4th.
     const byprodCard = getScenarioCard(groupBSection, byproductHref);
-    expect(byprodCard).toHaveTextContent(/Current group position:\s*4th/i);
+    expect(byprodCard).toHaveTextContent(/Current (group )?position:\s*4th/i);
 
     // Swoll is currently 1st.
     const swollHref = `/teams/${ST.swoll}`;
     const swollCard = getScenarioCard(groupBSection, swollHref);
-    expect(swollCard).toHaveTextContent(/Current group position:\s*1st/i);
+    expect(swollCard).toHaveTextContent(/Current (group )?position:\s*1st/i);
   });
 
   it("uncertain outlook displays its reason without claiming an exact finish", async () => {
@@ -579,7 +583,9 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
     const eternHref = `/teams/${ST.etern}`;
     const eternCard = getScenarioCard(groupBSection, eternHref);
     // Noncontiguous set [2, 4] must show "2nd or 4th" — not "2nd, 3rd or 4th".
-    expect(eternCard).toHaveTextContent(/Possible group finish:\s*2nd or 4th/i);
+    expect(eternCard).toHaveTextContent(
+      /Possible (group )?finish(es)?:\s*2nd or 4th/i,
+    );
     expect(eternCard).not.toHaveTextContent(/3rd/);
 
     utils.unmount();

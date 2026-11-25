@@ -36,7 +36,10 @@ import ResponsiveTeamIdentity from "@/components/public/ResponsiveTeamIdentity";
 import { cn } from "@/lib/utils";
 import {
   generatePositionPathExplanations,
+  groupExplanationsByPosition,
   formatPositionPathExplanation,
+  formatClauseCondition,
+  ordinalSuffix,
 } from "@/lib/league/playoffOutlookPaths";
 
 export interface PlayoffScenariosTabProps {
@@ -110,7 +113,7 @@ export default function PlayoffScenariosTab({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {standings.map((s, i) => {
         const rank = i + 1;
         const teamOutlook = outlookMap.get(s.season_team_id);
@@ -155,100 +158,139 @@ function ScenarioCard({
   const to = slug ? `/teams/${slug}` : "#";
   const [pathsOpen, setPathsOpen] = useState(false);
 
+  // Deduplicate generic explanation with uncertainty message if identical.
+  const explanationIsDuplicate = Boolean(
+    teamOutlook?.explanation &&
+    teamOutlook?.positionUncertainty &&
+    teamOutlook.explanation.trim().toLowerCase() ===
+      teamOutlook.positionUncertainty.trim().toLowerCase(),
+  );
+
+  // Avoid repeating the qualification badge as a generic paragraph if it adds
+  // no useful context beyond what the badge displays.
+  const explanationIsGenericBadgeEcho = Boolean(
+    teamOutlook?.explanation &&
+    (teamOutlook.explanation.startsWith(
+      "Clinched playoffs — qualifies under every",
+    ) ||
+      teamOutlook.explanation.startsWith(
+        "Eliminated — cannot reach a qualifying position",
+      )),
+  );
+
   return (
     <div
       data-scenario-card=""
       className={cn(
-        "surface-card relative px-4 py-3",
+        "surface-card relative flex flex-col justify-between rounded-lg border border-border/60 p-4 transition-colors",
         rank <= 4 && "bg-primary/[0.04]",
       )}
     >
       <span
-        className="absolute left-0 top-0 h-full w-0.5"
+        className="absolute left-0 top-0 h-full w-1 rounded-l-lg"
         style={{ backgroundColor: color }}
         aria-hidden="true"
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="tnum text-sm font-bold text-foreground">{rank}</span>
-        <div className="min-w-0 flex-1">
-          <ResponsiveTeamIdentity
-            name={name}
-            abbreviation={abbrev}
-            logoUrl={logoUrl}
-            color={color}
-            to={to}
-          />
+      <div>
+        {/* 1. Header: Team logo, name, and qualification badge */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="tnum text-base font-bold text-foreground sm:text-lg">
+              {rank}
+            </span>
+            <div className="min-w-0 flex-1">
+              <ResponsiveTeamIdentity
+                name={name}
+                abbreviation={abbrev}
+                logoUrl={logoUrl}
+                color={color}
+                to={to}
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="tnum text-xs font-medium text-foreground/80 sm:text-sm">
+              Series {standing.series_wins}–{standing.series_losses}
+            </span>
+            {teamOutlook && (
+              <StandingsQualificationBadge
+                outlook={teamOutlook.outlook}
+                outlookReason={teamOutlook.explanation}
+              />
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="tnum text-xs text-secondary">
-            Series {standing.series_wins}-{standing.series_losses}
+
+        {/* 2. Position & Finishes metadata */}
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-sm">
+          <span className="text-muted">
+            Current position:{" "}
+            <span className="font-semibold text-foreground">
+              {ordinal(rank)}
+            </span>
           </span>
-          {teamOutlook && (
-            <StandingsQualificationBadge
-              outlook={teamOutlook.outlook}
-              outlookReason={teamOutlook.explanation}
-            />
+          {teamOutlook && <GroupPositionLine outlook={teamOutlook} />}
+        </div>
+
+        {/* 3. Remaining opponents and series format */}
+        <div className="mt-2 text-xs text-foreground/80 sm:text-sm">
+          {remaining.length === 0 ? (
+            <span className="font-medium text-muted">No remaining series</span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-muted">Remaining:</span>
+              {remaining.map((r, idx) => {
+                const oppName = teamNameForSeasonTeam(r.opponentId, indexes);
+                const oppSlug = teamSlugForSeasonTeam(r.opponentId, indexes);
+                return (
+                  <span key={idx} className="font-medium">
+                    vs{" "}
+                    {oppSlug ? (
+                      <Link
+                        to={`/teams/${oppSlug}`}
+                        className="text-foreground underline-offset-2 hover:text-primary hover:underline"
+                      >
+                        {oppName}
+                      </Link>
+                    ) : (
+                      <span className="text-foreground">{oppName}</span>
+                    )}{" "}
+                    <span className="text-muted">
+                      ({formatBestOf(r.bestOf)})
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
           )}
         </div>
-      </div>
 
-      {/* Current group position — standings position, not a bracket seed. */}
-      <p className="mt-1 text-[11px] text-muted">
-        Current group position: {ordinal(rank)}
-      </p>
-
-      {/* Remaining opponents + format */}
-      <div className="mt-2 text-xs text-muted">
-        {remaining.length === 0 ? (
-          <span>No remaining series</span>
-        ) : (
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {remaining.map((r, idx) => {
-              const oppName = teamNameForSeasonTeam(r.opponentId, indexes);
-              const oppSlug = teamSlugForSeasonTeam(r.opponentId, indexes);
-              return (
-                <span key={idx}>
-                  vs{" "}
-                  {oppSlug ? (
-                    <Link
-                      to={`/teams/${oppSlug}`}
-                      className="font-medium text-secondary underline-offset-2 hover:underline"
-                    >
-                      {oppName}
-                    </Link>
-                  ) : (
-                    <span className="font-medium text-secondary">
-                      {oppName}
-                    </span>
-                  )}{" "}
-                  <span className="text-muted-foreground">
-                    ({formatBestOf(r.bestOf)})
-                  </span>
-                </span>
-              );
-            })}
-          </div>
+        {/* 4. Essential uncertainty explanation (deduplicated) */}
+        {teamOutlook?.positionUncertainty && !explanationIsDuplicate && (
+          <p className="mt-2 text-xs leading-relaxed text-amber-400/90 sm:text-sm">
+            {teamOutlook.positionUncertainty}
+          </p>
         )}
+        {teamOutlook?.explanation &&
+          !explanationIsDuplicate &&
+          !explanationIsGenericBadgeEcho &&
+          !teamOutlook.positionUncertainty && (
+            <p className="mt-2 text-xs leading-relaxed text-muted sm:text-sm">
+              {teamOutlook.explanation}
+            </p>
+          )}
       </div>
 
-      {/* Engine explanation — always visible, never hover-only */}
-      {teamOutlook?.explanation && (
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          {teamOutlook.explanation}
-        </p>
-      )}
-
-      {/* Group position / reachable finishes */}
-      {teamOutlook && <GroupPositionLine outlook={teamOutlook} />}
-
-      {/* How your position can change — expandable path explanations */}
+      {/* 5. Expandable "How your position can change" section */}
       {teamOutlook && (
-        <PositionPathsExplanation
-          outlook={teamOutlook}
-          indexes={indexes}
-          open={pathsOpen}
-          onToggle={() => setPathsOpen((v) => !v)}
-        />
+        <div className="mt-3 border-t border-border/40 pt-2">
+          <PositionPathsExplanation
+            outlook={teamOutlook}
+            indexes={indexes}
+            open={pathsOpen}
+            onToggle={() => setPathsOpen((v) => !v)}
+          />
+        </div>
       )}
     </div>
   );
@@ -280,37 +322,20 @@ function GroupPositionLine({ outlook }: { outlook: TeamOutlook }) {
   // Locked position — single proven reachable finish.
   if (outlook.positionLocked && outlook.reachablePositions) {
     return (
-      <p className="mt-1 text-[11px] font-medium text-secondary">
-        Group position locked: {ordinal(outlook.reachablePositions[0])}
-      </p>
+      <span className="font-semibold text-foreground">
+        · Group position locked: {ordinal(outlook.reachablePositions[0])}
+      </span>
     );
   }
 
   // Exact reachable set available (not locked).
   if (outlook.reachablePositions && outlook.reachablePositions.length > 0) {
     const text = formatReachable(outlook.reachablePositions);
-    const lo = outlook.reachablePositions[0];
-    const hi =
-      outlook.reachablePositions[outlook.reachablePositions.length - 1];
-    const bounds = lo === hi ? ordinal(lo) : `${ordinal(lo)}–${ordinal(hi)}`;
     return (
-      <p className="mt-1 text-[11px] text-muted">
-        Possible group finish: {text}
-        <span className="text-muted-foreground">
-          {" "}
-          (highest {ordinal(lo)}, lowest {ordinal(hi)}; range {bounds})
-        </span>
-      </p>
-    );
-  }
-
-  // Unavailable exact set — show the engine's uncertainty reason, or
-  // conservative bounds labeled as bounds (not exact finishes).
-  if (outlook.positionUncertainty) {
-    return (
-      <p className="mt-1 text-[11px] text-muted">
-        {outlook.positionUncertainty}
-      </p>
+      <span className="text-muted">
+        · Possible finishes:{" "}
+        <span className="font-semibold text-foreground">{text}</span>
+      </span>
     );
   }
 
@@ -321,10 +346,12 @@ function GroupPositionLine({ outlook }: { outlook: TeamOutlook }) {
     outlook.outlook !== "unavailable"
   ) {
     return (
-      <p className="mt-1 text-[11px] text-muted">
-        Projected finish bounds: {ordinal(outlook.bestFinish)}–
-        {ordinal(outlook.worstFinish)}
-      </p>
+      <span className="text-muted">
+        · Projected bounds:{" "}
+        <span className="font-semibold text-foreground">
+          {ordinal(outlook.bestFinish)}–{ordinal(outlook.worstFinish)}
+        </span>
+      </span>
     );
   }
 
@@ -350,7 +377,7 @@ function PositionPathsExplanation({
   // Locked position — no movement possible.
   if (outlook.positionLocked && outlook.reachablePositions) {
     return (
-      <p className="mt-1 text-[11px] font-medium text-muted">
+      <p className="text-xs font-medium text-foreground/75 sm:text-sm">
         Position locked at {ordinal(outlook.reachablePositions[0])} regardless
         of remaining results.
       </p>
@@ -361,7 +388,7 @@ function PositionPathsExplanation({
   if (!outlook.collapsedPaths || outlook.collapsedPaths.length === 0) {
     if (outlook.positionUncertainty) {
       return (
-        <p className="mt-1 text-[11px] text-muted">
+        <p className="text-xs leading-relaxed text-amber-400/90 sm:text-sm">
           {outlook.positionUncertainty}
         </p>
       );
@@ -375,26 +402,66 @@ function PositionPathsExplanation({
     (id) => teamNameForSeasonTeam(id, indexes),
   );
 
+  // Group explanations by final position so multiple alternative clauses
+  // for the same finishing position display cleanly with OR separation.
+  const groupedByPosition = new Map<number, typeof explanations>();
+  for (const exp of explanations ?? []) {
+    const list = groupedByPosition.get(exp.position) ?? [];
+    list.push(exp);
+    groupedByPosition.set(exp.position, list);
+  }
+
   return (
-    <div className="mt-2">
+    <div>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex items-center gap-1 text-[11px] font-medium text-secondary underline-offset-2 hover:underline"
+        className="flex items-center gap-1.5 rounded text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm"
       >
         <ChevronRight
-          className={cn("h-3 w-3 transition-transform", open && "rotate-90")}
+          className={cn("h-4 w-4 transition-transform", open && "rotate-90")}
           aria-hidden="true"
         />
         How your position can change
       </button>
       {open && (
-        <ul className="mt-1 space-y-1 text-[11px] leading-relaxed text-muted">
-          {explanations?.map((exp, i) => (
-            <li key={i}>{formatPositionPathExplanation(exp)}</li>
-          ))}
-        </ul>
+        <div className="mt-2.5 space-y-2.5 pl-5 text-xs leading-relaxed text-foreground/85 sm:text-sm">
+          {[...groupedByPosition.entries()]
+            .sort(([a], [b]) => a - b)
+            .map(([pos, clauses]) => {
+              if (clauses.length === 1) {
+                return (
+                  <div
+                    key={pos}
+                    className="rounded border-l-2 border-primary/40 bg-surface-subtle/50 py-1 pl-2.5"
+                  >
+                    {formatPositionPathExplanation(clauses[0])}
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={pos}
+                  className="rounded border-l-2 border-primary/40 bg-surface-subtle/50 py-1 pl-2.5 space-y-1"
+                >
+                  <div className="font-semibold text-foreground">
+                    To finish {ordinal(pos)}:
+                  </div>
+                  {clauses.map((clause, idx) => (
+                    <div key={idx} className="flex items-start gap-2 pl-2">
+                      {idx > 0 && (
+                        <span className="font-bold text-amber-400">OR</span>
+                      )}
+                      <span className={idx === 0 ? "font-normal" : "flex-1"}>
+                        {formatPositionPathExplanation(clause)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+        </div>
       )}
     </div>
   );
