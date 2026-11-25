@@ -50,6 +50,10 @@ export interface GameSpec {
   winner: "blue" | "orange" | null;
   /** Override publication state (default "published"). */
   pub?: string;
+  /** Official blue team goals (authoritative game score). Default 0. */
+  blueScore?: number;
+  /** Official orange team goals (authoritative game score). Default 0. */
+  orangeScore?: number;
 }
 
 let _gid = 0;
@@ -73,8 +77,8 @@ function mkGame(spec: GameSpec): PubGame {
     game_number: 1,
     blue_season_team_id: spec.blue.team,
     orange_season_team_id: spec.orange.team,
-    blue_score: 0,
-    orange_score: 0,
+    blue_score: spec.blueScore ?? 0,
+    orange_score: spec.orangeScore ?? 0,
     winner_season_team_id: winnerTeam,
     status: "completed",
     played_at: null,
