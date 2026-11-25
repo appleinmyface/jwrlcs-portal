@@ -173,87 +173,9 @@ export const DEFAULT_MVP_MODE: AssessmentMode = "provisional";
 
 /* ── input validation: conflicting duplicate records ────────────────────── */
 
-/**
- * Fields consumed by MVP calculations and historical team attribution.
- * Transport-only identifiers (stat row `id`) and unrelated optional
- * statistics (demolitions) are deliberately excluded — they must not
- * independently invalidate MVP input.
- */
-const MVP_INPUT_FIELDS = [
-  "goals",
-  "assists",
-  "saves",
-  "score",
-  "shots",
-  "season_team_id",
-] as const;
-
-/**
- * Detect conflicting duplicate (game, player) stat rows in applicable
- * regular-season published completed games BEFORE any first-occurrence
- * deduplication can hide the conflict.
- *
- * Identical relevant values are exact duplicates (counted once). Different
- * relevant values are conflicting records. Missing and zero are not
- * equivalent. Game-level `result_source` cannot distinguish two conflicting
- * player rows within the same game, so conflicting input is reported as
- * unavailable rather than resolved by array order.
- */
-function detectInputConflicts(
-  snap: PublicSnapshot,
-  indexes: SnapshotIndexes,
-): InputConflict[] {
-  const matchesById = indexes.matchesById;
-
-  // Determine the applicable game set (regular-season, published, completed).
-  const applicableGameIds = new Set<string>();
-  for (const g of snap.games) {
-    if (!isCompletedGame(g)) continue;
-    const m = matchesById.get(g.match_id);
-    if (!m || !isRegularSeasonMatch(m)) continue;
-    if ((g.publication_state ?? "").toLowerCase() !== "published") continue;
-    if ((m.publication_state ?? "").toLowerCase() !== "published") continue;
-    applicableGameIds.add(g.id);
-  }
-
-  // Group applicable stats by (game_id, player_id).
-  const SEP = "\u0000";
-  const groups = new Map<string, PubStat[]>();
-  for (const s of snap.stats) {
-    if (!applicableGameIds.has(s.game_id)) continue;
-    const key = `${s.game_id}${SEP}${s.player_id}`;
-    const list = groups.get(key) ?? [];
-    list.push(s);
-    groups.set(key, list);
-  }
-
-  const conflicts: InputConflict[] = [];
-  for (const [key, rows] of groups) {
-    if (rows.length < 2) continue;
-    const [gameId, playerId] = key.split(SEP);
-    const conflictingFields: string[] = [];
-    for (const field of MVP_INPUT_FIELDS) {
-      const seen = new Set<string>();
-      for (const r of rows) {
-        const v = (r as unknown as Record<string, unknown>)[field];
-        // Distinguish missing (null/undefined) from zero.
-        seen.add(
-          v === null
-            ? "\u0001null"
-            : v === undefined
-              ? "\u0001undef"
-              : String(v),
-        );
-      }
-      if (seen.size > 1) conflictingFields.push(field);
-    }
-    if (conflictingFields.length > 0) {
-      conflicts.push({ gameId, playerId, conflictingFields });
-    }
-  }
-
-  return conflicts;
-}
+// Re-export the shared conflict types for backward compatibility.
+export type { InputConflict } from "./awardInputConflicts";
+import { detectInputConflicts } from "./awardInputConflicts";
 
 /* ── implementation ──────────────────────────────────────────────────────── */
 
