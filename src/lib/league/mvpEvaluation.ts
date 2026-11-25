@@ -128,15 +128,6 @@ export interface MvpCandidate {
   rank: number | null;
 }
 
-export interface InputConflict {
-  /** Game containing the conflicting duplicate rows. */
-  gameId: string;
-  /** Player whose rows conflict. */
-  playerId: string;
-  /** MVP-relevant fields with differing values across the duplicate rows. */
-  conflictingFields: string[];
-}
-
 export interface MvpEvaluationResult {
   candidates: MvpCandidate[];
   /** Full qualified statistical ranking before any display limit. */
@@ -173,7 +164,9 @@ export const DEFAULT_MVP_MODE: AssessmentMode = "provisional";
 
 /* ── input validation: conflicting duplicate records ────────────────────── */
 
-// Re-export the shared conflict types for backward compatibility.
+// Re-export the shared conflict type for backward compatibility and import it
+// for local use in the result interface below.
+import type { InputConflict } from "./awardInputConflicts";
 export type { InputConflict } from "./awardInputConflicts";
 import { detectInputConflicts } from "./awardInputConflicts";
 

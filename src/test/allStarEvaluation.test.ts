@@ -239,9 +239,7 @@ describe("All-Star evaluation — differentiated six-player fixture", () => {
     expect(seriesWinComp.weight).toBe(5);
 
     // Team game-win %: st1 won 8 of 16 games = 0.5.
-    const gameWinComp = a1.components.find(
-      (c) => c.key === "teamGameWinPct",
-    )!;
+    const gameWinComp = a1.components.find((c) => c.key === "teamGameWinPct")!;
     expect(gameWinComp.rawValue).toBeCloseTo(0.5, 10);
     expect(gameWinComp.weight).toBe(5);
   });

@@ -77,7 +77,11 @@ export interface AllStarEvaluationResult {
   qualifiedCount: number;
   raceSufficient: boolean;
   limitations: string[];
-  inputConflicts: { gameId: string; playerId: string; conflictingFields: string[] }[];
+  inputConflicts: {
+    gameId: string;
+    playerId: string;
+    conflictingFields: string[];
+  }[];
   inputValid: boolean;
 }
 
@@ -127,7 +131,11 @@ function detectInputConflicts(
     groups.set(key, list);
   }
 
-  const conflicts: { gameId: string; playerId: string; conflictingFields: string[] }[] = [];
+  const conflicts: {
+    gameId: string;
+    playerId: string;
+    conflictingFields: string[];
+  }[] = [];
   for (const [key, rows] of groups) {
     if (rows.length < 2) continue;
     const [gameId, playerId] = key.split(SEP);
@@ -159,7 +167,12 @@ function computeTeamSuccess(
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
   seasonTeamId: string,
-): { gameWinPct: number; seriesWinPct: number; teamGameCount: number; teamSeriesCount: number } {
+): {
+  gameWinPct: number;
+  seriesWinPct: number;
+  teamGameCount: number;
+  teamSeriesCount: number;
+} {
   const matchesById = indexes.matchesById;
   let gameWins = 0;
   let gameTotal = 0;
@@ -278,8 +291,7 @@ function assembleSeriesInputs(
     const shotsPerGame = acc.shots / apps;
     // Series adjusted shooting: (seriesGoals + 20 × baseline) / (seriesShots + 20)
     const seriesAdjShooting =
-      (acc.goals + 20 * shootingBaseline.leagueShootingRate) /
-      (acc.shots + 20);
+      (acc.goals + 20 * shootingBaseline.leagueShootingRate) / (acc.shots + 20);
 
     series.push({
       seriesId: acc.matchId,
@@ -289,7 +301,11 @@ function assembleSeriesInputs(
         { key: "savesPerGame", value: savesPerGame, appearances: apps },
         { key: "scorePerGame", value: scorePerGame, appearances: apps },
         { key: "shotsPerGame", value: shotsPerGame, appearances: apps },
-        { key: "adjustedShooting", value: seriesAdjShooting, appearances: apps },
+        {
+          key: "adjustedShooting",
+          value: seriesAdjShooting,
+          appearances: apps,
+        },
       ],
     });
   }
@@ -332,7 +348,12 @@ function assembleSeasonMetrics(
 
   let adjustedShooting: number | null = null;
   if (shootingBaseline.leagueShootingRate !== null) {
-    const adj = computeAdjustedShooting(snap, indexes, playerId, shootingBaseline);
+    const adj = computeAdjustedShooting(
+      snap,
+      indexes,
+      playerId,
+      shootingBaseline,
+    );
     if (adj.kind === "ok") adjustedShooting = adj.adjustedRate;
   }
 
@@ -477,7 +498,7 @@ export function evaluateAllStar(
 
   if (candidates.length >= 3) {
     const result = computeAllStarScores(candidates);
-    if ("kind" in result && result.kind === "unavailable") {
+    if ("kind" in result) {
       limitations.push(`scoring unavailable: ${result.reason}`);
     } else {
       ranking = result.ranking;
