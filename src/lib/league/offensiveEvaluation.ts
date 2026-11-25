@@ -60,7 +60,11 @@ import {
 import type { SeriesInput } from "./seriesConsistency";
 import { isCompletedGame } from "./publicStatsHelpers";
 import { isRegularSeasonMatch } from "./awardRaceHelpers";
-import { detectInputConflicts, type InputConflict } from "./awardInputConflicts";
+import {
+  detectInputConflicts,
+  OFFENSIVE_INPUT_FIELDS,
+  type InputConflict,
+} from "./awardInputConflicts";
 
 /* ── types ───────────────────────────────────────────────────────────────── */
 
@@ -255,7 +259,11 @@ export function evaluateOffensive(
   const limitations: string[] = [];
 
   // 1. Validate input for conflicting duplicates.
-  const inputConflicts = detectInputConflicts(snap, indexes);
+  const inputConflicts = detectInputConflicts(
+    snap,
+    indexes,
+    OFFENSIVE_INPUT_FIELDS,
+  );
   if (inputConflicts.length > 0) {
     limitations.push(
       `${inputConflicts.length} conflicting duplicate record(s) detected; Offensive Engine evaluation unavailable`,

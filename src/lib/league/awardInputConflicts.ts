@@ -42,6 +42,22 @@ const AWARD_INPUT_FIELDS = [
   "season_team_id",
 ] as const;
 
+/** A typed selection of stat fields to compare during conflict detection. */
+export type AwardInputField = (typeof AWARD_INPUT_FIELDS)[number];
+
+/** Default field set: all award-relevant fields (MVP, All-Star). */
+export const DEFAULT_AWARD_INPUT_FIELDS: AwardInputField[] = [
+  ...AWARD_INPUT_FIELDS,
+];
+
+/** Offensive Engine consumes only goals, assists, shots, and team affiliation. */
+export const OFFENSIVE_INPUT_FIELDS: AwardInputField[] = [
+  "goals",
+  "assists",
+  "shots",
+  "season_team_id",
+];
+
 /** A detected input conflict between duplicate stat rows. */
 export interface InputConflict {
   /** Game containing the conflicting duplicate rows. */
@@ -56,10 +72,17 @@ export interface InputConflict {
  * Detect conflicting duplicate (game, player) stat rows in applicable
  * regular-season published completed games before any first-occurrence
  * deduplication can hide the conflict.
+ *
+ * @param fields  Optional explicit field selection. Defaults to the full
+ *                award-relevant field set (MVP/All-Star). Pass a narrower set
+ *                (e.g. `OFFENSIVE_INPUT_FIELDS`) so unrelated statistics such
+ *                as saves or score cannot invalidate an evaluation that does
+ *                not consume them.
  */
 export function detectInputConflicts(
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
+  fields: AwardInputField[] = DEFAULT_AWARD_INPUT_FIELDS,
 ): InputConflict[] {
   const matchesById = indexes.matchesById;
 
@@ -90,7 +113,7 @@ export function detectInputConflicts(
     if (rows.length < 2) continue;
     const [gameId, playerId] = key.split(SEP);
     const conflictingFields: string[] = [];
-    for (const field of AWARD_INPUT_FIELDS) {
+    for (const field of fields) {
       const seen = new Set<string>();
       for (const r of rows) {
         const v = (r as unknown as Record<string, unknown>)[field];

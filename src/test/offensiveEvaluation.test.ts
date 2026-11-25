@@ -13,6 +13,11 @@ import {
   type GameSpec,
   type PlayerStatSpec,
 } from "./mvpEvaluationFixtures";
+import type {
+  PublicSnapshot,
+  PubStat,
+  SnapshotIndexes,
+} from "@/lib/supabase/publicSnapshotTypes";
 
 /* ── helpers ─────────────────────────────────────────────────────────────── */
 
@@ -291,9 +296,7 @@ describe("Offensive Engine evaluation — differentiated performance", () => {
     }
 
     // Consistency score.
-    const consistencyComp = c.components.find(
-      (x) => x.key === "consistency",
-    )!;
+    const consistencyComp = c.components.find((x) => x.key === "consistency")!;
     expect(consistencyComp.hybridScore).toBeCloseTo(60.181656504065, 6);
   });
 });
@@ -458,5 +461,237 @@ describe("Offensive Engine evaluation — unrelated missing statistics", () => {
     // (saves/score don't enter the Offensive Engine formula).
     const ranked = result.ranking.find((c) => c.playerId === "p1a")!;
     expect(ranked.offensiveScore).toBeCloseTo(63.671752374251, 6);
+  });
+});
+
+/* ── 4. conflict-validation scope ────────────────────────────────────────── */
+
+/**
+ * Build a 16-game fixture with alternating sides and explicit 6–5 official
+ * scores. Returns the snapshot and indexes. Used by the conflict-scope tests.
+ */
+function buildConflictFixture(
+  st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec],
+  st2Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec],
+  extraPlayers: string[] = [],
+): { snap: PublicSnapshot; indexes: SnapshotIndexes } {
+  const games: GameSpec[] = [];
+  const winners: ("blue" | "orange")[] = ["blue", "blue", "orange", "orange"];
+  for (let s = 0; s < 4; s++) {
+    const matchId = `m${s + 1}`;
+    for (let k = 0; k < 4; k++) {
+      const gi = s * 4 + k;
+      const st1IsBlue = gi % 2 === 0;
+      const winner = winners[s];
+      // Winner scores 6, loser scores 5 — consistent with the recorded winner.
+      const blueScore = winner === "blue" ? 6 : 5;
+      const orangeScore = winner === "blue" ? 5 : 6;
+      if (st1IsBlue) {
+        games.push({
+          blue: { team: "st1", stats: st1Stats },
+          orange: { team: "st2", stats: st2Stats },
+          matchId,
+          winner,
+          blueScore,
+          orangeScore,
+        });
+      } else {
+        games.push({
+          blue: { team: "st2", stats: st2Stats },
+          orange: { team: "st1", stats: st1Stats },
+          matchId,
+          winner,
+          blueScore,
+          orangeScore,
+        });
+      }
+    }
+  }
+  return buildMvpFixture({
+    games,
+    players: ["p1a", "p2b", "p3c", "o1a", "o2b", "o3c", ...extraPlayers],
+    teams: ["st1", "st2"],
+  });
+}
+
+describe("Offensive Engine evaluation — conflict-validation scope", () => {
+  it("duplicate rows differing only in saves or score do not invalidate Offensive Engine", () => {
+    // Two rows for p1a in game g1: identical goals/assists/shots/team, but
+    // different saves and score. Offensive Engine does not consume saves or
+    // score, so this must NOT be a conflict for this award.
+    const st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("p1a", 3, 1, 1, 600, 8),
+      uniform("p2b", 1, 3, 2, 450, 5),
+      uniform("p3c", 1, 1, 4, 400, 4),
+    ];
+    const st2Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("o1a", 3, 1, 1, 600, 8),
+      uniform("o2b", 1, 3, 2, 450, 5),
+      uniform("o3c", 1, 1, 4, 400, 4),
+    ];
+
+    const { snap, indexes } = buildConflictFixture(st1Stats, st2Stats);
+
+    // Inject a conflicting duplicate row for p1a in the first game that
+    // differs ONLY in saves and score (consumed fields identical).
+    const firstGame = snap.games[0];
+    const originalRow = snap.stats.find(
+      (s) => s.game_id === firstGame.id && s.player_id === "p1a",
+    )!;
+    const conflictingRow: PubStat = {
+      ...originalRow,
+      id: `${originalRow.id}-dup`,
+      saves: 999, // different — but Offensive Engine doesn't consume saves
+      score: 999, // different — but Offensive Engine doesn't consume score
+    };
+    // Append the conflicting row AFTER the original.
+    snap.stats.push(conflictingRow);
+
+    const result = evaluateOffensive(snap, indexes);
+    expect(result.inputValid).toBe(true);
+    expect(result.inputConflicts).toHaveLength(0);
+    expect(result.qualifiedCount).toBe(6);
+
+    // Score should match the canonical fixture.
+    const ranked = result.ranking.find((c) => c.playerId === "p1a")!;
+    expect(ranked.offensiveScore).toBeCloseTo(63.671752374251, 6);
+  });
+
+  it("conflicting duplicate rows in a consumed field (goals) produce invalid input in either order", () => {
+    const st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("p1a", 3, 1, 1, 600, 8),
+      uniform("p2b", 1, 3, 2, 450, 5),
+      uniform("p3c", 1, 1, 4, 400, 4),
+    ];
+    const st2Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("o1a", 3, 1, 1, 600, 8),
+      uniform("o2b", 1, 3, 2, 450, 5),
+      uniform("o3c", 1, 1, 4, 400, 4),
+    ];
+
+    // Order 1: original first, conflicting second.
+    {
+      const { snap, indexes } = buildConflictFixture(st1Stats, st2Stats);
+      const firstGame = snap.games[0];
+      const originalRow = snap.stats.find(
+        (s) => s.game_id === firstGame.id && s.player_id === "p1a",
+      )!;
+      snap.stats.push({
+        ...originalRow,
+        id: `${originalRow.id}-dup`,
+        goals: 7, // conflicting consumed field
+      });
+      const result = evaluateOffensive(snap, indexes);
+      expect(result.inputValid).toBe(false);
+      expect(result.inputConflicts.length).toBeGreaterThanOrEqual(1);
+      expect(result.ranking).toHaveLength(0);
+      expect(result.qualifiedCount).toBe(0);
+    }
+
+    // Order 2: conflicting first, original second.
+    {
+      const { snap, indexes } = buildConflictFixture(st1Stats, st2Stats);
+      const firstGame = snap.games[0];
+      const originalRow = snap.stats.find(
+        (s) => s.game_id === firstGame.id && s.player_id === "p1a",
+      )!;
+      const conflictingRow: PubStat = {
+        ...originalRow,
+        id: `${originalRow.id}-dup`,
+        goals: 7,
+      };
+      // Remove the original and re-insert both with conflicting first.
+      const origIdx = snap.stats.indexOf(originalRow);
+      snap.stats.splice(origIdx, 1);
+      snap.stats.push(conflictingRow);
+      snap.stats.push(originalRow);
+
+      const result = evaluateOffensive(snap, indexes);
+      expect(result.inputValid).toBe(false);
+      expect(result.inputConflicts.length).toBeGreaterThanOrEqual(1);
+      expect(result.ranking).toHaveLength(0);
+      expect(result.qualifiedCount).toBe(0);
+    }
+  });
+
+  it("identical duplicate rows still count once", () => {
+    const st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("p1a", 3, 1, 1, 600, 8),
+      uniform("p2b", 1, 3, 2, 450, 5),
+      uniform("p3c", 1, 1, 4, 400, 4),
+    ];
+    const st2Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("o1a", 3, 1, 1, 600, 8),
+      uniform("o2b", 1, 3, 2, 450, 5),
+      uniform("o3c", 1, 1, 4, 400, 4),
+    ];
+
+    const { snap, indexes } = buildConflictFixture(st1Stats, st2Stats);
+
+    // Add an exact duplicate of p1a's first-game row.
+    const firstGame = snap.games[0];
+    const originalRow = snap.stats.find(
+      (s) => s.game_id === firstGame.id && s.player_id === "p1a",
+    )!;
+    snap.stats.push({ ...originalRow, id: `${originalRow.id}-dup` });
+
+    const result = evaluateOffensive(snap, indexes);
+    expect(result.inputValid).toBe(true);
+    expect(result.inputConflicts).toHaveLength(0);
+    expect(result.qualifiedCount).toBe(6);
+
+    // Score matches canonical (duplicate counted once).
+    const ranked = result.ranking.find((c) => c.playerId === "p1a")!;
+    expect(ranked.offensiveScore).toBeCloseTo(63.671752374251, 6);
+  });
+});
+
+/* ── 5. official-score fixture totals ────────────────────────────────────── */
+
+describe("Offensive Engine evaluation — official-score fixture totals", () => {
+  it("fixture produces 88 official team goals per team and 80 summed player goals per team", () => {
+    const st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("p1a", 3, 1, 1, 600, 8),
+      uniform("p2b", 1, 3, 2, 450, 5),
+      uniform("p3c", 1, 1, 4, 400, 4),
+    ];
+    const st2Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("o1a", 3, 1, 1, 600, 8),
+      uniform("o2b", 1, 3, 2, 450, 5),
+      uniform("o3c", 1, 1, 4, 400, 4),
+    ];
+
+    const { snap } = buildConflictFixture(st1Stats, st2Stats);
+
+    // Official team goals: each team is blue 8×(6) + orange 8×(5) = 88.
+    let st1Official = 0;
+    let st2Official = 0;
+    for (const g of snap.games) {
+      if (g.blue_season_team_id === "st1") st1Official += g.blue_score;
+      if (g.orange_season_team_id === "st1") st1Official += g.orange_score;
+      if (g.blue_season_team_id === "st2") st2Official += g.blue_score;
+      if (g.orange_season_team_id === "st2") st2Official += g.orange_score;
+    }
+    expect(st1Official).toBe(88);
+    expect(st2Official).toBe(88);
+
+    // Summed player goals per team: 3+1+1 = 5 per game × 16 = 80.
+    let st1PlayerGoals = 0;
+    let st2PlayerGoals = 0;
+    for (const s of snap.stats) {
+      if (s.season_team_id === "st1") st1PlayerGoals += s.goals;
+      if (s.season_team_id === "st2") st2PlayerGoals += s.goals;
+    }
+    expect(st1PlayerGoals).toBe(80);
+    expect(st2PlayerGoals).toBe(80);
+
+    // Score-derived winners agree with recorded winners.
+    for (const g of snap.games) {
+      const blueWon = g.blue_score > g.orange_score;
+      const expectedWinner = blueWon
+        ? g.blue_season_team_id
+        : g.orange_season_team_id;
+      expect(g.winner_season_team_id).toBe(expectedWinner);
+    }
   });
 });
