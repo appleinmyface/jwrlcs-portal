@@ -436,6 +436,7 @@ export function evaluateAllStar(
 
     const metricAvail = {
       teamImpactShare: seasonMetrics.teamImpactShare,
+      teamGoalShare: null as number | null,
       adjustedShootingAvailable: seasonMetrics.adjustedShooting !== null,
       demolitionBaselineAvailable: true, // All-Star does not require demolitions.
       hasIndividualDemolitionSample: false,
@@ -446,7 +447,12 @@ export function evaluateAllStar(
       "allStar",
       p,
       denominator,
-      { teamImpactShare: true, adjustedShooting: true, demolitions: false },
+      {
+        teamImpactShare: true,
+        teamGoalShare: false,
+        adjustedShooting: true,
+        demolitions: false,
+      },
       metricAvail,
       config,
       mode,

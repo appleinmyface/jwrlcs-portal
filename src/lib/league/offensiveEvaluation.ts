@@ -41,9 +41,11 @@ import {
   resolveParticipationDenominator,
   assessAwardEligibility,
   isRacePopulationSufficient,
+  STANDARD_AWARD_REQUIRED_METRICS,
   type PlayerParticipation,
   type ParticipationDenominator,
   type AwardEligibility,
+  type RequiredMetricAvailability,
   type StandardRequirementsConfig,
   type AssessmentMode,
 } from "./awardEligibility";
@@ -309,8 +311,9 @@ export function evaluateOffensive(
       gamesById,
     );
 
-    const metricAvail = {
-      teamImpactShare: null as number | null,
+    const metricAvail: RequiredMetricAvailability = {
+      teamImpactShare: null,
+      teamGoalShare: seasonMetrics.teamGoalShare,
       adjustedShootingAvailable: seasonMetrics.adjustedShooting !== null,
       demolitionBaselineAvailable: true,
       hasIndividualDemolitionSample: false,
@@ -321,7 +324,7 @@ export function evaluateOffensive(
       "offensiveEngine",
       p,
       denominator,
-      { teamImpactShare: false, adjustedShooting: true, demolitions: false },
+      STANDARD_AWARD_REQUIRED_METRICS.offensiveEngine,
       metricAvail,
       config,
       mode,
@@ -346,6 +349,18 @@ export function evaluateOffensive(
   // 7. Assemble OffensiveCandidate objects for qualified players.
   const candidates: OffensiveCandidate[] = [];
   for (const e of qualifiedEntries) {
+    // Explicit type narrowing: teamGoalShare and adjustedShooting must be
+    // available for an eligible candidate. The eligibility gate rejects
+    // candidates whose teamGoalShare is null (zero official denominator or
+    // missing official scores) or whose adjusted shooting is unavailable.
+    if (e.raw.teamGoalShare === null || e.raw.adjustedShooting === null) {
+      // This should not happen for an eligible candidate, but guard against
+      // any future regression that admits a null metric.
+      limitations.push(
+        `required metric unavailable for eligible candidate ${e.playerId}`,
+      );
+      continue;
+    }
     const p = participation.get(e.playerId)!;
     const series = assembleSeriesInputs(p);
     if (series.length === 0) {
@@ -355,10 +370,10 @@ export function evaluateOffensive(
     candidates.push({
       playerId: e.playerId,
       goalsPerGame: e.raw.goalsPerGame,
-      teamGoalShare: e.raw.teamGoalShare!,
+      teamGoalShare: e.raw.teamGoalShare,
       assistsPerGame: e.raw.assistsPerGame,
       shotsPerGame: e.raw.shotsPerGame,
-      adjustedShooting: e.raw.adjustedShooting!,
+      adjustedShooting: e.raw.adjustedShooting,
       series,
     });
   }

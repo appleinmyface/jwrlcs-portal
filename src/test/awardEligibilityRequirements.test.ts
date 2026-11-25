@@ -28,6 +28,7 @@ const DEFAULT_CONFIG: StandardRequirementsConfig = {
 
 const FULL_METRICS: RequiredMetricAvailability = {
   teamImpactShare: 0.3,
+  teamGoalShare: null,
   adjustedShootingAvailable: true,
   demolitionBaselineAvailable: true,
   hasIndividualDemolitionSample: true,
@@ -269,11 +270,38 @@ describe("awardEligibility — required-metric availability", () => {
       parts.get("p1")!,
       denom,
       STANDARD_AWARD_REQUIRED_METRICS.offensiveEngine,
-      FULL_METRICS,
+      { ...FULL_METRICS, teamGoalShare: 0.2 },
       DEFAULT_CONFIG,
       "provisional",
     );
     expect(res.state).toBe("eligible");
+  });
+
+  it("null team goal share is rejected for Offensive Engine", () => {
+    const res = evaluateMetricAvailability(
+      STANDARD_AWARD_REQUIRED_METRICS.offensiveEngine,
+      { ...FULL_METRICS, teamGoalShare: null },
+    );
+    expect(res.available).toBe(false);
+    expect(res.missing).toContain("teamGoalShare");
+  });
+
+  it("valid zero team goal share is accepted for Offensive Engine", () => {
+    const res = evaluateMetricAvailability(
+      STANDARD_AWARD_REQUIRED_METRICS.offensiveEngine,
+      { ...FULL_METRICS, teamGoalShare: 0 },
+    );
+    expect(res.available).toBe(true);
+    expect(res.missing).not.toContain("teamGoalShare");
+  });
+
+  it("null team goal share does not affect awards that do not require it", () => {
+    const res = evaluateMetricAvailability(
+      STANDARD_AWARD_REQUIRED_METRICS.mvp,
+      { ...FULL_METRICS, teamGoalShare: null },
+    );
+    expect(res.available).toBe(true);
+    expect(res.missing).not.toContain("teamGoalShare");
   });
 
   it("missing metric observations remain distinct from participation counts", () => {

@@ -404,6 +404,12 @@ export type StandardAwardCategory =
 export interface RequiredMetricAvailability {
   /** Team Impact Share fraction, or null when unavailable. */
   teamImpactShare: number | null;
+  /**
+   * Share of Team Goals fraction (player goals / official team goals during
+   * appearances), or null when unavailable (zero aggregate denominator or
+   * missing official scores). Distinct from Team Impact Share.
+   */
+  teamGoalShare: number | null;
   /** Whether the adjusted shooting rate is available for this player. */
   adjustedShootingAvailable: boolean;
   /** Whether a verified league demolition baseline exists. */
@@ -416,6 +422,8 @@ export interface RequiredMetricAvailability {
 export interface AwardRequiredMetrics {
   /** True when the award requires Team Impact Share. */
   teamImpactShare: boolean;
+  /** True when the award requires Share of Team Goals (Offensive Engine). */
+  teamGoalShare: boolean;
   /** True when the award requires adjusted shooting. */
   adjustedShooting: boolean;
   /** True when the award requires demolition data. */
@@ -429,31 +437,37 @@ export const STANDARD_AWARD_REQUIRED_METRICS: Record<
 > = {
   mvp: {
     teamImpactShare: true,
+    teamGoalShare: false,
     adjustedShooting: true,
     demolitions: false,
   },
   offensiveEngine: {
-    teamImpactShare: true,
+    teamImpactShare: false,
+    teamGoalShare: true,
     adjustedShooting: true,
     demolitions: false,
   },
   ironWall: {
     teamImpactShare: true,
+    teamGoalShare: false,
     adjustedShooting: false,
     demolitions: true,
   },
   playmaker: {
     teamImpactShare: true,
+    teamGoalShare: false,
     adjustedShooting: false,
     demolitions: true,
   },
   secondMan: {
     teamImpactShare: true,
+    teamGoalShare: false,
     adjustedShooting: true,
     demolitions: false,
   },
   allStar: {
     teamImpactShare: true,
+    teamGoalShare: false,
     adjustedShooting: true,
     demolitions: false,
   },
@@ -471,6 +485,9 @@ export function evaluateMetricAvailability(
   const missing: string[] = [];
   if (required.teamImpactShare && avail.teamImpactShare === null) {
     missing.push("teamImpactShare");
+  }
+  if (required.teamGoalShare && avail.teamGoalShare === null) {
+    missing.push("teamGoalShare");
   }
   if (required.adjustedShooting && !avail.adjustedShootingAvailable) {
     missing.push("adjustedShooting");

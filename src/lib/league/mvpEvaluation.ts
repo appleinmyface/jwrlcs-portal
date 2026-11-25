@@ -358,6 +358,7 @@ export function evaluateMvp(
     // Required-metric availability.
     const metricAvail = {
       teamImpactShare: raw.teamImpactShare,
+      teamGoalShare: null as number | null,
       adjustedShootingAvailable: raw.adjustedShooting !== null,
       demolitionBaselineAvailable: true, // MVP does not require demolitions.
       hasIndividualDemolitionSample: false,
