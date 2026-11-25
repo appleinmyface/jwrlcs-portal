@@ -44,18 +44,12 @@ import type {
  * the upstream correction process), NOT by resolving conflicting stat rows
  * within the same game at the selector level.
  *
- * Consequence: when two conflicting stat rows for the same (game, player) are
- * present in `snap.stats`, the selector picks whichever appears first. Array
- * order is the only tiebreaker. There is no metadata distinguishing "corrected"
- * from "original" at the row level.
- *
- * This test documents that limitation honestly:
- *  - Exact duplicates (identical values) produce identical results regardless
- *    of order — true deduplication.
- *  - Conflicting duplicates resolved by array order — the first row wins. This
- *    is the actual mechanism, not an authoritative-correction signal.
- *  - The test does NOT claim array position is "authoritative"; it documents
- *    that the snapshot cannot distinguish conflicting rows.
+ * The QA MVP evaluation path now validates applicable input BEFORE
+ * deduplication. When two applicable rows for the same (game, player) have
+ * different MVP-relevant values (goals, assists, saves, score, shots,
+ * season_team_id), the evaluation is explicitly UNAVAILABLE — array order is
+ * never treated as authoritative. Exact duplicates (identical relevant values)
+ * remain valid and are counted once.
  */
 
 function buildBaseFixture(
@@ -129,11 +123,11 @@ describe("MVP evaluation — corrected-record equivalence", () => {
     expect(dupP1.raw.goalsPerGame).toBeCloseTo(3, 10);
   });
 
-  it("conflicting duplicates are resolved by array order (first row wins) — documented limitation", () => {
-    // The snapshot has no per-row provenance field. Conflicting duplicate
-    // (game, player) rows are resolved by array position: the first row
-    // encountered wins. This is the actual mechanism, not an authoritative
-    // correction signal. This test documents that behavior and its limitation.
+  it("conflicting duplicate records produce unavailable results regardless of row order", () => {
+    // The snapshot has no per-row provenance field to distinguish a corrected
+    // record from an original. When two applicable rows for the same
+    // (game, player) have different MVP-relevant values, the evaluation is
+    // explicitly unavailable — neither array order is treated as authoritative.
 
     const st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
       uniform("p1", 3, 1, 3, 100, 5), // "corrected" value: 3 goals
@@ -153,14 +147,21 @@ describe("MVP evaluation — corrected-record equivalence", () => {
       teams: ["st1", "st2"],
     });
 
+    // Canonical corrected-only snapshot → valid calculation using corrected values.
     const correctedResult = evaluateMvp(correctedOnly, correctedIdx);
+    expect(correctedResult.inputValid).toBe(true);
+    expect(correctedResult.inputConflicts).toEqual([]);
+    expect(correctedResult.ranking.length).toBeGreaterThan(0);
+    const correctedP1 = correctedResult.candidates.find(
+      (c) => c.playerId === "p1",
+    )!;
+    expect(correctedP1.raw.goalsPerGame).toBeCloseTo(3, 10);
 
     // Case A: corrected (goals=3) BEFORE original (goals=2).
-    // First row wins → p1 keeps goals=3 → matches corrected-only.
     const correctedFirstStats = [];
     for (const s of correctedOnly.stats) {
       if (s.player_id === "p1") {
-        correctedFirstStats.push(s); // goals=3 (corrected)
+        correctedFirstStats.push(s); // goals=3
         correctedFirstStats.push({ ...s, id: `${s.id}-orig`, goals: 2 });
       } else {
         correctedFirstStats.push(s);
@@ -173,32 +174,23 @@ describe("MVP evaluation — corrected-record equivalence", () => {
       correctedFirstIdx,
     );
 
-    expect(correctedFirstResult.qualifiedCount).toBe(
-      correctedResult.qualifiedCount,
-    );
-    for (let i = 0; i < correctedResult.ranking.length; i++) {
-      expect(correctedFirstResult.ranking[i].playerId).toBe(
-        correctedResult.ranking[i].playerId,
-      );
-      expect(correctedFirstResult.ranking[i].mvpScore).toBeCloseTo(
-        correctedResult.ranking[i].mvpScore!,
-        10,
-      );
-    }
-    const cfP1 = correctedFirstResult.candidates.find(
+    // Conflicting input → unavailable, regardless of order.
+    expect(correctedFirstResult.inputValid).toBe(false);
+    expect(correctedFirstResult.ranking).toEqual([]);
+    expect(correctedFirstResult.qualifiedCount).toBe(0);
+    expect(correctedFirstResult.inputConflicts.length).toBeGreaterThan(0);
+    const cfConflict = correctedFirstResult.inputConflicts.find(
       (c) => c.playerId === "p1",
-    )!;
-    expect(cfP1.raw.goalsPerGame).toBeCloseTo(3, 10);
+    );
+    expect(cfConflict).toBeDefined();
+    expect(cfConflict!.conflictingFields).toContain("goals");
 
     // Case B: original (goals=2) BEFORE corrected (goals=3).
-    // First row wins → p1 gets goals=2 → DIFFERS from corrected-only.
-    // This proves array order matters and the snapshot cannot distinguish
-    // conflicting rows by authority.
     const originalFirstStats = [];
     for (const s of correctedOnly.stats) {
       if (s.player_id === "p1") {
         originalFirstStats.push({ ...s, id: `${s.id}-orig`, goals: 2 });
-        originalFirstStats.push(s); // goals=3 (corrected)
+        originalFirstStats.push(s); // goals=3
       } else {
         originalFirstStats.push(s);
       }
@@ -210,19 +202,16 @@ describe("MVP evaluation — corrected-record equivalence", () => {
       originalFirstIdx,
     );
 
-    // p1's goals are now 2 (the original), NOT 3 (the corrected).
-    const ofP1 = originalFirstResult.candidates.find(
+    // Same unavailable outcome — array order does not determine authority.
+    expect(originalFirstResult.inputValid).toBe(false);
+    expect(originalFirstResult.ranking).toEqual([]);
+    expect(originalFirstResult.qualifiedCount).toBe(0);
+    expect(originalFirstResult.inputConflicts.length).toBeGreaterThan(0);
+    const ofConflict = originalFirstResult.inputConflicts.find(
       (c) => c.playerId === "p1",
-    )!;
-    expect(ofP1.raw.goalsPerGame).toBeCloseTo(2, 10);
-
-    // The results DIFFER from corrected-only because array order changed.
-    // This documents the limitation: conflicting duplicates are ambiguous
-    // and resolved by position, not by authoritative correction metadata.
-    expect(originalFirstResult.ranking[0].mvpScore).not.toBeCloseTo(
-      correctedResult.ranking[0].mvpScore!,
-      4,
     );
+    expect(ofConflict).toBeDefined();
+    expect(ofConflict!.conflictingFields).toContain("goals");
   });
 });
 
