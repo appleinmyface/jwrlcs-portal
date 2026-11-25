@@ -242,10 +242,7 @@ export function buildSeriesGames(opts: {
     const matchId = `m${s + 1}`;
     for (let k = 0; k < gamesPerSeries && gi < games; k++, gi++) {
       let blueStats = teamStats;
-      if (
-        opts.skipPlayerInGames?.has(gi) &&
-        opts.targetPlayer
-      ) {
+      if (opts.skipPlayerInGames?.has(gi) && opts.targetPlayer) {
         // Replace the target player with a substitute who has the same stats
         // but a different ID, so the target misses this game.
         blueStats = teamStats.map((st) =>

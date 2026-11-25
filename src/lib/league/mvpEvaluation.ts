@@ -38,9 +38,16 @@ import {
   type StandardRequirementsConfig,
   type AssessmentMode,
 } from "./awardEligibility";
-import { computeShootingBaseline, computeAdjustedShooting, type ShootingBaseline } from "./adjustedShooting";
+import {
+  computeShootingBaseline,
+  computeAdjustedShooting,
+  type ShootingBaseline,
+} from "./adjustedShooting";
 import { computeTeamImpactShare } from "./teamImpactShare";
-import { computeHybridNormalization, type HybridDirection } from "./hybridNormalization";
+import {
+  computeHybridNormalization,
+  type HybridDirection,
+} from "./hybridNormalization";
 import { isCompletedGame } from "./publicStatsHelpers";
 import { isRegularSeasonMatch } from "./awardRaceHelpers";
 
@@ -219,7 +226,12 @@ function assembleRawMetrics(
   // observations, not just the qualified population).
   let adjustedShooting: number | null = null;
   if (shootingBaseline.leagueShootingRate !== null) {
-    const adj = computeAdjustedShooting(snap, indexes, playerId, shootingBaseline);
+    const adj = computeAdjustedShooting(
+      snap,
+      indexes,
+      playerId,
+      shootingBaseline,
+    );
     if (adj.kind === "ok") {
       adjustedShooting = adj.adjustedRate;
     }
@@ -233,10 +245,15 @@ function assembleRawMetrics(
   }
 
   // Team game-win percentage (single-team only; ambiguous handled by eligibility).
-  const teamId = participation.seasonTeamIds.length === 1
-    ? participation.seasonTeamIds[0]
-    : participation.seasonTeamIds[0] ?? "";
-  const { winPct, teamGameCount, wins } = computeTeamGameWinPct(snap, indexes, teamId);
+  const teamId =
+    participation.seasonTeamIds.length === 1
+      ? participation.seasonTeamIds[0]
+      : (participation.seasonTeamIds[0] ?? "");
+  const { winPct, teamGameCount, wins } = computeTeamGameWinPct(
+    snap,
+    indexes,
+    teamId,
+  );
 
   return {
     playerId,
@@ -290,7 +307,13 @@ export function evaluateMvp(
 
   for (const [playerId, p] of participation) {
     const denominator = resolveParticipationDenominator(p, teamDenominators);
-    const raw = assembleRawMetrics(playerId, p, snap, indexes, shootingBaseline);
+    const raw = assembleRawMetrics(
+      playerId,
+      p,
+      snap,
+      indexes,
+      shootingBaseline,
+    );
 
     // Required-metric availability.
     const metricAvail = {
@@ -299,7 +322,10 @@ export function evaluateMvp(
       demolitionBaselineAvailable: true, // MVP does not require demolitions.
       hasIndividualDemolitionSample: false,
     };
-    const metricCheck = evaluateMetricAvailability(requiredMetrics, metricAvail);
+    const metricCheck = evaluateMetricAvailability(
+      requiredMetrics,
+      metricAvail,
+    );
 
     const eligibility = assessAwardEligibility(
       playerId,
@@ -332,7 +358,9 @@ export function evaluateMvp(
   }
 
   // 5. Build the qualified population.
-  const qualified = candidates.filter((c) => c.eligibility.state === "eligible");
+  const qualified = candidates.filter(
+    (c) => c.eligibility.state === "eligible",
+  );
 
   // 6. Normalize each metric across the qualified population.
   const metricDirections: Record<MvpMetricKey, HybridDirection> = {
@@ -368,7 +396,10 @@ export function evaluateMvp(
       continue;
     }
 
-    populationInfo[key] = { size: norm.populationSize, mean: norm.populationMean };
+    populationInfo[key] = {
+      size: norm.populationSize,
+      mean: norm.populationMean,
+    };
 
     for (let i = 0; i < qualified.length; i++) {
       const member = norm.members[i];
@@ -396,7 +427,9 @@ export function evaluateMvp(
   }
 
   // 8. Rank with shared ranks for ties (full precision).
-  const sorted = [...qualified].sort((a, b) => (b.mvpScore ?? 0) - (a.mvpScore ?? 0));
+  const sorted = [...qualified].sort(
+    (a, b) => (b.mvpScore ?? 0) - (a.mvpScore ?? 0),
+  );
   for (let i = 0; i < sorted.length; i++) {
     if (i > 0 && sorted[i].mvpScore === sorted[i - 1].mvpScore) {
       sorted[i].rank = sorted[i - 1].rank;
