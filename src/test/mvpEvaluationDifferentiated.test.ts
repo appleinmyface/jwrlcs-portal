@@ -196,14 +196,50 @@ describe("MVP evaluation — differentiated performance", () => {
       expect(c.metrics[key]).not.toBeNull();
     }
 
-    // Final score = sum of weighted contributions.
+    // ── permanent reconciliation against the returned scorer object ──
+    // Each contribution equals hybridScore × weight (weight is a fraction,
+    // so contribution = hybridScore × weight; no /100 needed since weight
+    // is already 0–1).
+    const expectedComponents: Record<
+      string,
+      { hybrid: number; contrib: number; raw: number }
+    > = {
+      goalsPerGame: { hybrid: 70.714286, contrib: 14.142857, raw: 3 },
+      assistsPerGame: { hybrid: 35.625, contrib: 5.34375, raw: 1 },
+      savesPerGame: { hybrid: 25.0, contrib: 3.75, raw: 1 },
+      scorePerGame: { hybrid: 64.038462, contrib: 9.605769, raw: 600 },
+      shotsPerGame: { hybrid: 66.402439, contrib: 4.980183, raw: 8 },
+      adjustedShooting: {
+        hybrid: 64.820428,
+        contrib: 3.241021,
+        raw: 229 / 629,
+      },
+      teamImpactShare: {
+        hybrid: 61.275621,
+        contrib: 7.659453,
+        raw: 0.356809620399884,
+      },
+      teamGameWinPct: { hybrid: 50.0, contrib: 5.0, raw: 0.5 },
+    };
+
     let total = 0;
     for (const key of Object.keys(
       MVP_WEIGHTS,
     ) as (keyof typeof MVP_WEIGHTS)[]) {
       const m = c.metrics[key]!;
+      const exp = expectedComponents[key];
+      // Raw input matches.
+      expect(m.rawValue).toBeCloseTo(exp.raw, 8);
+      // Hybrid score matches independent calculation.
+      expect(m.hybridScore).toBeCloseTo(exp.hybrid, 4);
+      // Contribution = hybridScore × weight.
+      expect(m.weightedContribution).toBeCloseTo(m.hybridScore * m.weight, 10);
+      // Contribution matches independent expectation.
+      expect(m.weightedContribution).toBeCloseTo(exp.contrib, 4);
       total += m.weightedContribution;
     }
+
+    // Sum of returned contributions equals returned final score (full precision).
     expect(c.mvpScore).toBeCloseTo(total, 10);
     expect(c.mvpScore).toBeCloseTo(53.723033303838, 6);
   });
@@ -407,11 +443,28 @@ describe("MVP evaluation — integration edge cases", () => {
     const result = evaluateMvp(snap, indexes);
     const p1 = result.candidates.find((c) => c.playerId === "p1zero")!;
 
+    // ── Zero-shot fixture identity and aggregate totals ──
+    // This is a SEPARATE fixture from the differentiated one. It is NOT derived
+    // from the differentiated fixture by zeroing one A player.
+    // Players: p1zero (0 goals, 0 shots) + 5 others (2 goals, 5 shots each).
+    // 16 games, 6 players per game = 96 stat rows (p1zero contributes 0 goals/0 shots).
+    // Aggregate goals = 5 players × 2 goals × 16 games = 160.
+    // Aggregate shots = 5 players × 5 shots × 16 games = 400.
+    // League baseline = 160 / 400 = 0.4.
+    let totalGoals = 0;
+    let totalShots = 0;
+    for (const s of snap.stats) {
+      totalGoals += s.goals;
+      totalShots += s.shots;
+    }
+    expect(totalGoals).toBe(160);
+    expect(totalShots).toBe(400);
+    const baseline = totalGoals / totalShots;
+    expect(baseline).toBeCloseTo(0.4, 10);
+
     // Adjusted shooting is available (league baseline exists).
     expect(p1.raw.adjustedShooting).not.toBeNull();
-    // League baseline: 5 players × 2 goals × 16 games = 160 goals;
-    // 5 players × 5 shots × 16 games = 400 shots → 160/400 = 0.4.
-    // p1zero: (0 + 20×0.4) / (0 + 20) = 8/20 = 0.4.
+    // p1zero: (0 + 20×0.4) / (0 + 20) = 8/20 = 0.4 (prior dominates).
     expect(p1.raw.adjustedShooting).toBeCloseTo(0.4, 10);
 
     // TIS: p1 has 0 goals + 1 assist = 1 offensive contribution.
