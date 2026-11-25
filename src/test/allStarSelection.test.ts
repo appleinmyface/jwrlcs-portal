@@ -115,9 +115,10 @@ function mkResult(
 }
 
 /** Build a SortEntryLike from an mkResult result. */
-function sortEntryFor(
-  r: { result: AllStarCandidateResult; entry: AllStarCandidateEntry },
-): SortEntryLike {
+function sortEntryFor(r: {
+  result: AllStarCandidateResult;
+  entry: AllStarCandidateEntry;
+}): SortEntryLike {
   return {
     playerId: r.result.playerId,
     allStarScore: r.result.allStarScore,
