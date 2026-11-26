@@ -164,7 +164,7 @@ function assignSharedRanks(
     if (i > 0 && sorted[i].playmakerScore !== sorted[i - 1].playmakerScore) {
       rank = i + 1;
     }
-    sorted[i] = { ...sorted[i], rank };
+    sorted[i].rank = rank;
   }
   return sorted;
 }
@@ -338,6 +338,11 @@ export function computePlaymakerScores(
   });
 
   const ranked = assignSharedRanks(ranking);
+
+  // Sync ranks back onto the unsorted candidates array so both expose ranks.
+  const rankByPlayer = new Map<string, number>();
+  for (const r of ranked) rankByPlayer.set(r.playerId, r.rank);
+  for (const c of results) c.rank = rankByPlayer.get(c.playerId) ?? 0;
 
   return {
     kind: "ok",
