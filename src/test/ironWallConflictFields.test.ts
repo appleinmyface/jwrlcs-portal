@@ -190,15 +190,17 @@ describe("Iron Wall conflict field configuration", () => {
     );
   });
 
-  it("DEFAULT_AWARD_INPUT_FIELDS remains unchanged", () => {
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain("goals");
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain("assists");
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain("saves");
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain("score");
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain("shots");
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain("season_team_id");
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain("demolitions_inflicted");
-    expect(DEFAULT_AWARD_INPUT_FIELDS).toContain(
+  it("DEFAULT_AWARD_INPUT_FIELDS is the six base fields (no demolition fields)", () => {
+    expect(DEFAULT_AWARD_INPUT_FIELDS).toEqual([
+      "goals",
+      "assists",
+      "saves",
+      "score",
+      "shots",
+      "season_team_id",
+    ]);
+    expect(DEFAULT_AWARD_INPUT_FIELDS).not.toContain("demolitions_inflicted");
+    expect(DEFAULT_AWARD_INPUT_FIELDS).not.toContain(
       "demolitions_inflicted_source",
     );
   });

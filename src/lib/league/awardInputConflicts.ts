@@ -33,6 +33,9 @@ import { isRegularSeasonMatch } from "./awardRaceHelpers";
  * Transport-only identifiers (`id`) and unrelated optional statistics
  * (demolitions) are excluded.
  */
+/** All supported award-input fields. The union may include demolition
+ *  value/provenance fields, but the DEFAULT selection does NOT — only awards
+ *  that consume demolitions (Iron Wall) opt into them. */
 const AWARD_INPUT_FIELDS = [
   "goals",
   "assists",
@@ -47,9 +50,16 @@ const AWARD_INPUT_FIELDS = [
 /** A typed selection of stat fields to compare during conflict detection. */
 export type AwardInputField = (typeof AWARD_INPUT_FIELDS)[number];
 
-/** Default field set: all award-relevant fields (MVP, All-Star). */
+/** Default field set for MVP/All-Star: the six base award-relevant fields.
+ *  Demolition value/provenance are NOT included — those awards do not consume
+ *  demolitions, so conflicting demolition records must not invalidate them. */
 export const DEFAULT_AWARD_INPUT_FIELDS: AwardInputField[] = [
-  ...AWARD_INPUT_FIELDS,
+  "goals",
+  "assists",
+  "saves",
+  "score",
+  "shots",
+  "season_team_id",
 ];
 
 /** Offensive Engine consumes only goals, assists, shots, and team affiliation. */
