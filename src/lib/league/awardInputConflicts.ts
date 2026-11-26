@@ -40,6 +40,8 @@ const AWARD_INPUT_FIELDS = [
   "score",
   "shots",
   "season_team_id",
+  "demolitions_inflicted",
+  "demolitions_inflicted_source",
 ] as const;
 
 /** A typed selection of stat fields to compare during conflict detection. */
@@ -56,6 +58,16 @@ export const OFFENSIVE_INPUT_FIELDS: AwardInputField[] = [
   "assists",
   "shots",
   "season_team_id",
+];
+
+/** Iron Wall consumes saves, shots, team affiliation, and demolition
+ *  value/provenance. Goals, assists, and score are unrelated. */
+export const IRON_WALL_INPUT_FIELDS: AwardInputField[] = [
+  "saves",
+  "shots",
+  "season_team_id",
+  "demolitions_inflicted",
+  "demolitions_inflicted_source",
 ];
 
 /** A detected input conflict between duplicate stat rows. */

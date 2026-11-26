@@ -33,6 +33,10 @@ export interface PlayerStatSpec {
   saves: number;
   score: number;
   shots: number;
+  /** Optional verified demolition count for this appearance. */
+  demolitions_inflicted?: number;
+  /** Optional demolition provenance source for this appearance. */
+  demolitions_inflicted_source?: string;
 }
 
 /** A team's three-player stat spec for one game. */
@@ -101,7 +105,8 @@ function mkStat(gameId: string, s: PlayerStatSpec, teamId: string): PubStat {
     saves: s.saves,
     shots: s.shots,
     is_mvp: false,
-    demolitions_inflicted: null,
+    demolitions_inflicted: s.demolitions_inflicted ?? null,
+    demolitions_inflicted_source: s.demolitions_inflicted_source ?? null,
   };
 }
 
@@ -215,8 +220,19 @@ export function uniform(
   saves: number,
   score: number,
   shots: number,
+  demolitions?: number,
+  demolitionSource?: string,
 ): PlayerStatSpec {
-  return { playerId, goals, assists, saves, score, shots };
+  return {
+    playerId,
+    goals,
+    assists,
+    saves,
+    score,
+    shots,
+    demolitions_inflicted: demolitions,
+    demolitions_inflicted_source: demolitionSource,
+  };
 }
 
 /**
