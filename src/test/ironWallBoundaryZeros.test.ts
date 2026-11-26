@@ -71,6 +71,14 @@ describe("Iron Wall boundary: valid zeros vs unavailable denominators", () => {
     for (const pid of ["p1a", "p2b", "p3c"]) {
       const c = result.candidates.find((c) => c.playerId === pid)!;
       expect(c.raw.teamSaveShare).toBe(null);
+      // Standard participation passes; the final assessment reports the
+      // unavailable ratio metric and excludes them from the qualified
+      // population and ranking.
+      expect(c.eligibility.state).toBe("eligible");
+      expect(c.finalEligibility.state).toBe("unavailable");
+      expect(c.finalEligibility.missingRatioMetrics).toContain("teamSaveShare");
+      expect(c.finalEligibility.reason).toContain("teamSaveShare");
+      expect(result.ranking.some((r) => r.playerId === pid)).toBe(false);
     }
     expect(result.qualifiedCount).toBe(3);
     expect(result.raceSufficient).toBe(true);
@@ -104,10 +112,17 @@ describe("Iron Wall boundary: valid zeros vs unavailable denominators", () => {
     for (const pid of ["p1a", "p2b", "p3c"]) {
       const c = result.candidates.find((c) => c.playerId === pid)!;
       expect(c.raw.savesPer100OpponentShots).toBe(null);
+      expect(c.eligibility.state).toBe("eligible");
+      expect(c.finalEligibility.state).toBe("unavailable");
+      expect(c.finalEligibility.missingRatioMetrics).toContain(
+        "savesPer100OpponentShots",
+      );
+      expect(result.ranking.some((r) => r.playerId === pid)).toBe(false);
     }
     for (const pid of ["o1a", "o2b", "o3c"]) {
       const c = result.candidates.find((c) => c.playerId === pid)!;
       expect(c.raw.savesPer100OpponentShots).not.toBe(null);
+      expect(c.finalEligibility.state).toBe("eligible");
     }
     expect(result.qualifiedCount).toBe(3);
   });
@@ -142,9 +157,14 @@ describe("Iron Wall boundary: valid zeros vs unavailable denominators", () => {
     const result = evaluateIronWall(snap, rebuilt);
     const p1a = result.candidates.find((c) => c.playerId === "p1a")!;
     expect(p1a.raw.teamSaveShare).toBe(null);
+    expect(p1a.eligibility.state).toBe("eligible");
+    expect(p1a.finalEligibility.state).toBe("unavailable");
+    expect(p1a.finalEligibility.missingRatioMetrics).toContain("teamSaveShare");
+    expect(result.ranking.some((r) => r.playerId === "p1a")).toBe(false);
 
     const p3c = result.candidates.find((c) => c.playerId === "p3c")!;
     expect(p3c.raw.teamSaveShare).toBe(null);
+    expect(p3c.finalEligibility.state).toBe("unavailable");
 
     // st2 players unaffected
     expect(result.qualifiedCount).toBe(3);
