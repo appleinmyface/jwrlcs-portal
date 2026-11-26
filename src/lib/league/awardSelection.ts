@@ -118,8 +118,7 @@ export function resolveAwardPlayoffQualification(
     case "eliminated":
       return {
         status: "eliminated",
-        reason:
-          "team is mathematically eliminated from playoff qualification",
+        reason: "team is mathematically eliminated from playoff qualification",
       };
     case "unavailable":
     default:
@@ -198,9 +197,7 @@ export interface MvpExclusivityProjection {
  * Returns an unresolved tie result when two or more candidates share the
  * same full-precision top score.
  */
-function selectHighestScore(
-  eligible: RankedCandidate[],
-): AwardSelectionResult {
+function selectHighestScore(eligible: RankedCandidate[]): AwardSelectionResult {
   if (eligible.length === 0) {
     return { kind: "noEligible", reason: "no projection-eligible candidate" };
   }
@@ -251,13 +248,9 @@ function filterProjectionEligibleMvp(
     const c = candidateByPlayer.get(r.playerId);
     if (!c) continue;
     if (c.mvpScore === null) continue;
-    const teamId =
-      c.eligibility.gameCount > 0
-        ? // Resolve team from the candidate's eligibility; MVP candidates carry
-          // playoff qualification in winnerEligibility.
-          null
-        : null;
-    // Use the candidate's already-resolved playoff qualification.
+    // Use the candidate's already-resolved playoff qualification, computed by
+    // the evaluator using its own outlookByTeam. No team-id resolution is
+    // needed here — the qualification is already on winnerEligibility.
     const playoff = c.winnerEligibility.playoff;
     if (playoff.status === "qualified" || playoff.status === "contention") {
       out.push({
@@ -267,10 +260,6 @@ function filterProjectionEligibleMvp(
       });
     }
   }
-  // Use teamId to avoid unused warning; the actual qualification is on the
-  // candidate's winnerEligibility, resolved by the evaluator using its own
-  // outlookByTeam.
-  void teamId;
   return out;
 }
 
@@ -386,15 +375,18 @@ export function projectMvpExclusivityAwards(
       mvp: mvpSelection,
       offensiveEngine: {
         kind: "noEligible",
-        reason: "no MVP-eligible candidate; specialist projections not applicable",
+        reason:
+          "no MVP-eligible candidate; specialist projections not applicable",
       },
       ironWall: {
         kind: "noEligible",
-        reason: "no MVP-eligible candidate; specialist projections not applicable",
+        reason:
+          "no MVP-eligible candidate; specialist projections not applicable",
       },
       playmaker: {
         kind: "noEligible",
-        reason: "no MVP-eligible candidate; specialist projections not applicable",
+        reason:
+          "no MVP-eligible candidate; specialist projections not applicable",
       },
       mvpUnresolved: false,
       excludedPlayerId: null,
@@ -478,9 +470,6 @@ export function projectMvpExclusivityAwards(
 
 /* ── re-exports for convenience ──────────────────────────────────────────── */
 
-export type {
-  MvpEvaluationResult,
-  MvpCandidate,
-  AwardEligibility,
-  InputConflict,
-} from "./mvpEvaluation";
+export type { MvpEvaluationResult, MvpCandidate } from "./mvpEvaluation";
+export type { AwardEligibility } from "./awardEligibility";
+export type { InputConflict } from "./awardInputConflicts";
