@@ -121,6 +121,14 @@ export function computeTeamImpactShare(
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
   playerId: string,
+  /**
+   * Optional scope: when supplied, only eligible appearances whose game ID is
+   * in this set are included. An empty set includes nothing (never "all
+   * games"). When omitted, all eligible appearances are considered (existing
+   * behavior). Out-of-scope games are not missing-data exclusions; the filter
+   * restricts appearances, not teammate rows within an in-scope game.
+   */
+  allowedGameIds?: ReadonlySet<string>,
 ): TeamImpactShareOutput {
   const eligibleGames = collectEligibleGames(snap, indexes);
   const statsByGame = indexes.statisticsByGameId;
@@ -139,6 +147,13 @@ export function computeTeamImpactShare(
   let shotDen = 0;
 
   for (const [, game] of eligibleGames) {
+    // Apply the optional appearance scope. An empty set includes nothing
+    // (never "all games"); out-of-scope games are simply not appearances,
+    // not missing-data exclusions. Teammate rows within an in-scope game
+    // are retained fully for correct denominators.
+    if (allowedGameIds !== undefined && !allowedGameIds.has(game.id)) {
+      continue;
+    }
     const allRows = statsByGame.get(game.id) ?? [];
 
     // Collapse duplicate (game, player) rows by keeping the first occurrence
