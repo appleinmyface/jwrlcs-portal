@@ -142,15 +142,15 @@ describe("MVP evaluation — deterministic end-to-end", () => {
     expect(totalWeight).toBeCloseTo(1, 10);
 
     // At neutral 50, each metric contributes weight × 50.
+    // Revised 7-component weights (teamGameWinPct removed from scoring).
     const expected: Record<string, number> = {
       goalsPerGame: 10,
       assistsPerGame: 7.5,
       savesPerGame: 7.5,
-      scorePerGame: 7.5,
+      scorePerGame: 10,
       shotsPerGame: 3.75,
       adjustedShooting: 2.5,
-      teamImpactShare: 6.25,
-      teamGameWinPct: 5,
+      teamImpactShare: 8.75,
     };
 
     for (const key of Object.keys(

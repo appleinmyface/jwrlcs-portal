@@ -228,7 +228,8 @@ function resolvePlayoffQualification(
   if (seasonTeamId === null) {
     return {
       status: "unavailable",
-      reason: "unresolved team attribution; cannot inherit qualification from current roster",
+      reason:
+        "unresolved team attribution; cannot inherit qualification from current roster",
     };
   }
   const outlook = outlookByTeam.get(seasonTeamId);
@@ -482,8 +483,7 @@ export function evaluateMvp(
     // the player's historical season-team attribution. A transfer/ambiguous
     // attribution (multiple season-team ids) yields an explicit unavailable
     // result rather than inheriting qualification from a current assignment.
-    const teamId =
-      p.seasonTeamIds.length === 1 ? p.seasonTeamIds[0] : null;
+    const teamId = p.seasonTeamIds.length === 1 ? p.seasonTeamIds[0] : null;
     const playoff = resolvePlayoffQualification(playoffOutlooks, teamId);
 
     candidates.push({

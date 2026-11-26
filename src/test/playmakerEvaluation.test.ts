@@ -89,7 +89,9 @@ describe("Playmaker evaluation — differentiated fixture", () => {
 
     // Player assists: A 16, B 48, C 16 (1/3/1 per game × 16 games).
     const assists = (pid: string) =>
-      snap.stats.filter((r) => r.player_id === pid).reduce((s, r) => s + r.assists, 0);
+      snap.stats
+        .filter((r) => r.player_id === pid)
+        .reduce((s, r) => s + r.assists, 0);
     expect(assists("p1a")).toBe(16);
     expect(assists("p2b")).toBe(48);
     expect(assists("p3c")).toBe(16);
@@ -107,7 +109,10 @@ describe("Playmaker evaluation — differentiated fixture", () => {
     let totalDemos = 0;
     let verifiedApps = 0;
     for (const r of snap.stats) {
-      if (r.demolitions_inflicted != null && r.demolitions_inflicted_source === "manual") {
+      if (
+        r.demolitions_inflicted != null &&
+        r.demolitions_inflicted_source === "manual"
+      ) {
         totalDemos += r.demolitions_inflicted;
         verifiedApps++;
       }
@@ -200,8 +205,9 @@ describe("Playmaker evaluation — differentiated fixture", () => {
     expect(consistencyComp.weightedContribution).toBeCloseTo(3.645833333333, 4);
 
     // Sum of contributions equals the final score for every candidate.
-    const sumContribs = (r: { components: { weightedContribution: number }[] }) =>
-      r.components.reduce((s, c) => s + c.weightedContribution, 0);
+    const sumContribs = (r: {
+      components: { weightedContribution: number }[];
+    }) => r.components.reduce((s, c) => s + c.weightedContribution, 0);
     expect(sumContribs(pA)).toBeCloseTo(pA.playmakerScore, 6);
     expect(sumContribs(pB)).toBeCloseTo(pB.playmakerScore, 6);
     expect(sumContribs(pC)).toBeCloseTo(pC.playmakerScore, 6);

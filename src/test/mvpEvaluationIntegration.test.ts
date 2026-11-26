@@ -6,12 +6,16 @@
  *    authority mechanism (or its absence).
  * 2. Eliminated-team population retention: proves mathematical elimination
  *    through the existing playoff-outlook engine BEFORE testing MVP retention.
+ * 3. Playoff winner-eligibility overlay: proves qualification affects winner
+ *    eligibility only — never scores, normalization values, or statistical
+ *    ranks.
  *
  * SYNTHETIC fixtures — no production records are changed.
  */
 
 import { describe, it, expect } from "vitest";
 import { evaluateMvp } from "@/lib/league/mvpEvaluation";
+import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
 import {
   buildMvpFixture,
   uniform,
@@ -457,5 +461,199 @@ describe("MVP evaluation — eliminated-team population retention", () => {
     // Eliminated-team players receive scores but are not "selected" — there
     // is no winner-selection logic in this QA entry point.
     expect(result.ranking.length).toBe(6);
+  });
+});
+
+/* ──────────────────────────────────────────────────────────────────── *
+ * 3. PLAYOFF WINNER-ELIGIBILITY OVERLAY
+ * ──────────────────────────────────────────────────────────────────── */
+
+/**
+ * Proves that playoff qualification affects winner eligibility ONLY — never
+ * statistical scores, normalization values, or shared statistical ranks.
+ * Eliminated players remain in the full statistical ranking but are excluded
+ * from the winner-eligible view. Missing qualification evidence preserves
+ * valid statistical scoring while marking winner eligibility unavailable.
+ */
+
+describe("MVP evaluation — playoff winner-eligibility overlay", () => {
+  function buildSixPlayerFixture() {
+    const st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("p1", 3, 1, 1, 600, 8),
+      uniform("p2", 1, 3, 2, 450, 5),
+      uniform("p3", 1, 1, 4, 400, 4),
+    ];
+    const st2Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("o1", 3, 1, 1, 600, 8),
+      uniform("o2", 1, 3, 2, 450, 5),
+      uniform("o3", 1, 1, 4, 400, 4),
+    ];
+    const games = buildBaseFixture(st1Stats, st2Stats);
+    return buildMvpFixture({
+      games,
+      players: ["p1", "p2", "p3", "o1", "o2", "o3"],
+      teams: ["st1", "st2"],
+    });
+  }
+
+  it("omitting playoff outlooks preserves statistical scores and marks winner eligibility unavailable", () => {
+    const { snap, indexes } = buildSixPlayerFixture();
+    const result = evaluateMvp(snap, indexes);
+
+    // Statistical scores remain valid.
+    expect(result.qualifiedCount).toBe(6);
+    for (const c of result.ranking) {
+      expect(c.mvpScore).not.toBeNull();
+      // No outlook supplied → winner eligibility unavailable.
+      expect(c.winnerEligibility.playoff.status).toBe("unavailable");
+      expect(c.winnerEligibility.winnerEligible).toBe(false);
+    }
+    // winnerEligibleRanking is empty (nobody has proven qualification).
+    expect(result.winnerEligibleRanking).toEqual([]);
+  });
+
+  it("clinched teams are winner-eligible; eliminated teams are excluded from winnerEligibleRanking but retain statistical rank", () => {
+    const { snap, indexes } = buildSixPlayerFixture();
+    const outlooks = new Map<string, PlayoffOutlook>([
+      ["st1", "clinched"],
+      ["st2", "eliminated"],
+    ]);
+    const result = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+
+    // Full statistical ranking unchanged: all six retained.
+    expect(result.ranking.length).toBe(6);
+
+    // st1 players: clinched → qualified → winner-eligible.
+    for (const pid of ["p1", "p2", "p3"]) {
+      const c = result.candidates.find((c) => c.playerId === pid)!;
+      expect(c.winnerEligibility.playoff.status).toBe("qualified");
+      expect(c.winnerEligibility.winnerEligible).toBe(true);
+    }
+    // st2 players: eliminated → not winner-eligible.
+    for (const pid of ["o1", "o2", "o3"]) {
+      const c = result.candidates.find((c) => c.playerId === pid)!;
+      expect(c.winnerEligibility.playoff.status).toBe("eliminated");
+      expect(c.winnerEligibility.winnerEligible).toBe(false);
+    }
+
+    // winnerEligibleRanking contains only the 3 st1 players.
+    expect(result.winnerEligibleRanking.length).toBe(3);
+    const winnerIds = result.winnerEligibleRanking
+      .map((c) => c.playerId)
+      .sort();
+    expect(winnerIds).toEqual(["p1", "p2", "p3"]);
+
+    // Eliminated players retain their statistical scores and ranks in the
+    // full ranking (no rescoring or renormalization).
+    const o1Full = result.ranking.find((c) => c.playerId === "o1")!;
+    expect(o1Full.mvpScore).not.toBeNull();
+    expect(o1Full.rank).not.toBeNull();
+  });
+
+  it("contention teams are provisional winner candidates", () => {
+    const { snap, indexes } = buildSixPlayerFixture();
+    const outlooks = new Map<string, PlayoffOutlook>([
+      ["st1", "contention"],
+      ["st2", "contention"],
+    ]);
+    const result = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+
+    for (const c of result.ranking) {
+      expect(c.winnerEligibility.playoff.status).toBe("contention");
+      // Contention is provisional → still winner-eligible (pending).
+      expect(c.winnerEligibility.winnerEligible).toBe(true);
+    }
+    // All six in the winner-eligible ranking (provisional).
+    expect(result.winnerEligibleRanking.length).toBe(6);
+  });
+
+  it("changing only playoff qualification changes winner eligibility, not scores or statistical ranks", () => {
+    const { snap, indexes } = buildSixPlayerFixture();
+
+    const noOutlook = evaluateMvp(snap, indexes);
+    const clinched = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      new Map<string, PlayoffOutlook>([
+        ["st1", "clinched"],
+        ["st2", "clinched"],
+      ]),
+    );
+
+    // Statistical scores and ranks identical regardless of qualification.
+    for (let i = 0; i < noOutlook.ranking.length; i++) {
+      expect(noOutlook.ranking[i].mvpScore).toBeCloseTo(
+        clinched.ranking[i].mvpScore!,
+        10,
+      );
+      expect(noOutlook.ranking[i].rank).toBe(clinched.ranking[i].rank);
+    }
+    // But winner eligibility differs.
+    expect(noOutlook.winnerEligibleRanking).toEqual([]);
+    expect(clinched.winnerEligibleRanking.length).toBe(6);
+  });
+
+  it("unresolved transfer attribution cannot inherit qualification from a current team", () => {
+    // p1 plays 8 games for st1 and 8 for st2 → multi-team history.
+    const st1Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("p1", 2, 1, 3, 100, 5),
+      uniform("p2", 2, 1, 3, 100, 5),
+      uniform("p3", 2, 1, 3, 100, 5),
+    ];
+    const st2Stats: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      uniform("p1", 2, 1, 3, 100, 5),
+      uniform("o2", 2, 1, 3, 100, 5),
+      uniform("o3", 2, 1, 3, 100, 5),
+    ];
+    const games: GameSpec[] = [];
+    const winners: ("blue" | "orange")[] = ["blue", "blue", "orange", "orange"];
+    for (let s = 0; s < 4; s++) {
+      const matchId = `m${s + 1}`;
+      for (let k = 0; k < 4; k++) {
+        const blue =
+          s < 2
+            ? st1Stats
+            : ([
+                uniform("p4", 2, 1, 3, 100, 5),
+                uniform("p2", 2, 1, 3, 100, 5),
+                uniform("p3", 2, 1, 3, 100, 5),
+              ] as [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec]);
+        const orange =
+          s < 2
+            ? ([
+                uniform("o1", 2, 1, 3, 100, 5),
+                uniform("o2", 2, 1, 3, 100, 5),
+                uniform("o3", 2, 1, 3, 100, 5),
+              ] as [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec])
+            : st2Stats;
+        games.push({
+          blue: { team: "st1", stats: blue },
+          orange: { team: "st2", stats: orange },
+          matchId,
+          winner: winners[s],
+        });
+      }
+    }
+    const { snap, indexes } = buildMvpFixture({
+      games,
+      players: ["p1", "p2", "p3", "p4", "o1", "o2", "o3"],
+      teams: ["st1", "st2"],
+    });
+
+    const outlooks = new Map<string, PlayoffOutlook>([
+      ["st1", "clinched"],
+      ["st2", "clinched"],
+    ]);
+    const result = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+
+    const p1 = result.candidates.find((c) => c.playerId === "p1")!;
+    // Multi-team history → statistical eligibility unavailable (ambiguous
+    // denominator). Playoff qualification also unavailable — cannot inherit
+    // from either current team.
+    expect(p1.eligibility.state).toBe("unavailable");
+    expect(p1.winnerEligibility.playoff.status).toBe("unavailable");
+    expect(p1.winnerEligibility.winnerEligible).toBe(false);
   });
 });

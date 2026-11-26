@@ -127,10 +127,13 @@ describe("MVP evaluation — differentiated performance", () => {
     }
 
     // ── final scores and ranks ──────────────────────────────────────────
+    // Revised 7-component weights (no team game-win component):
+    //   goals=.20, assists=.15, saves=.15, score=.20, shots=.075,
+    //   adjustedShooting=.05, teamImpactShare=.175
     // Expected:
-    //   A (×2): 53.723033303838, rank 1
-    //   B (×2): 48.611987977176, rank 3
-    //   C (×2): 43.271092107782, rank 5
+    //   A (×2): 54.988737424981, rank 1
+    //   B (×2): 48.514180061577, rank 3
+    //   C (×2): 42.057830484257, rank 5
     const byId = new Map(result.ranking.map((c) => [c.playerId, c]));
     const a1 = byId.get("p1a")!;
     const a2 = byId.get("o1a")!;
@@ -139,12 +142,12 @@ describe("MVP evaluation — differentiated performance", () => {
     const c1 = byId.get("p3c")!;
     const c2 = byId.get("o3c")!;
 
-    expect(a1.mvpScore).toBeCloseTo(53.723033303838, 6);
-    expect(a2.mvpScore).toBeCloseTo(53.723033303838, 6);
-    expect(b1.mvpScore).toBeCloseTo(48.611987977176, 6);
-    expect(b2.mvpScore).toBeCloseTo(48.611987977176, 6);
-    expect(c1.mvpScore).toBeCloseTo(43.271092107782, 6);
-    expect(c2.mvpScore).toBeCloseTo(43.271092107782, 6);
+    expect(a1.mvpScore).toBeCloseTo(54.988737424981, 6);
+    expect(a2.mvpScore).toBeCloseTo(54.988737424981, 6);
+    expect(b1.mvpScore).toBeCloseTo(48.514180061577, 6);
+    expect(b2.mvpScore).toBeCloseTo(48.514180061577, 6);
+    expect(c1.mvpScore).toBeCloseTo(42.057830484257, 6);
+    expect(c2.mvpScore).toBeCloseTo(42.057830484257, 6);
 
     expect(a1.rank).toBe(1);
     expect(a2.rank).toBe(1);
@@ -207,7 +210,7 @@ describe("MVP evaluation — differentiated performance", () => {
       goalsPerGame: { hybrid: 70.714286, contrib: 14.142857, raw: 3 },
       assistsPerGame: { hybrid: 35.625, contrib: 5.34375, raw: 1 },
       savesPerGame: { hybrid: 25.0, contrib: 3.75, raw: 1 },
-      scorePerGame: { hybrid: 64.038462, contrib: 9.605769, raw: 600 },
+      scorePerGame: { hybrid: 64.038462, contrib: 12.807692, raw: 600 },
       shotsPerGame: { hybrid: 66.402439, contrib: 4.980183, raw: 8 },
       adjustedShooting: {
         hybrid: 64.820428,
@@ -216,11 +219,16 @@ describe("MVP evaluation — differentiated performance", () => {
       },
       teamImpactShare: {
         hybrid: 61.275621,
-        contrib: 7.659453,
+        contrib: 10.723234,
         raw: 0.356809620399884,
       },
-      teamGameWinPct: { hybrid: 50.0, contrib: 5.0, raw: 0.5 },
     };
+
+    // Exactly seven weighted components; teamGameWinPct is not weighted.
+    expect(Object.keys(MVP_WEIGHTS)).toHaveLength(7);
+    expect(Object.keys(MVP_WEIGHTS)).not.toContain("teamGameWinPct");
+    const totalWeight = Object.values(MVP_WEIGHTS).reduce((a, b) => a + b, 0);
+    expect(totalWeight).toBeCloseTo(1, 10);
 
     let total = 0;
     for (const key of Object.keys(
@@ -241,7 +249,7 @@ describe("MVP evaluation — differentiated performance", () => {
 
     // Sum of returned contributions equals returned final score (full precision).
     expect(c.mvpScore).toBeCloseTo(total, 10);
-    expect(c.mvpScore).toBeCloseTo(53.723033303838, 6);
+    expect(c.mvpScore).toBeCloseTo(54.988737424981, 6);
   });
 });
 

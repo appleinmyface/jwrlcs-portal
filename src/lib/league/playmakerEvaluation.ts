@@ -412,10 +412,7 @@ export function evaluatePlaymaker(
   for (const e of qualifiedEntries) {
     const r = e.raw;
     // Explicit type narrowing — all required metrics are non-null here.
-    if (
-      r.teamGoalsAssisted === null ||
-      r.adjustedDemolitionsPerGame === null
-    ) {
+    if (r.teamGoalsAssisted === null || r.adjustedDemolitionsPerGame === null) {
       continue;
     }
     const p = participation.get(e.playerId);

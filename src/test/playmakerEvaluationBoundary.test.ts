@@ -46,8 +46,16 @@ const C = (id: string) => uniform(id, 0, 1, 0, 0, 0, 3, "manual");
 
 function sixPlayerProfiles() {
   return {
-    st1: [A("p1a"), B("p2b"), C("p3c")] as [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec],
-    st2: [A("o1a"), B("o2b"), C("o3c")] as [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec],
+    st1: [A("p1a"), B("p2b"), C("p3c")] as [
+      PlayerStatSpec,
+      PlayerStatSpec,
+      PlayerStatSpec,
+    ],
+    st2: [A("o1a"), B("o2b"), C("o3c")] as [
+      PlayerStatSpec,
+      PlayerStatSpec,
+      PlayerStatSpec,
+    ],
   };
 }
 
@@ -241,7 +249,11 @@ describe("Playmaker evaluation — color mapping", () => {
       g.orange_score = bs;
       // Swap winner side too.
       g.winner_season_team_id =
-        g.winner_season_team_id === bt ? ot : g.winner_season_team_id === ot ? bt : g.winner_season_team_id;
+        g.winner_season_team_id === bt
+          ? ot
+          : g.winner_season_team_id === ot
+            ? bt
+            : g.winner_season_team_id;
     }
     const r2 = evaluatePlaymaker(snap, indexes);
 
@@ -301,10 +313,12 @@ describe("Playmaker evaluation — partial participation", () => {
     );
     expect(p1aGames.size).toBe(13);
     const p1aMatches = new Set(
-      snap.stats.filter((r) => r.player_id === "p1a").map((r) => {
-        const g = snap.games.find((gg) => gg.id === r.game_id)!;
-        return g.match_id;
-      }),
+      snap.stats
+        .filter((r) => r.player_id === "p1a")
+        .map((r) => {
+          const g = snap.games.find((gg) => gg.id === r.game_id)!;
+          return g.match_id;
+        }),
     );
     expect(p1aMatches.size).toBe(4);
 
@@ -323,7 +337,11 @@ describe("Playmaker evaluation — demolition availability", () => {
   it("no verified individual demolition sample uses league baseline", () => {
     const { st1, st2 } = sixPlayerProfiles();
     // Remove p1a's demolition provenance (unverified) but keep the value.
-    st1[0] = { ...st1[0], demolitions_inflicted: 1, demolitions_inflicted_source: null };
+    st1[0] = {
+      ...st1[0],
+      demolitions_inflicted: 1,
+      demolitions_inflicted_source: null,
+    };
     const games = buildBaseFixture(st1, st2);
     const { snap, indexes } = buildMvpFixture({
       games,
@@ -408,17 +426,32 @@ describe("Playmaker evaluation — insufficient race", () => {
     }
     const { snap, indexes } = buildMvpFixture({
       games,
-      players: ["p1a", "p2b", "p3c", "o1a", "o2b", "o3c", "sub2b", "sub3c", "osub2b", "osub3c"],
+      players: [
+        "p1a",
+        "p2b",
+        "p3c",
+        "o1a",
+        "o2b",
+        "o3c",
+        "sub2b",
+        "sub3c",
+        "osub2b",
+        "osub3c",
+      ],
       teams: ["st1", "st2"],
     });
 
     // Assert every game has 3 distinct participants per team.
     for (const g of snap.games) {
       const blue = new Set(
-        snap.stats.filter((s) => s.game_id === g.id && s.season_team_id === "st1").map((s) => s.player_id),
+        snap.stats
+          .filter((s) => s.game_id === g.id && s.season_team_id === "st1")
+          .map((s) => s.player_id),
       );
       const orange = new Set(
-        snap.stats.filter((s) => s.game_id === g.id && s.season_team_id === "st2").map((s) => s.player_id),
+        snap.stats
+          .filter((s) => s.game_id === g.id && s.season_team_id === "st2")
+          .map((s) => s.player_id),
       );
       expect(blue.size).toBe(3);
       expect(orange.size).toBe(3);
