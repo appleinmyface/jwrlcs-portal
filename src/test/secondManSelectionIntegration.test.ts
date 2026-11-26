@@ -62,7 +62,39 @@ describe("second man selection — integration with real MVP evaluator", () => {
   });
 });
 
-describe("second man selection — highest-MMR exclusion", () => {
+describe("second man selection — sufficient race (≥ 3 nominees)", () => {
+  it("three teams each nominate one representative; highest MVP wins", () => {
+    const outlooks = new Map<string, PlayoffOutlook>([
+      [ST1, "clinched"],
+      [ST2, "clinched"],
+      [ST3, "clinched"],
+    ]);
+    const { mvpResult, teamIdResolver, rosters } =
+      buildThreeTeamEvaluation(outlooks);
+
+    const result = selectSecondMan({
+      mvpResult,
+      rosters,
+      outlookByTeam: outlooks,
+      teamIdResolver,
+    });
+
+    // Three teams → three nominees → sufficient race.
+    expect(result.nomineeCount).toBe(3);
+    expect(result.raceSufficient).toBe(true);
+
+    // Selection resolves to the highest-MVP nominee (no exact tie).
+    expect(result.selection.kind).toBe("selected");
+    if (result.selection.kind !== "selected") return;
+    expect(result.selection.playerId).toBe("p2b");
+
+    // MVP scores and full ranking are preserved (not mutated).
+    expect(mvpResult.ranking.length).toBe(9);
+    const p1a = mvpResult.ranking.find((c) => c.playerId === "p1a");
+    expect(p1a).toBeTruthy();
+    expect(p1a!.rank).toBe(1);
+  });
+});
   it("excludes the highest-MMR starter regardless of statistical score", () => {
     const outlooks = clinchedOutlooks();
     const { mvpResult, teamIdResolver } = buildEvaluation(outlooks);
