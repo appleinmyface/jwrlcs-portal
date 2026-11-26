@@ -118,10 +118,7 @@ describe("substituteScoringCore — identical population", () => {
     expect(res.kind).toBe("ok");
     if (res.kind !== "ok") return;
     for (const r of res.ranking) {
-      const sum = r.components.reduce(
-        (a, c) => a + c.weightedContribution,
-        0,
-      );
+      const sum = r.components.reduce((a, c) => a + c.weightedContribution, 0);
       expect(sum).toBeCloseTo(r.substituteScore, 10);
     }
   });

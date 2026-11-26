@@ -188,7 +188,8 @@ function normalizePerf(
 }
 
 /** TotalProduction metric keys. */
-type ProdMetricKey = "totalGoals" | "totalAssists" | "totalSaves" | "totalShots" | "totalScore";
+type ProdMetricKey =
+  "totalGoals" | "totalAssists" | "totalSaves" | "totalShots" | "totalScore";
 
 const PROD_KEY_TO_WEIGHT: Record<ProdMetricKey, number> = {
   totalGoals: SUBSTITUTE_PRODUCTION_WEIGHTS.goals,
@@ -207,10 +208,7 @@ function assignSharedRanks(
 ): SubstituteCandidateResult[] {
   let rank = 1;
   for (let i = 0; i < sorted.length; i++) {
-    if (
-      i > 0 &&
-      sorted[i].substituteScore !== sorted[i - 1].substituteScore
-    ) {
+    if (i > 0 && sorted[i].substituteScore !== sorted[i - 1].substituteScore) {
       rank = i + 1;
     }
     sorted[i].rank = rank;
@@ -262,8 +260,11 @@ export function computeSubstituteScores(
   }
 
   // ── Performance: normalize each of the 7 metrics, combine by relative weight. ──
-  const perfKeys = Object.keys(SUBSTITUTE_PERFORMANCE_WEIGHTS) as PerfMetricKey[];
-  const perfNorms = new Map<PerfMetricKey, HybridNormalizationResult>();
+  const perfKeys = Object.keys(
+    SUBSTITUTE_PERFORMANCE_WEIGHTS,
+  ) as PerfMetricKey[];
+  type NormOk = Extract<HybridNormalizationResult, { kind: "ok" }>;
+  const perfNorms = new Map<PerfMetricKey, NormOk>();
   for (const key of perfKeys) {
     const res = normalizePerf(candidates, key);
     if (res.kind !== "ok") {
@@ -283,7 +284,7 @@ export function computeSubstituteScores(
     "totalShots",
     "totalScore",
   ];
-  const prodNorms = new Map<ProdMetricKey, HybridNormalizationResult>();
+  const prodNorms = new Map<ProdMetricKey, NormOk>();
   for (const key of prodKeys) {
     const values = candidates.map((c) => c[key] as number);
     const res = computeHybridNormalization(values, "higher");
@@ -375,7 +376,8 @@ export function computeSubstituteScores(
   results.sort((a, b) => {
     if (a.substituteScore !== b.substituteScore)
       return b.substituteScore - a.substituteScore;
-    if (a.raw.subGames !== b.raw.subGames) return b.raw.subGames - a.raw.subGames;
+    if (a.raw.subGames !== b.raw.subGames)
+      return b.raw.subGames - a.raw.subGames;
     return a.playerId.localeCompare(b.playerId);
   });
 
