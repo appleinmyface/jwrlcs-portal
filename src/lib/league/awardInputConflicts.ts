@@ -80,6 +80,15 @@ export const IRON_WALL_INPUT_FIELDS: AwardInputField[] = [
   "demolitions_inflicted_source",
 ];
 
+/** Playmaker consumes assists, team affiliation, and demolition
+ *  value/provenance. Goals, saves, score, and shots are unrelated. */
+export const PLAYMAKER_INPUT_FIELDS: AwardInputField[] = [
+  "assists",
+  "season_team_id",
+  "demolitions_inflicted",
+  "demolitions_inflicted_source",
+];
+
 /** A detected input conflict between duplicate stat rows. */
 export interface InputConflict {
   /** Game containing the conflicting duplicate rows. */
