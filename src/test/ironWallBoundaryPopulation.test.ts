@@ -5,7 +5,11 @@
 
 import { describe, it, expect } from "vitest";
 import { evaluateIronWall } from "@/lib/league/ironWallEvaluation";
-import { uniform, type GameSpec, buildMvpFixture } from "./mvpEvaluationFixtures";
+import {
+  uniform,
+  type GameSpec,
+  buildMvpFixture,
+} from "./mvpEvaluationFixtures";
 
 describe("Iron Wall boundary: minimum competitive population", () => {
   it("exactly two qualified candidates → insufficient race, individual eligibility preserved", () => {

@@ -23,7 +23,7 @@ describe("Iron Wall boundary: demolition availability", () => {
       uniform("p3c", 1, 1, 4, 400, 4, 3, "manual"),
     ] as const;
     const games = buildIronWallFixture(
-      st1 as unknown as [typeof ST2[0], typeof ST2[0], typeof ST2[0]],
+      st1 as unknown as [(typeof ST2)[0], (typeof ST2)[0], (typeof ST2)[0]],
       ST2,
     );
     const { snap, indexes } = buildSnap(games, [
@@ -60,8 +60,8 @@ describe("Iron Wall boundary: demolition availability", () => {
       uniform("o3c", 1, 1, 4, 400, 4),
     ] as const;
     const games = buildIronWallFixture(
-      st1 as unknown as [typeof ST2[0], typeof ST2[0], typeof ST2[0]],
-      st2 as unknown as [typeof ST2[0], typeof ST2[0], typeof ST2[0]],
+      st1 as unknown as [(typeof ST2)[0], (typeof ST2)[0], (typeof ST2)[0]],
+      st2 as unknown as [(typeof ST2)[0], (typeof ST2)[0], (typeof ST2)[0]],
     );
     const { snap, indexes } = buildSnap(games, [
       "p1a",

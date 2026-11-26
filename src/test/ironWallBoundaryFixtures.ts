@@ -10,7 +10,10 @@ import {
   type GameSpec,
   type PlayerStatSpec,
 } from "./mvpEvaluationFixtures";
-import type { PublicSnapshot, SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import type {
+  PublicSnapshot,
+  SnapshotIndexes,
+} from "@/lib/supabase/publicSnapshotTypes";
 
 export const APPROX = 1e-6;
 

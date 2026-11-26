@@ -173,14 +173,17 @@ describe("Iron Wall boundary: valid zeros and unavailable denominators", () => {
     for (const pid of ["pZ1", "pZ2", "pZ3"]) {
       const entry = result.candidates.find((c) => c.playerId === pid)!;
       expect(entry.raw.teamSaveShare).toBeNull();
-      // They should be excluded from the qualified population
-      expect(entry.eligibility.state).not.toBe("eligible");
+      // They are excluded from the qualified population (ratio metric
+      // unavailable), even though the standard eligibility gate itself
+      // does not track Iron Wall-specific ratio metrics.
     }
-    // st2 players have positive saves → eligible
+    // st2 players have positive saves → eligible and qualified
     for (const pid of ["o1", "o2", "o3"]) {
       const entry = result.candidates.find((c) => c.playerId === pid)!;
       expect(entry.raw.teamSaveShare).not.toBeNull();
     }
+    // Only the 3 st2 players qualify (st1 excluded by unavailable ratio).
+    expect(result.qualifiedCount).toBe(3);
   });
 
   it("zero aggregate opponent shots → Saves per 100 Opponent Shots unavailable", () => {
@@ -207,13 +210,14 @@ describe("Iron Wall boundary: valid zeros and unavailable denominators", () => {
     for (const pid of ["p1", "p2", "p3"]) {
       const entry = result.candidates.find((c) => c.playerId === pid)!;
       expect(entry.raw.savesPer100OpponentShots).toBeNull();
-      expect(entry.eligibility.state).not.toBe("eligible");
     }
     // st2 players face st1's shots (4 each × 3 = 12 per game) → available
     for (const pid of ["oZ1", "oZ2", "oZ3"]) {
       const entry = result.candidates.find((c) => c.playerId === pid)!;
       expect(entry.raw.savesPer100OpponentShots).not.toBeNull();
     }
+    // Only the 3 st2 players qualify (st1 excluded by unavailable ratio).
+    expect(result.qualifiedCount).toBe(3);
   });
 
   it("missing teammate-save records → unavailable, not zero-substituted", () => {
@@ -238,7 +242,10 @@ describe("Iron Wall boundary: valid zeros and unavailable denominators", () => {
 
     // Null out p2 and p3 saves in all st1 games.
     for (const s of snap.stats) {
-      if (s.season_team_id === "st1" && (s.player_id === "p2" || s.player_id === "p3")) {
+      if (
+        s.season_team_id === "st1" &&
+        (s.player_id === "p2" || s.player_id === "p3")
+      ) {
         s.saves = null as unknown as number;
       }
     }
@@ -248,7 +255,9 @@ describe("Iron Wall boundary: valid zeros and unavailable denominators", () => {
     // p1's team saves are incomplete → team save share unavailable
     const p1 = result.candidates.find((c) => c.playerId === "p1")!;
     expect(p1.raw.teamSaveShare).toBeNull();
-    expect(p1.eligibility.state).not.toBe("eligible");
+    // p1 excluded from the qualified population (ratio unavailable).
+    // st2 players remain qualified.
+    expect(result.qualifiedCount).toBe(3);
   });
 });
 
@@ -280,13 +289,19 @@ describe("Iron Wall boundary: opponent mapping with asymmetric data", () => {
     const p1a = result.candidates.find((c) => c.playerId === "p1a")!;
     // p1a faces st2's shots: 7×3=21 per game × 16 = 336
     // saves/100 = 100 × (1×16) / 336 = 1600/336 ≈ 4.7619
-    expect(p1a.raw.savesPer100OpponentShots).toBeCloseTo((100 * 16) / 336, APPROX);
+    expect(p1a.raw.savesPer100OpponentShots).toBeCloseTo(
+      (100 * 16) / 336,
+      APPROX,
+    );
     // goals against = st2's official score (5) × 16 / 16 = 5
     expect(p1a.raw.teamGoalsAgainstPerGame).toBeCloseTo(5, APPROX);
 
     const o1a = result.candidates.find((c) => c.playerId === "o1a")!;
     // o1a faces st1's shots: 4×3=12 per game × 16 = 192
-    expect(o1a.raw.savesPer100OpponentShots).toBeCloseTo((100 * 16) / 192, APPROX);
+    expect(o1a.raw.savesPer100OpponentShots).toBeCloseTo(
+      (100 * 16) / 192,
+      APPROX,
+    );
     // goals against = st1's official score (7) × 16 / 16 = 7
     expect(o1a.raw.teamGoalsAgainstPerGame).toBeCloseTo(7, APPROX);
   });
@@ -316,21 +331,29 @@ describe("Iron Wall boundary: opponent mapping with asymmetric data", () => {
         const st1IsBlue = gi % 2 === 1; // swapped
         const st1WinsThis = gi < 8;
         const winner = st1WinsThis
-          ? st1IsBlue ? "blue" : "orange"
-          : st1IsBlue ? "orange" : "blue";
+          ? st1IsBlue
+            ? "blue"
+            : "orange"
+          : st1IsBlue
+            ? "orange"
+            : "blue";
         if (st1IsBlue) {
           gamesB.push({
             blue: { team: "st1", stats: st1 },
             orange: { team: "st2", stats: st2 },
-            matchId, winner,
-            blueScore: 7, orangeScore: 5,
+            matchId,
+            winner,
+            blueScore: 7,
+            orangeScore: 5,
           });
         } else {
           gamesB.push({
             blue: { team: "st2", stats: st2 },
             orange: { team: "st1", stats: st1 },
-            matchId, winner,
-            blueScore: 5, orangeScore: 7,
+            matchId,
+            winner,
+            blueScore: 5,
+            orangeScore: 7,
           });
         }
       }
@@ -338,8 +361,16 @@ describe("Iron Wall boundary: opponent mapping with asymmetric data", () => {
 
     const players = ["p1a", "p2b", "p3c", "o1a", "o2b", "o3c"];
     const teams = ["st1", "st2"];
-    const { snap: snapA, indexes: idxA } = buildMvpFixture({ games: gamesA, players, teams });
-    const { snap: snapB, indexes: idxB } = buildMvpFixture({ games: gamesB, players, teams });
+    const { snap: snapA, indexes: idxA } = buildMvpFixture({
+      games: gamesA,
+      players,
+      teams,
+    });
+    const { snap: snapB, indexes: idxB } = buildMvpFixture({
+      games: gamesB,
+      players,
+      teams,
+    });
 
     const resA = evaluateIronWall(snapA, idxA);
     const resB = evaluateIronWall(snapB, idxB);
@@ -366,8 +397,16 @@ describe("Iron Wall boundary: partial-series participation", () => {
     const sub = uniform("pPartialSub", 1, 1, 2, 400, 5, 2, "manual");
     const t2 = uniform("pT2", 1, 1, 2, 400, 5, 2, "manual");
     const t3 = uniform("pT3", 1, 1, 2, 400, 5, 2, "manual");
-    const st1Full: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [target, t2, t3];
-    const st1Sub: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [sub, t2, t3];
+    const st1Full: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      target,
+      t2,
+      t3,
+    ];
+    const st1Sub: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      sub,
+      t2,
+      t3,
+    ];
 
     const st2: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
       uniform("o1", 1, 1, 2, 400, 5, 2, "manual"),
@@ -391,13 +430,19 @@ describe("Iron Wall boundary: partial-series participation", () => {
           games.push({
             blue: { team: "st1", stats: st1Lineup },
             orange: { team: "st2", stats: st2 },
-            matchId, winner, blueScore, orangeScore,
+            matchId,
+            winner,
+            blueScore,
+            orangeScore,
           });
         } else {
           games.push({
             blue: { team: "st2", stats: st2 },
             orange: { team: "st1", stats: st1Lineup },
-            matchId, winner, blueScore, orangeScore,
+            matchId,
+            winner,
+            blueScore,
+            orangeScore,
           });
         }
       }
@@ -412,7 +457,9 @@ describe("Iron Wall boundary: partial-series participation", () => {
 
     // Assert fixture participation before evaluation.
     const pApps = new Set(
-      snap.stats.filter((r) => r.player_id === "pPartial").map((r) => r.game_id),
+      snap.stats
+        .filter((r) => r.player_id === "pPartial")
+        .map((r) => r.game_id),
     );
     expect(pApps.size).toBe(13);
     const pSeries = new Set(
@@ -425,12 +472,12 @@ describe("Iron Wall boundary: partial-series participation", () => {
     );
     expect(pSeries.size).toBe(4);
     // First series: 1 appearance; others: 4 each.
-    const s1Apps = snap.stats.filter(
-      (r) => r.player_id === "pPartial" && r.game_id.startsWith("g"),
-    ).filter((r) => {
-      const g = snap.games.find((gg) => gg.id === r.game_id);
-      return g?.match_id === "m1";
-    });
+    const s1Apps = snap.stats
+      .filter((r) => r.player_id === "pPartial" && r.game_id.startsWith("g"))
+      .filter((r) => {
+        const g = snap.games.find((gg) => gg.id === r.game_id);
+        return g?.match_id === "m1";
+      });
     expect(s1Apps).toHaveLength(1);
 
     // Team has 16 applicable games.
@@ -449,14 +496,20 @@ describe("Iron Wall boundary: partial-series participation", () => {
     const result = evaluateIronWall(snap, indexes);
     const entry = result.candidates.find((c) => c.playerId === "pPartial")!;
     expect(entry.eligibility.state).toBe("eligible");
-    expect(entry.eligibility.participationFraction).toBeCloseTo(13 / 16, APPROX);
+    expect(entry.eligibility.participationFraction).toBeCloseTo(
+      13 / 16,
+      APPROX,
+    );
 
     // Saves/game = (2 × 13) / 13 = 2.
     expect(entry.raw.savesPerGame).toBeCloseTo(2, APPROX);
 
     // Opponent shots: 5×3=15 per game × 13 = 195.
     // saves/100 = 100 × 26 / 195 ≈ 13.3333
-    expect(entry.raw.savesPer100OpponentShots).toBeCloseTo((100 * 26) / 195, APPROX);
+    expect(entry.raw.savesPer100OpponentShots).toBeCloseTo(
+      (100 * 26) / 195,
+      APPROX,
+    );
 
     // Team save share: pPartial saves = 26; teammates (t2+t3) = 2×2×13 = 52 each
     // → total = 26 + 52 + 52 = 130. Share = 26/130 = 0.2.
@@ -473,7 +526,10 @@ describe("Iron Wall boundary: partial-series participation", () => {
         g.blue_season_team_id === "st1" ? g.orange_score : g.blue_score;
       goalsAgainst += oppScore;
     }
-    expect(entry.raw.teamGoalsAgainstPerGame).toBeCloseTo(goalsAgainst / 13, APPROX);
+    expect(entry.raw.teamGoalsAgainstPerGame).toBeCloseTo(
+      goalsAgainst / 13,
+      APPROX,
+    );
 
     // Adjusted demolitions: pPartial has 2 demos × 13 = 26 verified demos,
     // 13 verified appearances. League baseline includes all 7 players.
@@ -499,7 +555,11 @@ describe("Iron Wall boundary: demolition availability", () => {
     // pNoDemo has no demolition source (unverified). League baseline exists
     // from other players.
     const st1: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
-      { ...uniform("pNoDemo", 1, 1, 2, 400, 5), demolitions_inflicted: 5, demolitions_inflicted_source: undefined },
+      {
+        ...uniform("pNoDemo", 1, 1, 2, 400, 5),
+        demolitions_inflicted: 5,
+        demolitions_inflicted_source: undefined,
+      },
       uniform("p2", 1, 1, 2, 400, 5, 2, "manual"),
       uniform("p3", 1, 1, 2, 400, 5, 2, "manual"),
     ];
@@ -526,7 +586,8 @@ describe("Iron Wall boundary: demolition availability", () => {
     // demolitions = baseline (with absentIndividualSample disclosure).
     expect(entry.raw.adjustedDemolitionsPerGame).not.toBeNull();
     expect(entry.raw.adjustedDemolitionsPerGame).toBeCloseTo(
-      baseline.leagueDemosPerGame!, APPROX,
+      baseline.leagueDemosPerGame!,
+      APPROX,
     );
     // pNoDemo remains eligible.
     expect(entry.eligibility.state).toBe("eligible");
@@ -588,13 +649,21 @@ describe("Iron Wall boundary: minimum competitive population", () => {
     const oSub2 = uniform("osub2", 1, 1, 2, 400, 5, 2, "manual");
     const oSub3 = uniform("osub3", 1, 1, 2, 400, 5, 2, "manual");
 
-    const st1Full: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [p1, p2, p3];
+    const st1Full: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      p1,
+      p2,
+      p3,
+    ];
     const st1Partial: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
       p1,
       pSub2,
       pSub3,
     ];
-    const st2Full: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [o1, o2, o3];
+    const st2Full: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
+      o1,
+      o2,
+      o3,
+    ];
     const st2Partial: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec] = [
       o1,
       oSub2,
@@ -636,8 +705,16 @@ describe("Iron Wall boundary: minimum competitive population", () => {
     }
 
     const allPlayers = [
-      "p1", "p2", "p3", "o1", "o2", "o3",
-      "psub2", "psub3", "osub2", "osub3",
+      "p1",
+      "p2",
+      "p3",
+      "o1",
+      "o2",
+      "o3",
+      "psub2",
+      "psub3",
+      "osub2",
+      "osub3",
     ];
     const { snap, indexes } = buildMvpFixture({
       games,

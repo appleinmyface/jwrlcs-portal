@@ -72,7 +72,10 @@ describe("Iron Wall boundary: asymmetric opponent mapping", () => {
     ];
 
     const gamesOriginal = buildIronWallFixture(st1, st2);
-    const { snap: snapA, indexes: indexesA } = buildSnap(gamesOriginal, PLAYERS);
+    const { snap: snapA, indexes: indexesA } = buildSnap(
+      gamesOriginal,
+      PLAYERS,
+    );
 
     // Mirrored: swap blue and orange in every game.
     const gamesMirrored = gamesOriginal.map((g) => ({
@@ -88,7 +91,10 @@ describe("Iron Wall boundary: asymmetric opponent mapping", () => {
       blueScore: g.orangeScore,
       orangeScore: g.blueScore,
     }));
-    const { snap: snapB, indexes: indexesB } = buildSnap(gamesMirrored, PLAYERS);
+    const { snap: snapB, indexes: indexesB } = buildSnap(
+      gamesMirrored,
+      PLAYERS,
+    );
 
     const resultA = evaluateIronWall(snapA, indexesA);
     const resultB = evaluateIronWall(snapB, indexesB);

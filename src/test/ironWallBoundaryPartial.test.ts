@@ -6,7 +6,11 @@
 import { describe, it, expect } from "vitest";
 import { evaluateIronWall } from "@/lib/league/ironWallEvaluation";
 import { computeDemolitionBaseline } from "@/lib/league/adjustedDemolitions";
-import { uniform, type GameSpec, type PlayerStatSpec } from "./mvpEvaluationFixtures";
+import {
+  uniform,
+  type GameSpec,
+  type PlayerStatSpec,
+} from "./mvpEvaluationFixtures";
 import { APPROX } from "./ironWallBoundaryFixtures";
 
 describe("Iron Wall boundary: partial-series participation", () => {
@@ -67,15 +71,7 @@ describe("Iron Wall boundary: partial-series participation", () => {
       }
     }
 
-    const allPlayers = [
-      "p1a",
-      "p1sub",
-      "p2b",
-      "p3c",
-      "o1a",
-      "o2b",
-      "o3c",
-    ];
+    const allPlayers = ["p1a", "p1sub", "p2b", "p3c", "o1a", "o2b", "o3c"];
     const { snap, indexes } = buildMvpFixture({
       games,
       players: allPlayers,
@@ -106,8 +102,7 @@ describe("Iron Wall boundary: partial-series participation", () => {
 
     const st1Games = snap.games.filter(
       (g) =>
-        g.blue_season_team_id === "st1" ||
-        g.orange_season_team_id === "st1",
+        g.blue_season_team_id === "st1" || g.orange_season_team_id === "st1",
     );
     expect(st1Games).toHaveLength(16);
 
