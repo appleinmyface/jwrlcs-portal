@@ -72,7 +72,11 @@ export function evaluateSubstitute(
   const limitations: string[] = [];
 
   // 1. Validate consumed-field conflicts before deduplication.
-  const conflicts = detectInputConflicts(snap, indexes, SUBSTITUTE_INPUT_FIELDS);
+  const conflicts = detectInputConflicts(
+    snap,
+    indexes,
+    SUBSTITUTE_INPUT_FIELDS,
+  );
   if (conflicts.length > 0) {
     const res: SubstituteEvaluationUnavailable = {
       kind: "unavailable",
@@ -155,13 +159,18 @@ export function evaluateSubstitute(
       reasons.push("no complete substitute appearances with valid statistics");
     }
     if (!shootingAvailable) {
-      reasons.push("adjusted shooting unavailable (no league shooting baseline)");
+      reasons.push(
+        "adjusted shooting unavailable (no league shooting baseline)",
+      );
     }
     if (!impactAvailable) {
       reasons.push("Team Impact Share unavailable");
     }
     const eligible =
-      meetsGameRequirement && metricsAvailable && shootingAvailable && impactAvailable;
+      meetsGameRequirement &&
+      metricsAvailable &&
+      shootingAvailable &&
+      impactAvailable;
 
     const eligibility: SubstituteEligibility = {
       playerId,
@@ -329,9 +338,7 @@ function resolveQualifications(
       outlook === "clinched" || outlook === "contention";
     const finalEligible = outlook === "clinched";
     const reason =
-      outlook === "unavailable"
-        ? "playoff outlook unavailable for team"
-        : null;
+      outlook === "unavailable" ? "playoff outlook unavailable for team" : null;
     return {
       playerId: d.playerId,
       seasonTeamId,

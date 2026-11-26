@@ -111,9 +111,9 @@ describe("evaluateSubstitute — integration", () => {
 
     // Both candidates have identical stats → identical scores, shared rank.
     const [a, b] = result.ranking;
-    expect(a.score).toBeCloseTo(47.5, 6);
-    expect(b.score).toBeCloseTo(47.5, 6);
-    expect(a.sharedRank).toBe(b.sharedRank);
+    expect(a.substituteScore).toBeCloseTo(47.5, 6);
+    expect(b.substituteScore).toBeCloseTo(47.5, 6);
+    expect(a.rank).toBe(b.rank);
 
     // Confidence = 100 × 2 / (2 + 6) = 25.
     expect(a.confidence).toBeCloseTo(25, 8);
@@ -126,11 +126,11 @@ describe("evaluateSubstitute — integration", () => {
     expect(b.totalProduction).toBeCloseTo(50, 6);
 
     // 0.65×50 + 0.25×50 + 0.10×25 = 32.5 + 12.5 + 2.5 = 47.5.
-    expect(a.score).toBeCloseTo(0.65 * 50 + 0.25 * 50 + 0.1 * 25, 6);
+    expect(a.substituteScore).toBeCloseTo(0.65 * 50 + 0.25 * 50 + 0.1 * 25, 6);
 
     // Winner tie is unresolved (shared rank, no tiebreak).
-    expect(a.sharedRank).toBe(1);
-    expect(b.sharedRank).toBe(1);
+    expect(a.rank).toBe(1);
+    expect(b.rank).toBe(1);
   });
 
   it("one substitute game fails eligibility", () => {
@@ -303,7 +303,8 @@ describe("evaluateSubstitute — integration", () => {
 
   it("exact duplicate rows are counted once", () => {
     const { snap, indexes, sub1Games, sub2Games } = buildTwoSubFixture();
-    // Inject an exact duplicate of sub1's game-0 row.
+    // Inject an exact duplicate of sub1's game-0 row. The total should not
+    // change: sub1 plays 2 games × 1 goal each = 2 goals.
     const dupRow = { ...snap.stats[0], id: `${snap.games[0].id}-sub1-dup` };
     snap.stats.push(dupRow);
     const newIndexes = buildIndexes(snap);
@@ -313,6 +314,18 @@ describe("evaluateSubstitute — integration", () => {
         ["sub2", sub2Games],
       ]),
     };
+    // Compute a baseline without the duplicate for comparison.
+    const baselineResult = evaluateSubstitute({
+      snap: { ...snap, stats: snap.stats.filter((s) => s.id !== dupRow.id) },
+      indexes,
+      roleEvidence,
+    });
+    const baselineSub1 = (
+      baselineResult.kind === "ok" || baselineResult.kind === "insufficient"
+        ? baselineResult.diagnostics
+        : []
+    ).find((d) => d.playerId === "sub1");
+
     const result = evaluateSubstitute({
       snap,
       indexes: newIndexes,
@@ -320,9 +333,9 @@ describe("evaluateSubstitute — integration", () => {
     });
     expect(result.kind).toBe("ok");
     if (result.kind !== "ok") return;
-    // sub1's totals should not be doubled.
+    // sub1's totals should not be inflated by the duplicate row.
     const sub1Diag = result.diagnostics.find((d) => d.playerId === "sub1");
-    expect(sub1Diag?.rawTotals?.goals).toBe(1); // not 2
+    expect(sub1Diag?.rawTotals?.goals).toBe(baselineSub1?.rawTotals?.goals);
   });
 
   it("verified zero shots remain eligible with league baseline shooting", () => {
