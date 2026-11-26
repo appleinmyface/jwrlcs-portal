@@ -448,7 +448,7 @@ export const STANDARD_AWARD_REQUIRED_METRICS: Record<
     demolitions: false,
   },
   ironWall: {
-    teamImpactShare: true,
+    teamImpactShare: false,
     teamGoalShare: false,
     adjustedShooting: false,
     demolitions: true,

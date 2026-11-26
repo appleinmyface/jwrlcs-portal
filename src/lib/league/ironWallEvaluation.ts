@@ -310,7 +310,9 @@ function assembleSeasonMetrics(
   const savesPerGame = appearances > 0 ? totalSaves / appearances : 0;
 
   const savesPer100OpponentShots =
-    opponentShotsComplete && totalOpponentShots !== null && totalOpponentShots > 0
+    opponentShotsComplete &&
+    totalOpponentShots !== null &&
+    totalOpponentShots > 0
       ? (100 * totalSaves) / totalOpponentShots
       : opponentShotsComplete && totalOpponentShots === 0
         ? null // zero aggregate denominator → unavailable
