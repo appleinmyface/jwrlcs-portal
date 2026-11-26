@@ -79,12 +79,19 @@ import {
   IRON_WALL_INPUT_FIELDS,
   type InputConflict,
 } from "./awardInputConflicts";
+import {
+  finalizeIronWallEligibility,
+  type IronWallFinalEligibility,
+} from "./ironWallEligibility";
 
 /* ── types ───────────────────────────────────────────────────────────────── */
 
 export interface IronWallCandidateEntry {
   playerId: string;
+  /** Standard participation + required-metric eligibility. */
   eligibility: AwardEligibility;
+  /** Final Iron Wall eligibility (standard + ratio-metric assessment). */
+  finalEligibility: IronWallFinalEligibility;
   /** Season-level raw metrics. */
   raw: {
     appearances: number;
@@ -520,9 +527,21 @@ export function evaluateIronWall(
       mode,
     );
 
+    // Final Iron Wall eligibility: layer ratio-metric availability on top of
+    // the standard assessment. A player who passes participation but has an
+    // unavailable ratio metric (savesPer100OpponentShots, teamSaveShare, or
+    // teamGoalsAgainstPerGame) receives a final state of "unavailable".
+    const finalEligibility = finalizeIronWallEligibility(eligibility, {
+      savesPer100OpponentShots: seasonMetrics.savesPer100OpponentShots,
+      teamSaveShare: seasonMetrics.teamSaveShare,
+      teamGoalsAgainstPerGame: seasonMetrics.teamGoalsAgainstPerGame,
+      adjustedDemolitionsPerGame: seasonMetrics.adjustedDemolitionsPerGame,
+    });
+
     entries.push({
       playerId,
       eligibility,
+      finalEligibility,
       raw: {
         appearances: p.gameCount,
         seriesCount: p.seriesCount,
@@ -531,24 +550,19 @@ export function evaluateIronWall(
     });
   }
 
-  // 6. Build qualified population. Iron Wall requires its own metric
-  //    availability beyond the standard required-metric set: saves per 100
-  //    opponent shots, team save share, team goals against/game, and adjusted
-  //    demolitions must all be available. The standard gate only checks
-  //    demolition baseline availability; the ratio metrics are validated here
-  //    before freezing the qualified population.
+  // 6. Build qualified population using the final Iron Wall eligibility.
+  //    The standard gate only checks demolition baseline; the final assessment
+  //    layers ratio-metric availability (savesPer100OpponentShots,
+  //    teamSaveShare, teamGoalsAgainstPerGame) plus adjusted demolitions.
+  //    Only players with finalEligibility.state "eligible" enter the qualified
+  //    population.
   const qualifiedEntries = entries.filter((e) => {
-    if (e.eligibility.state !== "eligible") return false;
-    const r = e.raw;
-    if (
-      r.savesPer100OpponentShots === null ||
-      r.teamSaveShare === null ||
-      r.teamGoalsAgainstPerGame === null ||
-      r.adjustedDemolitionsPerGame === null
-    ) {
-      limitations.push(
-        `required Iron Wall metric unavailable for eligible candidate ${e.playerId}`,
-      );
+    if (e.finalEligibility.state !== "eligible") {
+      if (e.eligibility.state === "eligible") {
+        limitations.push(
+          `required Iron Wall metric unavailable for ${e.playerId}: ${e.finalEligibility.reason}`,
+        );
+      }
       return false;
     }
     return true;

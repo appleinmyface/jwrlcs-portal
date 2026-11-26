@@ -173,16 +173,16 @@ describe("Iron Wall boundary: valid zeros and unavailable denominators", () => {
     for (const pid of ["pZ1", "pZ2", "pZ3"]) {
       const entry = result.candidates.find((c) => c.playerId === pid)!;
       expect(entry.raw.teamSaveShare).toBeNull();
-      // They are excluded from the qualified population (ratio metric
-      // unavailable), even though the standard eligibility gate itself
-      // does not track Iron Wall-specific ratio metrics.
+      expect(entry.finalEligibility.state).toBe("unavailable");
+      expect(entry.finalEligibility.missingRatioMetrics).toContain(
+        "teamSaveShare",
+      );
     }
-    // st2 players have positive saves → eligible and qualified
     for (const pid of ["o1", "o2", "o3"]) {
       const entry = result.candidates.find((c) => c.playerId === pid)!;
       expect(entry.raw.teamSaveShare).not.toBeNull();
+      expect(entry.finalEligibility.state).toBe("eligible");
     }
-    // Only the 3 st2 players qualify (st1 excluded by unavailable ratio).
     expect(result.qualifiedCount).toBe(3);
   });
 
