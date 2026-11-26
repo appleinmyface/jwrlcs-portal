@@ -51,6 +51,7 @@ import {
 } from "./hybridNormalization";
 import { isCompletedGame } from "./publicStatsHelpers";
 import { isRegularSeasonMatch } from "./awardRaceHelpers";
+import type { PlayoffOutlook } from "./playoffOutlook";
 
 /* ── MVP metric weights ──────────────────────────────────────────────────── */
 
@@ -61,19 +62,39 @@ export type MvpMetricKey =
   | "scorePerGame"
   | "shotsPerGame"
   | "adjustedShooting"
-  | "teamImpactShare"
-  | "teamGameWinPct";
+  | "teamImpactShare";
 
 export const MVP_WEIGHTS: Record<MvpMetricKey, number> = {
   goalsPerGame: 0.2,
   assistsPerGame: 0.15,
   savesPerGame: 0.15,
-  scorePerGame: 0.15,
+  scorePerGame: 0.2,
   shotsPerGame: 0.075,
   adjustedShooting: 0.05,
-  teamImpactShare: 0.125,
-  teamGameWinPct: 0.1,
+  teamImpactShare: 0.175,
 };
+
+/**
+ * Playoff winner eligibility for an MVP candidate. Statistical scoring and
+ * ranks are computed against the entire qualified population (including
+ * eliminated-team players); playoff qualification is a SEPARATE, typed
+ * restriction applied afterward without rescoring or renormalizing.
+ */
+export type MvpPlayoffQualification =
+  | { status: "qualified"; reason: string }
+  | { status: "contention"; reason: string }
+  | { status: "eliminated"; reason: string }
+  | { status: "unavailable"; reason: string };
+
+/** Whether a candidate is eligible to win the MVP award (stats + playoffs). */
+export interface MvpWinnerEligibility {
+  /** Statistical eligibility (participation + required metrics). */
+  statistical: AwardEligibility;
+  /** Playoff qualification restriction (separate from statistical scoring). */
+  playoff: MvpPlayoffQualification;
+  /** True only when statistical AND playoff eligibility both pass. */
+  winnerEligible: boolean;
+}
 
 /* ── raw metric assembly ────────────────────────────────────────────────── */
 
@@ -126,12 +147,20 @@ export interface MvpCandidate {
   mvpScore: number | null;
   /** Shared rank (1-based; null when not qualified). */
   rank: number | null;
+  /** Playoff winner eligibility (separate from statistical scoring). */
+  winnerEligibility: MvpWinnerEligibility;
 }
 
 export interface MvpEvaluationResult {
   candidates: MvpCandidate[];
   /** Full qualified statistical ranking before any display limit. */
   ranking: MvpCandidate[];
+  /**
+   * Winner-eligible ranking: statistically qualified AND playoff-eligible.
+   * Eliminated players are excluded without rescoring or renormalizing.
+   * Applied before any display limit.
+   */
+  winnerEligibleRanking: MvpCandidate[];
   /** Number of qualified candidates. */
   qualifiedCount: number;
   /** Whether the race has enough qualified candidates to score competitively. */
@@ -173,6 +202,68 @@ import { detectInputConflicts } from "./awardInputConflicts";
 /* ── implementation ──────────────────────────────────────────────────────── */
 
 /**
+ * Resolve a candidate's playoff winner-eligibility from the authoritative
+ * playoff-outlook classification for their season team.
+ *
+ * Statistical scoring and ranks are computed against the ENTIRE qualified
+ * population (including eliminated-team players). Playoff qualification is a
+ * SEPARATE, typed restriction applied afterward — it never rescoring,
+ * renormalizes, or overwrites statistical ranks.
+ *
+ * - clinched → qualified (mathematically guaranteed a top-four finish).
+ * - contention → provisional; qualification remains pending.
+ * - eliminated → cannot win MVP.
+ * - unavailable / missing outlook / unresolved team attribution →
+ *   unavailable, with a reason. Otherwise-valid statistical results are
+ *   retained; winner eligibility is marked unavailable.
+ *
+ * A current top-four standings position alone does NOT establish
+ * qualification — only the outlook classification (or official qualification)
+ * does.
+ */
+function resolvePlayoffQualification(
+  outlookByTeam: Map<string, PlayoffOutlook>,
+  seasonTeamId: string | null,
+): MvpPlayoffQualification {
+  if (seasonTeamId === null) {
+    return {
+      status: "unavailable",
+      reason: "unresolved team attribution; cannot inherit qualification from current roster",
+    };
+  }
+  const outlook = outlookByTeam.get(seasonTeamId);
+  if (outlook === undefined) {
+    return {
+      status: "unavailable",
+      reason: `no playoff-outlook evidence for season team ${seasonTeamId}`,
+    };
+  }
+  switch (outlook) {
+    case "clinched":
+      return {
+        status: "qualified",
+        reason: "team has mathematically clinched a playoff position",
+      };
+    case "contention":
+      return {
+        status: "contention",
+        reason: "team remains in playoff contention; qualification pending",
+      };
+    case "eliminated":
+      return {
+        status: "eliminated",
+        reason: "team is mathematically eliminated from playoff qualification",
+      };
+    case "unavailable":
+    default:
+      return {
+        status: "unavailable",
+        reason: "playoff-outlook classification unavailable",
+      };
+  }
+}
+
+/**
  * Compute team game-win percentage for a single-team candidate.
  *
  * Uses authoritative game `winner_season_team_id` values. The denominator is
@@ -180,6 +271,11 @@ import { detectInputConflicts } from "./awardInputConflicts";
  * player missed). Missing winner information does not become a loss — games
  * with a null winner are excluded from the win count but remain in the
  * denominator.
+ *
+ * NOTE: team game-win percentage is retained as RAW context only. It is no
+ * longer a weighted MVP scoring component (the consolidated revision removes
+ * team-success scoring from MVP). Wins, series record, standings, playoff
+ * qualification, and seed contribute no points.
  */
 function computeTeamGameWinPct(
   snap: PublicSnapshot,
@@ -294,16 +390,22 @@ function assembleRawMetrics(
 /**
  * Evaluate the QA MVP statistical ranking from a normalized season snapshot.
  *
- * @param snap    The public snapshot for the selected season.
- * @param indexes Pre-built snapshot indexes.
- * @param config  Standard participation requirements (optional override).
- * @param mode    Assessment mode: "provisional" (default) or "final".
+ * @param snap             The public snapshot for the selected season.
+ * @param indexes          Pre-built snapshot indexes.
+ * @param config           Standard participation requirements (optional).
+ * @param mode             Assessment mode: "provisional" (default) or "final".
+ * @param playoffOutlooks  Optional map of season-team-id → authoritative
+ *   playoff-outlook classification (clinched/contention/eliminated/unavailable)
+ *   used to resolve winner eligibility WITHOUT changing statistical scoring.
+ *   When omitted, winner eligibility is unavailable for every candidate;
+ *   statistical scores and ranks remain valid.
  */
 export function evaluateMvp(
   snap: PublicSnapshot,
   indexes: SnapshotIndexes,
   config: StandardRequirementsConfig = DEFAULT_MVP_CONFIG,
   mode: AssessmentMode = DEFAULT_MVP_MODE,
+  playoffOutlooks: Map<string, PlayoffOutlook> = new Map(),
 ): MvpEvaluationResult {
   const limitations: string[] = [];
 
@@ -319,6 +421,7 @@ export function evaluateMvp(
     return {
       candidates: [],
       ranking: [],
+      winnerEligibleRanking: [],
       qualifiedCount: 0,
       raceSufficient: false,
       populationInfo: {},
@@ -363,10 +466,6 @@ export function evaluateMvp(
       demolitionBaselineAvailable: true, // MVP does not require demolitions.
       hasIndividualDemolitionSample: false,
     };
-    const metricCheck = evaluateMetricAvailability(
-      requiredMetrics,
-      metricAvail,
-    );
 
     const eligibility = assessAwardEligibility(
       playerId,
@@ -378,6 +477,14 @@ export function evaluateMvp(
       config,
       mode,
     );
+
+    // Resolve playoff winner-eligibility from the authoritative outlook for
+    // the player's historical season-team attribution. A transfer/ambiguous
+    // attribution (multiple season-team ids) yields an explicit unavailable
+    // result rather than inheriting qualification from a current assignment.
+    const teamId =
+      p.seasonTeamIds.length === 1 ? p.seasonTeamIds[0] : null;
+    const playoff = resolvePlayoffQualification(playoffOutlooks, teamId);
 
     candidates.push({
       playerId,
@@ -391,14 +498,20 @@ export function evaluateMvp(
         shotsPerGame: null,
         adjustedShooting: null,
         teamImpactShare: null,
-        teamGameWinPct: null,
       },
       mvpScore: null,
       rank: null,
+      winnerEligibility: {
+        statistical: eligibility,
+        playoff,
+        winnerEligible:
+          eligibility.state === "eligible" &&
+          (playoff.status === "qualified" || playoff.status === "contention"),
+      },
     });
   }
 
-  // 5. Build the qualified population.
+  // 5. Build the qualified population (statistical eligibility only).
   const qualified = candidates.filter(
     (c) => c.eligibility.state === "eligible",
   );
@@ -412,7 +525,6 @@ export function evaluateMvp(
     shotsPerGame: "higher",
     adjustedShooting: "higher",
     teamImpactShare: "higher",
-    teamGameWinPct: "higher",
   };
 
   const populationInfo: MvpEvaluationResult["populationInfo"] = {};
@@ -467,7 +579,9 @@ export function evaluateMvp(
     c.mvpScore = score;
   }
 
-  // 8. Rank with shared ranks for ties (full precision).
+  // 8. Rank with shared ranks for ties (full precision). The full statistical
+  //    ranking includes eliminated-team players — playoff qualification does
+  //    NOT remove anyone from the normalization population or ranking.
   const sorted = [...qualified].sort(
     (a, b) => (b.mvpScore ?? 0) - (a.mvpScore ?? 0),
   );
@@ -479,12 +593,21 @@ export function evaluateMvp(
     }
   }
 
-  // 9. Race sufficiency.
+  // 9. Winner-eligible ranking: filter AFTER scoring/ranking, without
+  //    rescoring or renormalizing. Eliminated players are excluded from the
+  //    winner-eligible view but retain their statistical scores and ranks in
+  //    the full ranking. Applied before any display limit.
+  const winnerEligibleRanking = sorted.filter(
+    (c) => c.winnerEligibility.winnerEligible,
+  );
+
+  // 10. Race sufficiency (based on the full qualified population).
   const raceSufficient = isRacePopulationSufficient(qualified.length);
 
   return {
     candidates,
     ranking: sorted,
+    winnerEligibleRanking,
     qualifiedCount: qualified.length,
     raceSufficient,
     populationInfo,
