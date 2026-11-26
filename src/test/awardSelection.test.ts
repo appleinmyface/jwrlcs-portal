@@ -76,7 +76,10 @@ function buildBaseFixture(
 }
 
 /** Standard profiles with full stats for all four evaluators + verified demos. */
-function standardProfiles(st1Id: string, st2Id: string): {
+function standardProfiles(
+  st1Id: string,
+  st2Id: string,
+): {
   st1: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec];
   st2: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec];
 } {
@@ -106,7 +109,10 @@ function standardProfiles(st1Id: string, st2Id: string): {
  * p3c: goals 1, assists 1, saves 4, score 400, shots 4, demos 3
  * o3c: goals 1, assists 1, saves 4, score 400, shots 4, demos 3
  */
-function asymmetricProfiles(st1Id: string, st2Id: string): {
+function asymmetricProfiles(
+  st1Id: string,
+  st2Id: string,
+): {
   st1: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec];
   st2: [PlayerStatSpec, PlayerStatSpec, PlayerStatSpec];
 } {
@@ -147,8 +153,6 @@ const ST2 = "st2";
 const ALL_PLAYERS = ["p1a", "p2b", "p3c", "o1a", "o2b", "o3c"];
 const ALL_TEAMS = [ST1, ST2];
 
-const APPROX = 1e-6;
-
 /* ── 1. integration: symmetric tie → specialists pending ─────────────────── */
 
 describe("award selection — integration with real evaluators", () => {
@@ -166,7 +170,13 @@ describe("award selection — integration with real evaluators", () => {
       [ST2, "clinched"],
     ]);
 
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -202,6 +212,7 @@ describe("award selection — integration with real evaluators", () => {
     expect(offensiveResult.ranking.length).toBe(6);
     expect(ironWallResult.ranking.length).toBe(6);
     expect(playmakerResult.ranking.length).toBe(6);
+  });
 });
 
 /* ── 2. resolved MVP → exclusivity + specialist selection ─────────────────── */
@@ -216,7 +227,13 @@ describe("award selection — MVP exclusivity with resolved MVP", () => {
       teams: ALL_TEAMS,
     });
 
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -234,7 +251,13 @@ describe("award selection — MVP exclusivity with resolved MVP", () => {
       playmakerTeamIdResolver: teamIdResolver,
     });
 
-    return { projection, mvpResult, offensiveResult, ironWallResult, playmakerResult };
+    return {
+      projection,
+      mvpResult,
+      offensiveResult,
+      ironWallResult,
+      playmakerResult,
+    };
   }
 
   it("resolved MVP excludes that player from specialist awards", () => {
@@ -242,7 +265,8 @@ describe("award selection — MVP exclusivity with resolved MVP", () => {
       [ST1, "clinched"],
       [ST2, "clinched"],
     ]);
-    const { projection, mvpResult, offensiveResult } = buildAsymmetricProjection(outlooks);
+    const { projection, mvpResult, offensiveResult } =
+      buildAsymmetricProjection(outlooks);
 
     // MVP resolved → p1a is the MVP (higher score/saves/goals).
     expect(projection.mvp.kind).toBe("selected");
@@ -283,6 +307,7 @@ describe("award selection — MVP exclusivity with resolved MVP", () => {
     expect(p1aOff).toBeTruthy();
     expect(p1aOff!.offensiveScore).toBeGreaterThan(0);
     expect(p1aOff!.rank).not.toBeNull();
+  });
 
   it("a non-MVP player can lead multiple specialist awards", () => {
     const outlooks = new Map<string, PlayoffOutlook>([
@@ -310,6 +335,7 @@ describe("award selection — MVP exclusivity with resolved MVP", () => {
       // specialist awards). This is permitted, not forbidden.
       expect([offWinner, iwWinner, pmWinner]).toContain(offWinner);
     }
+  });
 
   it("selection beyond the first five candidates is preserved", () => {
     const outlooks = new Map<string, PlayoffOutlook>([
@@ -324,6 +350,7 @@ describe("award selection — MVP exclusivity with resolved MVP", () => {
     // The 6th candidate is retained beyond the ordinary 5-player display limit.
     expect(mvpResult.ranking[5]).toBeTruthy();
     expect(mvpResult.ranking[5].mvpScore).not.toBeNull();
+  });
 });
 
 /* ── 3. playoff eligibility states ────────────────────────────────────────── */
@@ -337,7 +364,13 @@ describe("award selection — playoff qualification states", () => {
       players: ALL_PLAYERS,
       teams: ALL_TEAMS,
     });
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -383,6 +416,7 @@ describe("award selection — playoff qualification states", () => {
     const p1aRanked = mvpResult.ranking.find((c) => c.playerId === "p1a");
     expect(p1aRanked).toBeTruthy();
     expect(p1aRanked!.mvpScore).not.toBeNull();
+  });
 
   it("contention candidates remain eligible for provisional projections", () => {
     const outlooks = new Map<string, PlayoffOutlook>([
@@ -403,6 +437,7 @@ describe("award selection — playoff qualification states", () => {
     if (projection.mvp.kind === "selected") {
       expect(projection.mvp.playerId).toBe("p1a");
     }
+  });
 
   it("missing qualification evidence preserves statistical scoring, marks eligibility unavailable", () => {
     // No outlooks → all unavailable.
@@ -418,14 +453,14 @@ describe("award selection — playoff qualification states", () => {
     }
     // No winner-eligible candidates → MVP projection unavailable.
     expect(projection.mvp.kind).not.toBe("selected");
+  });
 });
 
 /* ── 4. exact ties vs rounded ties ────────────────────────────────────────── */
 
 describe("award selection — ties", () => {
-  it("equal rounded display scores with different precision do not create a tie", () => {
+  it("equal full-precision scores create an unresolved tie", () => {
     // The symmetric fixture has p1a and o1a at identical full-precision scores.
-    // Here we test that the tie is on full precision, not rounding.
     const { st1, st2 } = standardProfiles(ST1, ST2);
     const games = buildBaseFixture(st1, st2, ST1, ST2);
     const { snap, indexes } = buildMvpFixture({
@@ -437,7 +472,13 @@ describe("award selection — ties", () => {
       [ST1, "clinched"],
       [ST2, "clinched"],
     ]);
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -459,6 +500,7 @@ describe("award selection — ties", () => {
       // Both tied candidates preserved, not arbitrarily excluded.
       expect(projection.mvp.tiedPlayerIds.length).toBe(2);
     }
+  });
 
   it("asymmetric fixture has no MVP tie (full precision distinguishes)", () => {
     const { st1, st2 } = asymmetricProfiles(ST1, ST2);
@@ -472,7 +514,13 @@ describe("award selection — ties", () => {
       [ST1, "clinched"],
       [ST2, "clinched"],
     ]);
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -492,6 +540,7 @@ describe("award selection — ties", () => {
     // different full-precision scores → resolved, not tied.
     expect(projection.mvp.kind).toBe("selected");
     expect(projection.mvpUnresolved).toBe(false);
+  });
 });
 
 /* ── 5. unavailable evaluation vs no eligible candidate ──────────────────── */
@@ -509,7 +558,13 @@ describe("award selection — unavailable vs no-eligible", () => {
       [ST1, "clinched"],
       [ST2, "clinched"],
     ]);
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -530,6 +585,7 @@ describe("award selection — unavailable vs no-eligible", () => {
     expect(projection.offensiveEngine.kind).toBe("unavailable");
     expect(projection.ironWall.kind).toBe("unavailable");
     expect(projection.playmaker.kind).toBe("unavailable");
+  });
 
   it("no eligible candidates (all eliminated) → noEligible, not unavailable", () => {
     const { st1, st2 } = asymmetricProfiles(ST1, ST2);
@@ -543,7 +599,13 @@ describe("award selection — unavailable vs no-eligible", () => {
       [ST1, "eliminated"],
       [ST2, "eliminated"],
     ]);
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -561,6 +623,7 @@ describe("award selection — unavailable vs no-eligible", () => {
 
     // All eliminated → no winner-eligible candidates → noEligible.
     expect(projection.mvp.kind).toBe("noEligible");
+  });
 });
 
 /* ── 6. preservation of evaluator outputs ────────────────────────────────── */
@@ -578,7 +641,13 @@ describe("award selection — preservation of evaluator outputs", () => {
       [ST1, "clinched"],
       [ST2, "clinched"],
     ]);
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
     const offensiveResult = evaluateOffensive(snap, indexes);
     const ironWallResult = evaluateIronWall(snap, indexes);
     const playmakerResult = evaluatePlaymaker(snap, indexes);
@@ -607,15 +676,19 @@ describe("award selection — preservation of evaluator outputs", () => {
     });
 
     // Rankings unchanged after projection.
-    expect(mvpResult.ranking.map((c) => ({
-      playerId: c.playerId,
-      mvpScore: c.mvpScore,
-      rank: c.rank,
-    }))).toEqual(mvpRankingBefore);
-    expect(offensiveResult.ranking.map((c) => ({
-      playerId: c.playerId,
-      offensiveScore: c.offensiveScore,
-      rank: c.rank,
-    }))).toEqual(offensiveRankingBefore);
+    expect(
+      mvpResult.ranking.map((c) => ({
+        playerId: c.playerId,
+        mvpScore: c.mvpScore,
+        rank: c.rank,
+      })),
+    ).toEqual(mvpRankingBefore);
+    expect(
+      offensiveResult.ranking.map((c) => ({
+        playerId: c.playerId,
+        offensiveScore: c.offensiveScore,
+        rank: c.rank,
+      })),
+    ).toEqual(offensiveRankingBefore);
   });
 });

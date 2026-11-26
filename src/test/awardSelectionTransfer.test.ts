@@ -49,12 +49,7 @@ describe("award selection — unresolved transfer attribution", () => {
       uniform("o3c", 1, 1, 4, 400, 4, 3, "manual"),
     ];
     const games: GameSpec[] = [];
-    const winners: ("blue" | "orange")[] = [
-      "blue",
-      "blue",
-      "orange",
-      "orange",
-    ];
+    const winners: ("blue" | "orange")[] = ["blue", "blue", "orange", "orange"];
     for (let s = 0; s < 4; s++) {
       const matchId = `m${s + 1}`;
       for (let k = 0; k < 4; k++) {
@@ -94,7 +89,13 @@ describe("award selection — unresolved transfer attribution", () => {
       ["st1", "clinched"],
       ["st2", "clinched"],
     ]);
-    const mvpResult = evaluateMvp(snap, indexes, undefined, undefined, outlooks);
+    const mvpResult = evaluateMvp(
+      snap,
+      indexes,
+      undefined,
+      undefined,
+      outlooks,
+    );
 
     // p1a is multi-team → the team-id resolver returns null → its playoff
     // qualification is unavailable (cannot inherit from a current roster).
