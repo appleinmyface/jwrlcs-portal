@@ -31,6 +31,10 @@ import { selectSecondMan } from "@/lib/league/secondManSelection";
 import { projectMvpExclusivityAwards } from "@/lib/league/awardSelection";
 import { computeGroupOutlook } from "@/lib/league/playoffOutlook";
 import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
+import {
+  buildSecondManRosters,
+  buildSubstituteRoleEvidence,
+} from "@/lib/league/qaEvidenceAdapters";
 import { computeDemolitionBaseline } from "@/lib/league/adjustedDemolitions";
 import { collectParticipation } from "@/lib/league/awardEligibility";
 import {
@@ -318,13 +322,15 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
   });
 
   it("runs Substitute evaluation", () => {
-    // No production historical substitute-role evidence available in the
-    // published snapshot. Pass empty role evidence → the adapter reports
-    // the limitation and returns unavailable/insufficient.
+    const roleEvidence = buildSubstituteRoleEvidence(snap, indexes);
+    console.log(
+      "Substitute role evidence: players with verified sub games =",
+      roleEvidence.byPlayer.size,
+    );
     const sub = evaluateSubstitute({
       snap,
       indexes,
-      roleEvidence: { byPlayer: new Map() },
+      roleEvidence,
       outlookByTeam,
       teamIdResolver: (pid: string) => resolveTeam(snap, pid),
     });
@@ -343,6 +349,11 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
         "limitations:",
         JSON.stringify((sub as any).limitations, null, 2),
       );
+      const top5 = ((sub as any).ranking ?? []).slice(0, 5).map((c: any) => ({
+        player: playerName(snap, c.playerId),
+        score: c.score,
+      }));
+      if (top5.length) console.log("Top 5:", JSON.stringify(top5, null, 2));
     }
   });
 
@@ -391,13 +402,13 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     expect(asr.inputValid).toBe(true);
   });
 
-  it("runs Second Man selection (no historical roster/MMR evidence)", () => {
+  it("runs Second Man selection with historical roster evidence", () => {
     const mvp = evaluateMvp(snap, indexes, undefined, undefined, outlookByTeam);
-    // No authoritative historical roster/MMR evidence in the published snapshot.
-    // Second Man requires typed TeamRosterEvidence; pass empty → no nominees.
+    const rosters = buildSecondManRosters(snap, indexes);
+    console.log("Second Man rosters:", rosters.length, "teams with 3 starters");
     const result = selectSecondMan({
       mvpResult: mvp,
-      rosters: [],
+      rosters,
       outlookByTeam,
       teamIdResolver: (pid: string) => resolveTeam(snap, pid),
     });
@@ -410,9 +421,30 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     );
     console.log("selection.kind:", result.selection.kind);
     console.log("nominations:", result.nominations.length);
-    console.log(
-      "reason: no historical roster/MMR evidence available in the published snapshot",
-    );
+    for (const n of result.nominations) {
+      const name = playerName(snap, "playerId" in n ? n.playerId : "");
+      if (n.kind === "nominated") {
+        console.log(
+          `  Team ${n.seasonTeamId.slice(0, 8)}: ${name} (score=${n.mvpScore}, rank=${n.mvpRank}, playoff=${n.playoff.status})`,
+        );
+      } else if (n.kind === "unresolved") {
+        console.log(
+          `  Team ${n.seasonTeamId.slice(0, 8)}: UNRESOLVED — ${n.reason}`,
+        );
+      } else {
+        console.log(
+          `  Team ${n.seasonTeamId.slice(0, 8)}: NO NOMINEE — ${n.reason}`,
+        );
+      }
+    }
+    if (result.selection.kind === "selected") {
+      console.log(
+        "Second Man winner:",
+        playerName(snap, result.selection.playerId),
+        `(score=${result.selection.mvpScore})`,
+      );
+    }
+    expect(rosters.length).toBeGreaterThan(0);
   });
 
   it("writes the complete evaluation report", () => {
@@ -434,9 +466,12 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       playmakerTeamIdResolver: (pid: string) => resolveTeam(snap, pid),
     });
 
+    const rosters = buildSecondManRosters(snap, indexes);
+    const roleEvidence = buildSubstituteRoleEvidence(snap, indexes);
+
     const secondMan = selectSecondMan({
       mvpResult: mvp,
-      rosters: [],
+      rosters,
       outlookByTeam,
       teamIdResolver: (pid: string) => resolveTeam(snap, pid),
     });
@@ -444,7 +479,7 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     const substitute = evaluateSubstitute({
       snap,
       indexes,
-      roleEvidence: { byPlayer: new Map() },
+      roleEvidence,
       outlookByTeam,
       teamIdResolver: (pid: string) => resolveTeam(snap, pid),
     });

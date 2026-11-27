@@ -363,9 +363,10 @@ export function buildQaSeason8Report(
   if (substitute && (substitute as any).kind === "unavailable") {
     limitations.push(`Substitute: ${(substitute as any).reason}`);
   }
-  limitations.push(
-    "Second Man and Substitute require historical roster/MMR and substitute-role evidence not present in the published snapshot data model.",
-  );
+  // Second Man and Substitute evidence is resolved from authoritative
+  // membership records (role, status, effective dates). When those records
+  // are insufficient for specific players/teams, the individual selectors
+  // report those gaps explicitly.
   limitations.push(...(projection.limitations ?? []));
 
   const report: QaSeason8Report = {
