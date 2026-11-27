@@ -48,11 +48,20 @@ export interface QaSeason8ReportInput {
 
 export interface QaDemolitionProvenance {
   provenanceCounts: Record<string, number>;
+  /** Total applicable unique (deduplicated) observations. */
+  applicableObservations: number;
   verifiedObservations: number;
   verifiedDemolitions: number;
-  verifiedGames: number;
+  /** Verified player-game observations (one per stat row), NOT unique games. */
+  verifiedPlayerGameObservations: number;
+  /** Distinct verified game IDs (unique games with verified observations). */
+  distinctVerifiedGames: number;
+  /** Non-null demolition value with an unverified source (administrator_entered). */
   nonNullUnverified: number;
-  nullCount: number;
+  /** Non-null demolition value with a missing/null source. */
+  nonNullMissingSource: number;
+  /** Null demolition value (source "unavailable" or value absent). */
+  nullValueCount: number;
   excludedAdministratorEntered: number;
 }
 
@@ -84,11 +93,16 @@ export interface QaSeason8Report {
   };
   demolition: {
     provenanceCounts: Record<string, number>;
+    applicableObservations: number;
     verifiedObservations: number;
     verifiedDemolitions: number;
-    verifiedGames: number;
+    /** Verified player-game observations (one per stat row). */
+    verifiedPlayerGameObservations: number;
+    /** Distinct verified game IDs. */
+    distinctVerifiedGames: number;
     nonNullUnverified: number;
-    nullCount: number;
+    nonNullMissingSource: number;
+    nullValueCount: number;
     excludedAdministratorEntered: number;
     leagueBaseline: number | null;
     acceptedSources: string[];
@@ -392,11 +406,15 @@ export function buildQaSeason8Report(
     },
     demolition: {
       provenanceCounts: demolitionProvenance?.provenanceCounts ?? {},
+      applicableObservations: demolitionProvenance?.applicableObservations ?? 0,
       verifiedObservations: demolitionProvenance?.verifiedObservations ?? 0,
       verifiedDemolitions: demolitionProvenance?.verifiedDemolitions ?? 0,
-      verifiedGames: demolitionProvenance?.verifiedGames ?? 0,
+      verifiedPlayerGameObservations:
+        demolitionProvenance?.verifiedPlayerGameObservations ?? 0,
+      distinctVerifiedGames: demolitionProvenance?.distinctVerifiedGames ?? 0,
       nonNullUnverified: demolitionProvenance?.nonNullUnverified ?? 0,
-      nullCount: demolitionProvenance?.nullCount ?? 0,
+      nonNullMissingSource: demolitionProvenance?.nonNullMissingSource ?? 0,
+      nullValueCount: demolitionProvenance?.nullValueCount ?? 0,
       excludedAdministratorEntered:
         demolitionProvenance?.excludedAdministratorEntered ?? 0,
       leagueBaseline: demolitionBaseline?.leagueDemosPerGame ?? null,
@@ -461,11 +479,14 @@ export function analyzeDemolitionProvenance(
   indexes: SnapshotIndexes,
 ): QaDemolitionProvenance {
   const provenanceCounts: Record<string, number> = {};
+  let applicableObs = 0;
   let verifiedObs = 0;
   let verifiedDemos = 0;
-  let verifiedGames = 0;
+  let verifiedPlayerGameObs = 0;
+  const verifiedGameIds = new Set<string>();
   let nonNullUnverified = 0;
-  let nullCount = 0;
+  let nonNullMissingSource = 0;
+  let nullValueCount = 0;
   let excludedAdministratorEntered = 0;
 
   const seen = new Set<string>();
@@ -481,31 +502,39 @@ export function analyzeDemolitionProvenance(
       const key = `${r.game_id}|${r.player_id}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      applicableObs++;
       const src = r.demolitions_inflicted_source ?? "null";
       provenanceCounts[src] = (provenanceCounts[src] ?? 0) + 1;
       const v = r.demolitions_inflicted;
+      const sourceKnown = r.demolitions_inflicted_source ?? "";
       if (v == null) {
-        nullCount++;
-      } else if (VERIFIED_SOURCES.has(r.demolitions_inflicted_source ?? "")) {
+        // Null demolition value (source "unavailable" or value absent).
+        nullValueCount++;
+      } else if (VERIFIED_SOURCES.has(sourceKnown)) {
         verifiedObs++;
         verifiedDemos += v;
-        verifiedGames++;
-      } else if (r.demolitions_inflicted_source === "administrator_entered") {
+        verifiedPlayerGameObs++;
+        verifiedGameIds.add(r.game_id);
+      } else if (sourceKnown === "administrator_entered") {
         excludedAdministratorEntered++;
         nonNullUnverified++;
       } else {
-        nonNullUnverified++;
+        // Non-null value with a missing/null source.
+        nonNullMissingSource++;
       }
     }
   }
 
   return {
     provenanceCounts,
+    applicableObservations: applicableObs,
     verifiedObservations: verifiedObs,
     verifiedDemolitions: verifiedDemos,
-    verifiedGames,
+    verifiedPlayerGameObservations: verifiedPlayerGameObs,
+    distinctVerifiedGames: verifiedGameIds.size,
     nonNullUnverified,
-    nullCount,
+    nonNullMissingSource,
+    nullValueCount,
     excludedAdministratorEntered,
   };
 }

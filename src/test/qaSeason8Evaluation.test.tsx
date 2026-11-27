@@ -484,7 +484,10 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     console.log("Playmaker qualified:", pm.qualifiedCount);
     console.log("All-Star qualified:", asr.qualifiedCount);
     console.log("Distinct participants:", distinctParticipants);
-    console.log("Demolition provenance:", JSON.stringify(demolitionProvenance));
+    console.log(
+      "Demolition provenance:",
+      JSON.stringify(demolitionProvenance, null, 2),
+    );
     console.log(
       "Demolition baseline:",
       demolitionBaseline?.leagueDemosPerGame ?? null,
@@ -510,6 +513,88 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       "All-Star eligibility counts:",
       JSON.stringify(report.awards.allStar.eligibilityCounts),
     );
+
+    // ── Captain identity/group consistency ──────────────────────────────
+    // Verify each captain belongs to the stated group and is that group's
+    // highest-selected eligible player. Resolve names/teams/groups through
+    // stable player IDs, not array index.
+    const groupByPlayer = buildGroupByPlayer(snap);
+    console.log("\n=== CAPTAIN VERIFICATION ===");
+    for (const cap of sel.captains) {
+      if (cap.playerId == null) {
+        console.log(`Group ${cap.group}: unfilled — ${cap.reason}`);
+        continue;
+      }
+      const name = playerName(snap, cap.playerId);
+      const teamId = resolveTeam(snap, cap.playerId);
+      const team = teamId ? teamAbbr(snap, teamId) : "?";
+      const group = groupByPlayer.get(cap.playerId) ?? "?";
+      console.log(
+        `Group ${cap.group}: ${name} (id=${cap.playerId}, team=${team}, group=${group}, pos=${cap.selectionPosition})`,
+      );
+    }
+
+    // Each captain's group (from snapshot) must match the captain's stated
+    // group, and the captain must be the highest-selected player in that
+    // group.
+    for (const cap of sel.captains) {
+      if (cap.playerId == null) continue;
+      const actualGroup = groupByPlayer.get(cap.playerId);
+      expect(actualGroup).toBe(cap.group);
+      // Highest-selected player in this group = smallest selection position
+      // among selected players in that group.
+      const groupSelections = sel.selections.filter(
+        (s) => groupByPlayer.get(s.playerId) === cap.group,
+      );
+      const minPos = Math.min(
+        ...groupSelections.map((s) => s.selectionPosition),
+      );
+      expect(cap.selectionPosition).toBe(minPos);
+    }
+
+    // ── Demolition row-count reconciliation ─────────────────────────────
+    // Captured rows = applicable unique observations + rows excluded from
+    // applicability (non-published, non-completed, playoff, no team) +
+    // exact duplicates removed. Applicable unique observations must further
+    // partition into verified + administrator_entered + non-null-missing-source
+    // + null-value.
+    const totalStats = (snap as any).stats?.length ?? 0;
+    const applicable = demolitionProvenance.applicableObservations;
+    const verified = demolitionProvenance.verifiedObservations;
+    const adminEntered = demolitionProvenance.excludedAdministratorEntered;
+    const nonNullMissing = demolitionProvenance.nonNullMissingSource;
+    const nullVal = demolitionProvenance.nullValueCount;
+    console.log("\n=== DEMOLITION ROW RECONCILIATION ===");
+    console.log(`Captured stats rows: ${totalStats}`);
+    console.log(`Applicable unique observations: ${applicable}`);
+    console.log(
+      `  verified (player-game obs): ${verified} (distinct games: ${demolitionProvenance.distinctVerifiedGames})`,
+    );
+    console.log(`  administrator_entered: ${adminEntered}`);
+    console.log(`  non-null missing source: ${nonNullMissing}`);
+    console.log(`  null value: ${nullVal}`);
+    console.log(
+      `  sum of applicable partitions: ${verified + adminEntered + nonNullMissing + nullVal}`,
+    );
+    console.log(
+      `Excluded from applicability (non-published/incomplete/playoff/no-team/duplicates): ${totalStats - applicable}`,
+    );
+
+    // Applicable partitions must sum to applicable observations.
+    expect(verified + adminEntered + nonNullMissing + nullVal).toBe(applicable);
+    // Verified demolition total and player-game observation denominator.
+    expect(demolitionProvenance.verifiedDemolitions).toBeGreaterThan(0);
+    expect(demolitionProvenance.verifiedPlayerGameObservations).toBeGreaterThan(
+      0,
+    );
+    // Baseline denominator is verified player-game observations, not unique
+    // games. DemolitionBaseline.leagueGames is the verified player-game count.
+    if (demolitionBaseline?.leagueDemosPerGame != null) {
+      expect(demolitionProvenance.verifiedPlayerGameObservations).toBe(
+        demolitionBaseline.leagueGames,
+      );
+    }
+
     expect(fs.existsSync(REPORT_PATH)).toBe(true);
   });
 });
