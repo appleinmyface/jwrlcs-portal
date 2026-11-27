@@ -421,136 +421,58 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     const asr = evaluateAllStar(snap, indexes);
     const sel = selectAllStarRecognition(asr, buildGroupByPlayer(snap));
 
-    const report = {
-      generatedAt: new Date().toISOString(),
-      snapshotPath: SNAP_PATH,
-      season: {
-        id: snap.seasons[0]?.id ?? snap.selectedSeasonId,
-        name: snap.seasons[0]?.name,
-        number: snap.seasons[0]?.season_number,
+    const projection = projectMvpExclusivityAwards({
+      mvpResult: mvp,
+      offensiveResult: off,
+      ironWallResult: iw,
+      playmakerResult: pm,
+      outlookByTeam,
+      offensiveTeamIdResolver: (pid: string) => resolveTeam(snap, pid),
+      ironWallTeamIdResolver: (pid: string) => resolveTeam(snap, pid),
+      playmakerTeamIdResolver: (pid: string) => resolveTeam(snap, pid),
+    });
+
+    const secondMan = selectSecondMan({
+      mvpResult: mvp,
+      rosters: [],
+      outlookByTeam,
+      teamIdResolver: (pid: string) => resolveTeam(snap, pid),
+    });
+
+    const substitute = evaluateSubstitute({
+      snap,
+      indexes,
+      roleEvidence: { byPlayer: new Map() },
+      outlookByTeam,
+      teamIdResolver: (pid: string) => resolveTeam(snap, pid),
+    });
+
+    const demolitionProvenance = analyzeDemolitionProvenance(snap, indexes);
+    const demolitionBaseline = computeDemolitionBaseline(snap, indexes);
+
+    const part = collectParticipation(snap, indexes);
+    const distinctParticipants = part.size;
+
+    const report = buildQaSeason8Report(
+      {
+        snap,
+        indexes,
+        mvp,
+        offensive: off,
+        ironWall: iw,
+        playmaker: pm,
+        allStar: asr,
+        allStarSelection: sel,
+        projection,
+        secondMan,
+        substitute,
+        demolitionBaseline,
+        demolitionProvenance,
+        participationSize: distinctParticipants,
+        distinctParticipants,
       },
-      dataset: {
-        matches: (snap as any).matches.length,
-        completedMatches: (snap as any).matches.filter(
-          (m: any) => m.status?.toLowerCase() === "completed",
-        ).length,
-        regularMatches: (snap as any).matches.filter(
-          (m: any) => m.phase?.toLowerCase() !== "playoff",
-        ).length,
-        regularCompleted: (snap as any).matches.filter(
-          (m: any) =>
-            m.phase?.toLowerCase() !== "playoff" &&
-            m.status?.toLowerCase() === "completed",
-        ).length,
-        games: (snap as any).games.length,
-        stats: (snap as any).stats.length,
-        statsWithDemos: (snap as any).stats.filter(
-          (s: any) => s.demolitions_inflicted != null,
-        ).length,
-        players: (snap as any).players.length,
-        seasonTeams: (snap as any).seasonTeams.length,
-        teams: (snap as any).teams.length,
-        memberships: (snap as any).memberships.length,
-        transactions: (snap as any).transactions.length,
-      },
-      playoffOutlook: {
-        A: standings.A.map((r: any) => ({
-          team: teamAbbr(snap, r.season_team_id),
-          outlook: outlookByTeam.get(r.season_team_id),
-        })),
-        B: standings.B.map((r: any) => ({
-          team: teamAbbr(snap, r.season_team_id),
-          outlook: outlookByTeam.get(r.season_team_id),
-        })),
-      },
-      mvp: {
-        qualifiedCount: mvp.qualifiedCount,
-        raceSufficient: mvp.raceSufficient,
-        limitations: mvp.limitations,
-        top10: mvp.ranking.slice(0, 10).map((c) => ({
-          rank: c.rank,
-          player: playerName(snap, c.playerId),
-          team: teamAbbr(snap, resolveTeam(snap, c.playerId) ?? ""),
-          score: c.mvpScore,
-          playoffStatus: c.winnerEligibility?.playoff?.status,
-          winnerEligible: c.winnerEligibility?.winnerEligible,
-          components: c.metrics
-            ? Object.fromEntries(
-                Object.entries(c.metrics).map(([k, v]) => [
-                  k,
-                  v ? (v as any).weightedContribution : null,
-                ]),
-              )
-            : {},
-        })),
-        winnerEligibleRanking: (mvp.winnerEligibleRanking ?? [])
-          .slice(0, 5)
-          .map((c) => ({
-            rank: c.rank,
-            player: playerName(snap, c.playerId),
-            score: c.mvpScore,
-          })),
-      },
-      offensive: {
-        qualifiedCount: off.qualifiedCount,
-        raceSufficient: off.raceSufficient,
-        top5: off.ranking.slice(0, 5).map((c: any) => ({
-          rank: c.sharedRank ?? c.rank,
-          player: playerName(snap, c.playerId),
-          team: teamAbbr(snap, resolveTeam(snap, c.playerId) ?? ""),
-          score: c.offensiveScore ?? c.score,
-        })),
-      },
-      ironWall: {
-        qualifiedCount: iw.qualifiedCount,
-        raceSufficient: iw.raceSufficient,
-        top5: iw.ranking.slice(0, 5).map((c: any) => ({
-          rank: c.sharedRank ?? c.rank,
-          player: playerName(snap, c.playerId),
-          team: teamAbbr(snap, resolveTeam(snap, c.playerId) ?? ""),
-          score: c.ironWallScore ?? c.score,
-        })),
-      },
-      playmaker: {
-        qualifiedCount: pm.qualifiedCount,
-        raceSufficient: pm.raceSufficient,
-        top5: pm.ranking.slice(0, 5).map((c: any) => ({
-          rank: c.sharedRank ?? c.rank,
-          player: playerName(snap, c.playerId),
-          team: teamAbbr(snap, resolveTeam(snap, c.playerId) ?? ""),
-          score: c.playmakerScore ?? c.score,
-        })),
-      },
-      allStar: {
-        qualifiedCount: asr.qualifiedCount,
-        raceSufficient: asr.raceSufficient,
-        selection: {
-          available: sel.available,
-          firstTeam: sel.firstTeam.map((s) => ({
-            pos: s.selectionPosition,
-            player: playerName(snap, s.playerId),
-          })),
-          secondTeam: sel.secondTeam.map((s) => ({
-            pos: s.selectionPosition,
-            player: playerName(snap, s.playerId),
-          })),
-          additionalAllStars: sel.additionalAllStars.map((s) => ({
-            pos: s.selectionPosition,
-            player: playerName(snap, s.playerId),
-          })),
-          captains: sel.captains,
-          unfilledPositions: sel.unfilledPositions,
-        },
-      },
-      substitute:
-        "unavailable — no historical substitute-role evidence in the published snapshot",
-      secondMan:
-        "unavailable — no authoritative historical roster/MMR evidence in the published snapshot",
-      limitations: [
-        ...(mvp.limitations ?? []),
-        "Substitute and Second Man require historical roster/MMR and substitute-role evidence not present in the published snapshot data model.",
-      ],
-    };
+      SNAP_PATH,
+    );
 
     fs.writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2));
     console.log(`\nReport written to ${REPORT_PATH}`);
@@ -559,6 +481,15 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     console.log("Iron Wall qualified:", iw.qualifiedCount);
     console.log("Playmaker qualified:", pm.qualifiedCount);
     console.log("All-Star qualified:", asr.qualifiedCount);
+    console.log("Distinct participants:", distinctParticipants);
+    console.log("Demolition provenance:", JSON.stringify(demolitionProvenance));
+    console.log("Demolition baseline:", demolitionBaseline?.leagueDemosPerGame ?? null);
+    console.log("Projections:", JSON.stringify(report.projections, null, 2));
+    console.log("MVP eligibility counts:", JSON.stringify(report.awards.mvp.eligibilityCounts));
+    console.log("Offensive eligibility counts:", JSON.stringify(report.awards.offensive.eligibilityCounts));
+    console.log("Iron Wall eligibility counts:", JSON.stringify(report.awards.ironWall.eligibilityCounts));
+    console.log("Playmaker eligibility counts:", JSON.stringify(report.awards.playmaker.eligibilityCounts));
+    console.log("All-Star eligibility counts:", JSON.stringify(report.awards.allStar.eligibilityCounts));
     expect(fs.existsSync(REPORT_PATH)).toBe(true);
   });
 });
