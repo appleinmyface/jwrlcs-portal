@@ -26,7 +26,7 @@ import { evaluateIronWall } from "@/lib/league/ironWallEvaluation";
 import { evaluatePlaymaker } from "@/lib/league/playmakerEvaluation";
 import { evaluateSubstitute } from "@/lib/league/substituteEvaluation";
 import { evaluateAllStar } from "@/lib/league/allStarEvaluation";
-import { selectAllStar } from "@/lib/league/allStarSelection";
+import { selectAllStarRecognition } from "@/lib/league/allStarSelection";
 import { selectSecondMan } from "@/lib/league/secondManSelection";
 import { computeGroupOutlook } from "@/lib/league/playoffOutlook";
 import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
@@ -60,18 +60,14 @@ function loadSnapshot(): { snap: PublicSnapshot; indexes: SnapshotIndexes } {
       `Captured snapshot not found at ${SNAP_PATH}. Run app/jwrlcs-qa-fetch.mjs first.`,
     );
   }
-  const raw: RawSnap = JSON.parse(
-    fs.readFileSync(SNAP_PATH, "utf-8"),
-  );
+  const raw: RawSnap = JSON.parse(fs.readFileSync(SNAP_PATH, "utf-8"));
   const snap = raw as unknown as PublicSnapshot;
   const indexes = buildIndexes(snap);
   return { snap, indexes };
 }
 
 /** Build group standings from completed regular-season matches/games. */
-function buildStandings(
-  snap: PublicSnapshot,
-): Record<string, any[]> {
+function buildStandings(snap: PublicSnapshot): Record<string, any[]> {
   const teamsByGroup: Record<string, any[]> = {};
   for (const st of (snap as any).seasonTeams) {
     const g = (st.group_code ?? "?").toUpperCase();
@@ -104,11 +100,19 @@ function buildStandings(
       if (!hr || !ar) continue;
       const hw = match.home_series_wins ?? 0;
       const aw = match.away_series_wins ?? 0;
-      if (hw > aw) { hr.series_wins += 1; ar.series_losses += 1; }
-      if (aw > hw) { ar.series_wins += 1; hr.series_losses += 1; }
+      if (hw > aw) {
+        hr.series_wins += 1;
+        ar.series_losses += 1;
+      }
+      if (aw > hw) {
+        ar.series_wins += 1;
+        hr.series_losses += 1;
+      }
     }
     for (const game of (snap as any).games) {
-      const match = (snap as any).matches.find((m: any) => m.id === game.match_id);
+      const match = (snap as any).matches.find(
+        (m: any) => m.id === game.match_id,
+      );
       if (!match) continue;
       if ((match.phase ?? "").toLowerCase() === "playoff") continue;
       if ((match.group_code ?? "").toUpperCase() !== groupCode) continue;
@@ -119,8 +123,18 @@ function buildStandings(
       const os = game.orange_score ?? 0;
       const br = blue && rows.get(blue);
       const orr = orange && rows.get(orange);
-      if (br) { br.game_wins += bs > os ? 1 : 0; br.game_losses += os > bs ? 1 : 0; br.goals_for += bs; br.goals_against += os; }
-      if (orr) { orr.game_wins += os > bs ? 1 : 0; orr.game_losses += bs > os ? 1 : 0; orr.goals_for += os; orr.goals_against += bs; }
+      if (br) {
+        br.game_wins += bs > os ? 1 : 0;
+        br.game_losses += os > bs ? 1 : 0;
+        br.goals_for += bs;
+        br.goals_against += os;
+      }
+      if (orr) {
+        orr.game_wins += os > bs ? 1 : 0;
+        orr.game_losses += bs > os ? 1 : 0;
+        orr.goals_for += os;
+        orr.goals_against += bs;
+      }
     }
     for (const st of teamsByGroup[groupCode] ?? []) {
       const r = rows.get(st.id);
@@ -150,6 +164,21 @@ function resolveTeam(snap: PublicSnapshot, pid: string): string | null {
   return teams.size === 1 ? [...teams][0] : null;
 }
 
+/** Build a map from player ID to group code ("A" or "B") for captain selection. */
+function buildGroupByPlayer(snap: PublicSnapshot): Map<string, "A" | "B"> {
+  const out = new Map<string, "A" | "B">();
+  for (const s of (snap as any).stats) {
+    if (!s.player_id || !s.season_team_id) continue;
+    const st = (snap as any).seasonTeams.find(
+      (x: any) => x.id === s.season_team_id,
+    );
+    if (!st) continue;
+    const g = (st.group_code ?? "").toUpperCase();
+    if (g === "A" || g === "B") out.set(s.player_id, g as "A" | "B");
+  }
+  return out;
+}
+
 describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
   let snap: PublicSnapshot;
   let indexes: SnapshotIndexes;
@@ -162,11 +191,23 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     indexes = loaded.indexes;
     standings = buildStandings(snap);
 
-    const outlookA = computeGroupOutlook("A", standings.A, (snap as any).matches, indexes);
-    const outlookB = computeGroupOutlook("B", standings.B, (snap as any).matches, indexes);
+    const outlookA = computeGroupOutlook(
+      "A",
+      standings.A,
+      (snap as any).matches,
+      indexes,
+    );
+    const outlookB = computeGroupOutlook(
+      "B",
+      standings.B,
+      (snap as any).matches,
+      indexes,
+    );
     outlookByTeam = new Map();
-    for (const t of outlookA.teams) outlookByTeam.set(t.seasonTeamId, t.outlook);
-    for (const t of outlookB.teams) outlookByTeam.set(t.seasonTeamId, t.outlook);
+    for (const t of outlookA.teams)
+      outlookByTeam.set(t.seasonTeamId, t.outlook);
+    for (const t of outlookB.teams)
+      outlookByTeam.set(t.seasonTeamId, t.outlook);
 
     expect(snap).toBeTruthy();
     expect(indexes).toBeTruthy();
@@ -181,19 +222,32 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       score: c.mvpScore,
       games: c.eligibility?.gameCount,
     }));
-    const winnerEligible = (mvp.winnerEligibleRanking ?? []).slice(0, 5).map((c) => ({
-      player: playerName(snap, c.playerId),
-      score: c.mvpScore,
-      playoff: c.winnerEligibility?.playoff?.status,
-    }));
+    const winnerEligible = (mvp.winnerEligibleRanking ?? [])
+      .slice(0, 5)
+      .map((c) => ({
+        player: playerName(snap, c.playerId),
+        score: c.mvpScore,
+        playoff: c.winnerEligibility?.playoff?.status,
+      }));
     console.log("\n=== MVP ===");
-    console.log("Qualified:", mvp.qualifiedCount, "raceSufficient:", mvp.raceSufficient);
+    console.log(
+      "Qualified:",
+      mvp.qualifiedCount,
+      "raceSufficient:",
+      mvp.raceSufficient,
+    );
     console.log("Top 5:", JSON.stringify(top5, null, 2));
-    console.log("Winner-eligible top 5:", JSON.stringify(winnerEligible, null, 2));
+    console.log(
+      "Winner-eligible top 5:",
+      JSON.stringify(winnerEligible, null, 2),
+    );
     if (mvp.ranking[0]?.metrics) {
       console.log("Top candidate metric breakdown:");
       for (const [k, v] of Object.entries(mvp.ranking[0].metrics)) {
-        if (v) console.log(`  ${k}: hybrid=${(v as any).hybridScore?.toFixed(3)} weight=${(v as any).weight} contrib=${(v as any).weightedContribution?.toFixed(6)}`);
+        if (v)
+          console.log(
+            `  ${k}: hybrid=${(v as any).hybridScore?.toFixed(3)} weight=${(v as any).weight} contrib=${(v as any).weightedContribution?.toFixed(6)}`,
+          );
       }
     }
     expect(mvp.inputValid).toBe(true);
@@ -208,7 +262,12 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       score: c.offensiveScore ?? c.score,
     }));
     console.log("\n=== OFFENSIVE ENGINE ===");
-    console.log("Qualified:", off.qualifiedCount, "raceSufficient:", off.raceSufficient);
+    console.log(
+      "Qualified:",
+      off.qualifiedCount,
+      "raceSufficient:",
+      off.raceSufficient,
+    );
     console.log("Top 5:", JSON.stringify(top5, null, 2));
     expect(off.inputValid).toBe(true);
   });
@@ -222,7 +281,12 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       score: c.ironWallScore ?? c.score,
     }));
     console.log("\n=== IRON WALL ===");
-    console.log("Qualified:", iw.qualifiedCount, "raceSufficient:", iw.raceSufficient);
+    console.log(
+      "Qualified:",
+      iw.qualifiedCount,
+      "raceSufficient:",
+      iw.raceSufficient,
+    );
     console.log("Top 5:", JSON.stringify(top5, null, 2));
     expect(iw.inputValid).toBe(true);
   });
@@ -236,7 +300,12 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       score: c.playmakerScore ?? c.score,
     }));
     console.log("\n=== PLAYMAKER ===");
-    console.log("Qualified:", pm.qualifiedCount, "raceSufficient:", pm.raceSufficient);
+    console.log(
+      "Qualified:",
+      pm.qualifiedCount,
+      "raceSufficient:",
+      pm.raceSufficient,
+    );
     console.log("Top 5:", JSON.stringify(top5, null, 2));
     expect(pm.inputValid).toBe(true);
   });
@@ -257,15 +326,28 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     if (sub.kind === "unavailable") {
       console.log("reason:", sub.reason);
     } else {
-      console.log("populationSize:", (sub as any).populationSize, "raceSufficient:", (sub as any).raceSufficient);
-      console.log("limitations:", JSON.stringify((sub as any).limitations, null, 2));
+      console.log(
+        "populationSize:",
+        (sub as any).populationSize,
+        "raceSufficient:",
+        (sub as any).raceSufficient,
+      );
+      console.log(
+        "limitations:",
+        JSON.stringify((sub as any).limitations, null, 2),
+      );
     }
   });
 
   it("runs All-Star evaluation and selection", () => {
-    const asr = evaluateAllStar(snap, indexes, outlookByTeam);
+    const asr = evaluateAllStar(snap, indexes);
     console.log("\n=== ALL-STAR ===");
-    console.log("Qualified:", asr.qualifiedCount, "raceSufficient:", asr.raceSufficient);
+    console.log(
+      "Qualified:",
+      asr.qualifiedCount,
+      "raceSufficient:",
+      asr.raceSufficient,
+    );
     const top20 = asr.ranking.slice(0, 20).map((c: any) => ({
       pos: c.selectionPosition ?? c.sharedRank ?? c.rank,
       player: playerName(snap, c.playerId),
@@ -273,12 +355,27 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       score: c.allStarScore ?? c.score,
     }));
     console.log("Top 20:", JSON.stringify(top20, null, 2));
-    const sel = selectAllStar(asr);
+    const sel = selectAllStarRecognition(asr, buildGroupByPlayer(snap));
     console.log("Selection available:", sel.available);
     if (sel.firstTeam.length > 0) {
-      console.log("First Team:", sel.firstTeam.map((s) => `${s.selectionPosition}. ${playerName(snap, s.playerId)}`).join(", "));
-      console.log("Second Team:", sel.secondTeam.map((s) => `${s.selectionPosition}. ${playerName(snap, s.playerId)}`).join(", "));
-      console.log("Additional All-Stars:", sel.additionalAllStars.map((s) => `${s.selectionPosition}. ${playerName(snap, s.playerId)}`).join(", "));
+      console.log(
+        "First Team:",
+        sel.firstTeam
+          .map((s) => `${s.selectionPosition}. ${playerName(snap, s.playerId)}`)
+          .join(", "),
+      );
+      console.log(
+        "Second Team:",
+        sel.secondTeam
+          .map((s) => `${s.selectionPosition}. ${playerName(snap, s.playerId)}`)
+          .join(", "),
+      );
+      console.log(
+        "Additional All-Stars:",
+        sel.additionalAllStars
+          .map((s) => `${s.selectionPosition}. ${playerName(snap, s.playerId)}`)
+          .join(", "),
+      );
       console.log("Captains:", JSON.stringify(sel.captains, null, 2));
     }
     if (sel.unfilledPositions > 0) {
@@ -298,10 +395,17 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       teamIdResolver: (pid: string) => resolveTeam(snap, pid),
     });
     console.log("\n=== SECOND MAN ===");
-    console.log("nomineeCount:", result.nomineeCount, "raceSufficient:", result.raceSufficient);
+    console.log(
+      "nomineeCount:",
+      result.nomineeCount,
+      "raceSufficient:",
+      result.raceSufficient,
+    );
     console.log("selection.kind:", result.selection.kind);
     console.log("nominations:", result.nominations.length);
-    console.log("reason: no historical roster/MMR evidence available in the published snapshot");
+    console.log(
+      "reason: no historical roster/MMR evidence available in the published snapshot",
+    );
   });
 
   it("writes the complete evaluation report", () => {
@@ -309,8 +413,8 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     const off = evaluateOffensive(snap, indexes);
     const iw = evaluateIronWall(snap, indexes);
     const pm = evaluatePlaymaker(snap, indexes);
-    const asr = evaluateAllStar(snap, indexes, outlookByTeam);
-    const sel = selectAllStar(asr);
+    const asr = evaluateAllStar(snap, indexes);
+    const sel = selectAllStarRecognition(asr, buildGroupByPlayer(snap));
 
     const report = {
       generatedAt: new Date().toISOString(),
@@ -322,12 +426,22 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
       },
       dataset: {
         matches: (snap as any).matches.length,
-        completedMatches: (snap as any).matches.filter((m: any) => m.status?.toLowerCase() === "completed").length,
-        regularMatches: (snap as any).matches.filter((m: any) => m.phase?.toLowerCase() !== "playoff").length,
-        regularCompleted: (snap as any).matches.filter((m: any) => m.phase?.toLowerCase() !== "playoff" && m.status?.toLowerCase() === "completed").length,
+        completedMatches: (snap as any).matches.filter(
+          (m: any) => m.status?.toLowerCase() === "completed",
+        ).length,
+        regularMatches: (snap as any).matches.filter(
+          (m: any) => m.phase?.toLowerCase() !== "playoff",
+        ).length,
+        regularCompleted: (snap as any).matches.filter(
+          (m: any) =>
+            m.phase?.toLowerCase() !== "playoff" &&
+            m.status?.toLowerCase() === "completed",
+        ).length,
         games: (snap as any).games.length,
         stats: (snap as any).stats.length,
-        statsWithDemos: (snap as any).stats.filter((s: any) => s.demolitions_inflicted != null).length,
+        statsWithDemos: (snap as any).stats.filter(
+          (s: any) => s.demolitions_inflicted != null,
+        ).length,
         players: (snap as any).players.length,
         seasonTeams: (snap as any).seasonTeams.length,
         teams: (snap as any).teams.length,
@@ -364,11 +478,13 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
               )
             : {},
         })),
-        winnerEligibleRanking: (mvp.winnerEligibleRanking ?? []).slice(0, 5).map((c) => ({
-          rank: c.rank,
-          player: playerName(snap, c.playerId),
-          score: c.mvpScore,
-        })),
+        winnerEligibleRanking: (mvp.winnerEligibleRanking ?? [])
+          .slice(0, 5)
+          .map((c) => ({
+            rank: c.rank,
+            player: playerName(snap, c.playerId),
+            score: c.mvpScore,
+          })),
       },
       offensive: {
         qualifiedCount: off.qualifiedCount,
@@ -421,8 +537,10 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
           unfilledPositions: sel.unfilledPositions,
         },
       },
-      substitute: "unavailable — no historical substitute-role evidence in the published snapshot",
-      secondMan: "unavailable — no authoritative historical roster/MMR evidence in the published snapshot",
+      substitute:
+        "unavailable — no historical substitute-role evidence in the published snapshot",
+      secondMan:
+        "unavailable — no authoritative historical roster/MMR evidence in the published snapshot",
       limitations: [
         ...(mvp.limitations ?? []),
         "Substitute and Second Man require historical roster/MMR and substitute-role evidence not present in the published snapshot data model.",
