@@ -9,7 +9,10 @@
  * QA-only. Not connected to any live scorer, page, or finalization path.
  */
 
-import type { PublicSnapshot, SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import type {
+  PublicSnapshot,
+  SnapshotIndexes,
+} from "@/lib/supabase/publicSnapshotTypes";
 import type { MvpEvaluationResult } from "@/lib/league/mvpEvaluation";
 import type { OffensiveEvaluationResult } from "@/lib/league/offensiveEvaluation";
 import type { IronWallEvaluationResult } from "@/lib/league/ironWallEvaluation";
@@ -199,7 +202,22 @@ export function buildQaSeason8Report(
   input: QaSeason8ReportInput,
   snapshotPath: string,
 ): QaSeason8Report {
-  const { snap, mvp, offensive, ironWall, playmaker, allStar, allStarSelection, projection, secondMan, substitute, demolitionProvenance, demolitionBaseline, participationSize, distinctParticipants } = input;
+  const {
+    snap,
+    mvp,
+    offensive,
+    ironWall,
+    playmaker,
+    allStar,
+    allStarSelection,
+    projection,
+    secondMan,
+    substitute,
+    demolitionProvenance,
+    demolitionBaseline,
+    participationSize,
+    distinctParticipants,
+  } = input;
 
   const limitations: string[] = [];
 
@@ -223,7 +241,11 @@ export function buildQaSeason8Report(
   }));
 
   function specialistTop10(
-    ranking: Array<{ playerId: string; sharedRank?: number | null; rank?: number | null }>,
+    ranking: Array<{
+      playerId: string;
+      sharedRank?: number | null;
+      rank?: number | null;
+    }>,
     scoreField: (c: any) => number | null,
   ): QaAwardSummary["top10"] {
     return ranking.slice(0, 10).map((c) => ({
@@ -320,14 +342,9 @@ export function buildQaSeason8Report(
     };
   }
 
-  limitations.push(
-    ...(mvp.limitations ?? []),
-    ...(allStar.limitations ?? []),
-  );
+  limitations.push(...(mvp.limitations ?? []), ...(allStar.limitations ?? []));
   if (secondMan && secondMan.selection.kind === "unavailable") {
-    limitations.push(
-      `Second Man: ${(secondMan.selection as any).reason}`,
-    );
+    limitations.push(`Second Man: ${(secondMan.selection as any).reason}`);
   }
   if (substitute && (substitute as any).kind === "unavailable") {
     limitations.push(`Substitute: ${(substitute as any).reason}`);
@@ -380,7 +397,8 @@ export function buildQaSeason8Report(
       verifiedGames: demolitionProvenance?.verifiedGames ?? 0,
       nonNullUnverified: demolitionProvenance?.nonNullUnverified ?? 0,
       nullCount: demolitionProvenance?.nullCount ?? 0,
-      excludedAdministratorEntered: demolitionProvenance?.excludedAdministratorEntered ?? 0,
+      excludedAdministratorEntered:
+        demolitionProvenance?.excludedAdministratorEntered ?? 0,
       leagueBaseline: demolitionBaseline?.leagueDemosPerGame ?? null,
       acceptedSources: ["parser_verified", "manual", "admin_corrected"],
     },
@@ -432,7 +450,11 @@ export function buildQaSeason8Report(
 
 /* ── demolition provenance analyzer ───────────────────────────────────────── */
 
-const VERIFIED_SOURCES = new Set(["parser_verified", "manual", "admin_corrected"]);
+const VERIFIED_SOURCES = new Set([
+  "parser_verified",
+  "manual",
+  "admin_corrected",
+]);
 
 export function analyzeDemolitionProvenance(
   snap: PublicSnapshot,

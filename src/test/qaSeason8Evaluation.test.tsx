@@ -33,8 +33,10 @@ import { computeGroupOutlook } from "@/lib/league/playoffOutlook";
 import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
 import { computeDemolitionBaseline } from "@/lib/league/adjustedDemolitions";
 import { collectParticipation } from "@/lib/league/awardEligibility";
-import { isCompletedGame } from "@/lib/league/publicStatsHelpers";
-import { isRegularSeasonMatch } from "@/lib/league/awardRaceHelpers";
+import {
+  analyzeDemolitionProvenance,
+  buildQaSeason8Report,
+} from "./qaSeason8Report";
 
 const SNAP_PATH = "/tmp/jwrlcs-qa-snapshot.json";
 const REPORT_PATH = "/tmp/jwrlcs-qa-report.json";
@@ -483,13 +485,31 @@ describeOrSkip("QA Season 8 — full evaluation against real snapshot", () => {
     console.log("All-Star qualified:", asr.qualifiedCount);
     console.log("Distinct participants:", distinctParticipants);
     console.log("Demolition provenance:", JSON.stringify(demolitionProvenance));
-    console.log("Demolition baseline:", demolitionBaseline?.leagueDemosPerGame ?? null);
+    console.log(
+      "Demolition baseline:",
+      demolitionBaseline?.leagueDemosPerGame ?? null,
+    );
     console.log("Projections:", JSON.stringify(report.projections, null, 2));
-    console.log("MVP eligibility counts:", JSON.stringify(report.awards.mvp.eligibilityCounts));
-    console.log("Offensive eligibility counts:", JSON.stringify(report.awards.offensive.eligibilityCounts));
-    console.log("Iron Wall eligibility counts:", JSON.stringify(report.awards.ironWall.eligibilityCounts));
-    console.log("Playmaker eligibility counts:", JSON.stringify(report.awards.playmaker.eligibilityCounts));
-    console.log("All-Star eligibility counts:", JSON.stringify(report.awards.allStar.eligibilityCounts));
+    console.log(
+      "MVP eligibility counts:",
+      JSON.stringify(report.awards.mvp.eligibilityCounts),
+    );
+    console.log(
+      "Offensive eligibility counts:",
+      JSON.stringify(report.awards.offensive.eligibilityCounts),
+    );
+    console.log(
+      "Iron Wall eligibility counts:",
+      JSON.stringify(report.awards.ironWall.eligibilityCounts),
+    );
+    console.log(
+      "Playmaker eligibility counts:",
+      JSON.stringify(report.awards.playmaker.eligibilityCounts),
+    );
+    console.log(
+      "All-Star eligibility counts:",
+      JSON.stringify(report.awards.allStar.eligibilityCounts),
+    );
     expect(fs.existsSync(REPORT_PATH)).toBe(true);
   });
 });
