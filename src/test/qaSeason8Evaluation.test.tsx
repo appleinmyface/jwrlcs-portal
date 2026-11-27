@@ -28,8 +28,13 @@ import { evaluateSubstitute } from "@/lib/league/substituteEvaluation";
 import { evaluateAllStar } from "@/lib/league/allStarEvaluation";
 import { selectAllStarRecognition } from "@/lib/league/allStarSelection";
 import { selectSecondMan } from "@/lib/league/secondManSelection";
+import { projectMvpExclusivityAwards } from "@/lib/league/awardSelection";
 import { computeGroupOutlook } from "@/lib/league/playoffOutlook";
 import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
+import { computeDemolitionBaseline } from "@/lib/league/adjustedDemolitions";
+import { collectParticipation } from "@/lib/league/awardEligibility";
+import { isCompletedGame } from "@/lib/league/publicStatsHelpers";
+import { isRegularSeasonMatch } from "@/lib/league/awardRaceHelpers";
 
 const SNAP_PATH = "/tmp/jwrlcs-qa-snapshot.json";
 const REPORT_PATH = "/tmp/jwrlcs-qa-report.json";
