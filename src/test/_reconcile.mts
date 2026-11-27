@@ -55,7 +55,7 @@ function buildStandings(s: PublicSnapshot): Record<string, any[]> {
 
 const standings = buildStandings(snap);
 const outlookByTeam = new Map<string, any>();
-for (const g of ["A", "B"]) {
+for (const g of ["A", "B"] as const) {
   const o = computeGroupOutlook(g, standings[g], (snap as any).matches, indexes);
   for (const t of o.teams) outlookByTeam.set(t.seasonTeamId, t.outlook);
 }
