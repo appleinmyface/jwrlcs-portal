@@ -275,12 +275,69 @@ describe("evaluateSubstitute — integration", () => {
     expect(result.limitations.length).toBeGreaterThan(0);
   });
 
-  it("conflicting duplicate stat rows produce unavailable", () => {
+  it("conflicting duplicate stat rows produce unavailable (conflict-first order)", () => {
     const { snap, indexes, sub1Games, sub2Games } = buildTwoSubFixture();
     // Inject a conflicting duplicate row for sub1 in game 0 (different goals).
     const conflictRow = {
       ...snap.stats[0],
       id: `${snap.games[0].id}-sub1-conflict`,
+      goals: 99,
+    };
+    snap.stats.push(conflictRow);
+    const newIndexes = buildIndexes(snap);
+    const roleEvidence: SubstituteRoleEvidence = {
+      byPlayer: new Map([
+        ["sub1", sub1Games],
+        ["sub2", sub2Games],
+      ]),
+    };
+    const result = evaluateSubstitute({
+      snap,
+      indexes: newIndexes,
+      roleEvidence,
+    });
+    expect(result.kind).toBe("unavailable");
+    if (result.kind !== "unavailable") return;
+    expect(result.reason).toContain("conflicting");
+  });
+
+  it("conflicting duplicate stat rows produce unavailable (original-first order)", () => {
+    const { snap, indexes, sub1Games, sub2Games } = buildTwoSubFixture();
+    // Insert the conflicting row BEFORE the original (reverse array order).
+    const conflictRow = {
+      ...snap.stats[0],
+      id: `${snap.games[0].id}-sub1-conflict-first`,
+      goals: 99,
+    };
+    snap.stats.unshift(conflictRow);
+    const newIndexes = buildIndexes(snap);
+    const roleEvidence: SubstituteRoleEvidence = {
+      byPlayer: new Map([
+        ["sub1", sub1Games],
+        ["sub2", sub2Games],
+      ]),
+    };
+    const result = evaluateSubstitute({
+      snap,
+      indexes: newIndexes,
+      roleEvidence,
+    });
+    expect(result.kind).toBe("unavailable");
+    if (result.kind !== "unavailable") return;
+    expect(result.reason).toContain("conflicting");
+  });
+
+  it("conflicts in noncandidate records contributing to league priors produce unavailable", () => {
+    const { snap, indexes, sub1Games, sub2Games } = buildTwoSubFixture();
+    // q1 is an opponent (noncandidate) whose stats feed the league priors.
+    // Inject a conflicting duplicate for q1 in game 0 (different goals).
+    const q1Row = snap.stats.find(
+      (s) => s.player_id === "q1" && s.game_id === snap.games[0].id,
+    );
+    expect(q1Row).toBeDefined();
+    const conflictRow = {
+      ...q1Row!,
+      id: `${snap.games[0].id}-q1-conflict`,
       goals: 99,
     };
     snap.stats.push(conflictRow);
