@@ -5,13 +5,16 @@
  */
 
 import { describe, it, expect } from "vitest";
+import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
 import { selectSecondMan } from "@/lib/league/secondManSelection";
 import type { TeamRosterEvidence } from "@/lib/league/secondManSelection";
 import {
   buildEvaluation,
+  buildThreeTeamEvaluation,
   clinchedOutlooks,
   ST1,
   ST2,
+  ST3,
 } from "./secondManSelectionFixtures";
 
 describe("second man selection — integration with real MVP evaluator", () => {
@@ -86,7 +89,7 @@ describe("second man selection — sufficient race (≥ 3 nominees)", () => {
     // Selection resolves to the highest-MVP nominee (no exact tie).
     expect(result.selection.kind).toBe("selected");
     if (result.selection.kind !== "selected") return;
-    expect(result.selection.playerId).toBe("p2b");
+    expect(result.selection.playerId).toBe("r2b");
 
     // MVP scores and full ranking are preserved (not mutated).
     expect(mvpResult.ranking.length).toBe(9);
@@ -95,6 +98,8 @@ describe("second man selection — sufficient race (≥ 3 nominees)", () => {
     expect(p1a!.rank).toBe(1);
   });
 });
+
+describe("second man selection — highest-MMR exclusion", () => {
   it("excludes the highest-MMR starter regardless of statistical score", () => {
     const outlooks = clinchedOutlooks();
     const { mvpResult, teamIdResolver } = buildEvaluation(outlooks);

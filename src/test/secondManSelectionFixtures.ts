@@ -5,6 +5,8 @@
  */
 
 import { evaluateMvp } from "@/lib/league/mvpEvaluation";
+import type { MvpEvaluationResult } from "@/lib/league/mvpEvaluation";
+import type { TeamRosterEvidence } from "@/lib/league/secondManSelection";
 import type { PlayoffOutlook } from "@/lib/league/playoffOutlook";
 import {
   buildMvpFixture,
@@ -103,9 +105,7 @@ export function standardProfiles(): {
 export const ALL_PLAYERS = ["p1a", "p2b", "p3c", "o1a", "o2b", "o3c"];
 export const ALL_TEAMS = [ST1, ST2];
 
-export function buildEvaluation(
-  outlooks: Map<string, PlayoffOutlook>,
-): {
+export function buildEvaluation(outlooks: Map<string, PlayoffOutlook>): {
   snap: PublicSnapshot;
   mvpResult: MvpEvaluationResult;
   teamIdResolver: (playerId: string) => string | null;
