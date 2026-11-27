@@ -53,8 +53,9 @@ export interface PlayerLike {
  * status === "active" and ended_at === null. Falls back to the most recent
  * membership record when status/ended_at are ambiguous.
  *
- * Starters are ordered by MMR descending; the highest is the excluded starter.
- * `starterRank` is assigned by MMR (1 = highest) to disambiguate ties.
+ * Starters carry their MMR only. No `starterRank` is invented from sorting:
+ * the selector identifies the highest-rated starter from MMR directly. With a
+ * tied top MMR and no authoritative ordering, the nomination is unresolved.
  */
 export function buildSecondManRosters(
   snap: PublicSnapshot,
@@ -91,11 +92,10 @@ export function buildSecondManRosters(
       seasonTeamId,
       mmr: mmrByPlayer.get(m.player_id) ?? 0,
     }));
-    // Sort by MMR descending to assign starterRank (1 = highest).
-    starters.sort((a, b) => b.mmr - a.mmr);
-    starters.forEach((s, i) => {
-      s.starterRank = i + 1;
-    });
+    // Do NOT invent a starterRank from MMR sorting. With distinct MMR values,
+    // the selector can identify the highest-rated starter directly from MMR.
+    // With tied highest MMR, the nomination is unresolved unless an external
+    // authoritative starter ordering is supplied.
     rosters.push({ seasonTeamId, starters });
   }
 

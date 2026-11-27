@@ -105,13 +105,17 @@ function gameRow(
   return {
     id,
     match_id: matchId,
-    status,
-    publication_state: pub,
-    played_at: playedAt,
-    blue_score: 6,
-    orange_score: 5,
+    game_number: 1,
     blue_season_team_id: blue,
     orange_season_team_id: orange,
+    blue_score: 6,
+    orange_score: 5,
+    winner_season_team_id: null,
+    status,
+    played_at: playedAt,
+    duration_seconds: null,
+    overtime_seconds: null,
+    publication_state: pub,
   };
 }
 
@@ -126,6 +130,7 @@ function statRow(id: string, game: string, player: string, team: string) {
     saves: 0,
     score: 100,
     shots: 2,
+    is_mvp: false,
     demolitions_inflicted: 0,
     demolitions_inflicted_source: null,
   };
@@ -135,12 +140,29 @@ function regularMatch(id: string, home: string, away: string, group = "A") {
   return {
     id,
     season_id: "s1",
+    match_code: "",
     phase: "regular",
-    status: "completed",
-    publication_state: "published",
+    group_code: group,
+    round_number: null,
+    round_name: null,
+    bracket_side: null,
+    bracket_position: null,
     home_season_team_id: home,
     away_season_team_id: away,
-    group_code: group,
+    home_source_match_id: null,
+    away_source_match_id: null,
+    home_source_outcome: null,
+    away_source_outcome: null,
+    is_bracket_reset: false,
+    best_of: 7,
+    scheduled_at: null,
+    status: "completed",
+    home_series_wins: null,
+    away_series_wins: null,
+    winner_season_team_id: null,
+    completed_at: null,
+    publication_state: "published",
+    notes: null,
   };
 }
 
@@ -178,7 +200,15 @@ describe("buildSecondManRosters", () => {
         mkPlayer("p4", 1400),
       ],
       memberships: [
-        starterMem("m1", "st1", "p1", "starter", "active", "2026-09-01", "2026-10-15"),
+        starterMem(
+          "m1",
+          "st1",
+          "p1",
+          "starter",
+          "active",
+          "2026-09-01",
+          "2026-10-15",
+        ),
         starterMem("m2", "st1", "p2"),
         starterMem("m3", "st1", "p3"),
         starterMem("m4", "st1", "p4", "substitute"),
@@ -214,7 +244,11 @@ describe("buildSecondManRosters", () => {
 
   it("missing MMR defaults to 0 without crashing", () => {
     const snap = mkSnapshot({
-      players: [mkPlayer("p1", null), mkPlayer("p2", 1600), mkPlayer("p3", 1500)],
+      players: [
+        mkPlayer("p1", null),
+        mkPlayer("p2", 1600),
+        mkPlayer("p3", 1500),
+      ],
       memberships: [
         starterMem("m1", "st1", "p1"),
         starterMem("m2", "st1", "p2"),
@@ -247,7 +281,11 @@ describe("buildSubstituteRoleEvidence", () => {
 
   it("resolves substitute role at game time from effective memberships", () => {
     const snap = mkGameSnap({
-      players: [mkPlayer("p1", 1500), mkPlayer("p2", 1500), mkPlayer("p3", 1500)],
+      players: [
+        mkPlayer("p1", 1500),
+        mkPlayer("p2", 1500),
+        mkPlayer("p3", 1500),
+      ],
       memberships: [
         starterMem("m1", "st1", "p1", "substitute"),
         starterMem("m2", "st1", "p2", "starter"),
@@ -273,15 +311,34 @@ describe("buildSubstituteRoleEvidence", () => {
     const snap = mkGameSnap({
       players: [mkPlayer("p1", 1500)],
       memberships: [
-        starterMem("m1", "st1", "p1", "starter", "active", "2026-09-01", "2026-10-10"),
-        starterMem("m2", "st1", "p1", "substitute", "active", "2026-10-11", null),
+        starterMem(
+          "m1",
+          "st1",
+          "p1",
+          "starter",
+          "active",
+          "2026-09-01",
+          "2026-10-10",
+        ),
+        starterMem(
+          "m2",
+          "st1",
+          "p1",
+          "substitute",
+          "active",
+          "2026-10-11",
+          null,
+        ),
       ],
       matches: [regularMatch("mt1", "st1", "st2")],
       games: [
         gameRow("g1", "mt1", "2026-10-05T00:00:00+00:00", "st1", "st2"),
         gameRow("g2", "mt1", "2026-10-15T00:00:00+00:00", "st1", "st2"),
       ],
-      stats: [statRow("r1", "g1", "p1", "st1"), statRow("r2", "g2", "p1", "st1")],
+      stats: [
+        statRow("r1", "g1", "p1", "st1"),
+        statRow("r2", "g2", "p1", "st1"),
+      ],
     });
     const evidence = buildSubstituteRoleEvidence(snap, mkIndexes(snap));
     expect(evidence.byPlayer.get("p1")?.has("g1")).toBe(false);
@@ -301,8 +358,23 @@ describe("buildSubstituteRoleEvidence", () => {
       games: [
         gameRow("g1", "mt1", "2026-10-01T00:00:00+00:00", "st1", "st2"),
         gameRow("g2", "mt2", "2026-10-01T00:00:00+00:00", "st1", "st2"),
-        gameRow("g3", "mt3", "2026-10-01T00:00:00+00:00", "st1", "st2", "draft"),
-        gameRow("g4", "mt1", "2026-10-01T00:00:00+00:00", "st1", "st2", "published", "in_progress"),
+        gameRow(
+          "g3",
+          "mt3",
+          "2026-10-01T00:00:00+00:00",
+          "st1",
+          "st2",
+          "draft",
+        ),
+        gameRow(
+          "g4",
+          "mt1",
+          "2026-10-01T00:00:00+00:00",
+          "st1",
+          "st2",
+          "published",
+          "in_progress",
+        ),
       ],
       stats: [
         statRow("r1", "g1", "p1", "st1"),
@@ -331,12 +403,42 @@ describe("buildSubstituteRoleEvidence", () => {
   it("resolves role for the correct season_team_id only", () => {
     const snap = mkSnapshot({
       teams: [
-        { id: "t1", abbreviation: "TM1" },
-        { id: "t2", abbreviation: "TM2" },
+        {
+          id: "t1",
+          name: "Team1",
+          slug: null,
+          abbreviation: "TM1",
+          logo_url: null,
+          primary_color: null,
+          secondary_color: null,
+        },
+        {
+          id: "t2",
+          name: "Team2",
+          slug: null,
+          abbreviation: "TM2",
+          logo_url: null,
+          primary_color: null,
+          secondary_color: null,
+        },
       ],
       seasonTeams: [
-        { id: "st1", season_id: "s1", team_id: "t1", group_code: "A", group_seed: 1, playoff_seed: null },
-        { id: "st2", season_id: "s1", team_id: "t2", group_code: "B", group_seed: 1, playoff_seed: null },
+        {
+          id: "st1",
+          season_id: "s1",
+          team_id: "t1",
+          group_code: "A",
+          group_seed: 1,
+          playoff_seed: null,
+        },
+        {
+          id: "st2",
+          season_id: "s1",
+          team_id: "t2",
+          group_code: "B",
+          group_seed: 1,
+          playoff_seed: null,
+        },
       ],
       players: [mkPlayer("p1", 1500)],
       memberships: [
@@ -357,8 +459,30 @@ describe("resolvePlayerTeam", () => {
   it("returns the single team when player appeared for one team", () => {
     const snap = mkSnapshot({
       stats: [
-        { game_id: "g1", player_id: "p1", season_team_id: "st1", goals: 1, assists: 0, saves: 0, score: 100, shots: 2 },
-        { game_id: "g2", player_id: "p1", season_team_id: "st1", goals: 1, assists: 0, saves: 0, score: 100, shots: 2 },
+        {
+          id: "r1",
+          game_id: "g1",
+          player_id: "p1",
+          season_team_id: "st1",
+          goals: 1,
+          assists: 0,
+          saves: 0,
+          score: 100,
+          shots: 2,
+          is_mvp: false,
+        },
+        {
+          id: "r2",
+          game_id: "g2",
+          player_id: "p1",
+          season_team_id: "st1",
+          goals: 1,
+          assists: 0,
+          saves: 0,
+          score: 100,
+          shots: 2,
+          is_mvp: false,
+        },
       ],
     });
     expect(resolvePlayerTeam(snap, "p1")).toBe("st1");
@@ -367,8 +491,30 @@ describe("resolvePlayerTeam", () => {
   it("returns null for multi-team (ambiguous transfer) attribution", () => {
     const snap = mkSnapshot({
       stats: [
-        { game_id: "g1", player_id: "p1", season_team_id: "st1", goals: 1, assists: 0, saves: 0, score: 100, shots: 2 },
-        { game_id: "g2", player_id: "p1", season_team_id: "st2", goals: 1, assists: 0, saves: 0, score: 100, shots: 2 },
+        {
+          id: "r1",
+          game_id: "g1",
+          player_id: "p1",
+          season_team_id: "st1",
+          goals: 1,
+          assists: 0,
+          saves: 0,
+          score: 100,
+          shots: 2,
+          is_mvp: false,
+        },
+        {
+          id: "r2",
+          game_id: "g2",
+          player_id: "p1",
+          season_team_id: "st2",
+          goals: 1,
+          assists: 0,
+          saves: 0,
+          score: 100,
+          shots: 2,
+          is_mvp: false,
+        },
       ],
     });
     expect(resolvePlayerTeam(snap, "p1")).toBeNull();
