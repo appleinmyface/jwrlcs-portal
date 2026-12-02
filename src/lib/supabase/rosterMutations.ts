@@ -178,15 +178,11 @@ export async function addRosterMember(
   const vErr = validateMembershipForm(values);
   if (vErr) throw new Error(vErr);
 
-  if (values.is_captain) {
-    const capErr = await clearTeamCaptain(seasonTeamId);
-    if (capErr) throw new Error(capErr);
-  }
-
   const { data, error } = await supabase
     .from("roster_memberships")
     .insert({
       ...buildMembershipRow(values),
+      ...(values.playoff_emergency_approved ? { playoff_emergency_approved: true } : {}),
       season_id: seasonId,
       season_team_id: seasonTeamId,
     })

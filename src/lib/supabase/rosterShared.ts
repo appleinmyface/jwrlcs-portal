@@ -66,6 +66,7 @@ export const ROSTER_LIMITS = {
 } as const;
 
 export interface MembershipFormValues {
+  playoff_emergency_approved?: boolean;
   player_id: string;
   membership_role: MembershipRole;
   membership_status: MembershipStatus;

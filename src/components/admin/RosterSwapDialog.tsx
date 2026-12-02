@@ -48,7 +48,7 @@ export function RosterSwapDialog({
   const subs = active.filter((m) => m.membership_role === "substitute");
   const starter = starters.find((m) => m.id === starterId);
   const sub = subs.find((m) => m.id === subId);
-  const closed = swapWindowReason(season, team);
+  const closed = swapWindowReason(season);
   const total =
     starter && sub
       ? projectedStarterTotal(members, team.id, starter.id, sub.id)

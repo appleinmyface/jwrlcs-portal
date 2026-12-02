@@ -1,0 +1,75 @@
+.awards-page {
+  --honors-gold: #f3ce81;
+  --honors-ink: #0b131f;
+  max-width: 94rem;
+  margin-inline: auto;
+}
+.awards-masthead h1 { font-size: clamp(2rem, 4vw, 3.75rem); letter-spacing: -.045em; line-height: 1.06; }
+.awards-masthead p { color: #becbd9; }
+.award-coverage { background: #101d2a; border-left: 3px solid #47d7d8; }
+.award-coverage progress { display: block; margin-block: .6rem; width: min(100%, 15rem); height: .3rem; accent-color: #47d7d8; border: 0; border-radius: 1rem; background: #273749; }
+.award-coverage progress::-webkit-progress-bar { background: #273749; border-radius: 1rem; }
+.award-coverage progress::-webkit-progress-value { background: #47d7d8; border-radius: 1rem; }
+.award-race { --accent: #90dddd; padding: 0; overflow: hidden; background: var(--honors-ink); border-color: #293949; }
+.award-race[data-award=offensiveEngine] { --accent: #ffab86; }
+.award-race[data-award=ironWall] { --accent: #98c8ff; }
+.award-race[data-award=playmaker] { --accent: #bbaaff; }
+.award-race[data-award=secondMan] { --accent: #93dfc4; }
+.award-identity { min-width: 0; padding: 1.25rem; background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 9%, #121b29), #111b28 90%); border-top: 2px solid var(--accent); }
+.award-title { display: flex; align-items: center; gap: .65rem; line-height: 1.15; }
+.award-title svg, .award-stars h2 svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--accent, var(--honors-gold)); }
+.award-recipient { display: grid; justify-items: start; margin-top: 1.35rem; }
+.award-label { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); }
+.award-recipient a { font-size: 1.9rem; line-height: 1.2; overflow-wrap: anywhere; letter-spacing: -.03em; }
+.award-recipient .text-muted, .award-identity > p, .award-row p { color: #acbacb; }
+.award-results { min-width: 0; padding: .25rem 1.15rem .7rem; }
+.award-results > ol { margin-top: .3rem; }
+.award-row > div:first-child { align-items: center; }
+.award-row .award-rank, .award-position { font-family: ui-monospace, monospace; color: #a5b5c5; font-size: .78rem; }
+.award-row[data-recipient] .award-rank { color: var(--accent); font-weight: 750; }
+.award-score { color: var(--accent); text-decoration: none; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.award-score:hover, .award-score:focus-visible { text-decoration: underline; }
+.award-results > button, .award-results summary, .award-stars > details > summary { font-size: .84rem; }
+.award-feature { --accent: var(--honors-gold); border-color: #64523b; }
+.award-feature .award-identity { position: relative; isolation: isolate; overflow: hidden; padding: clamp(1.4rem, 3.3vw, 3rem); background: radial-gradient(ellipse at 100% 0%, #65533b, transparent 65%), linear-gradient(140deg,#28271f,#171e25 68%,#101923); }
+.award-feature .award-identity::before { content: ""; z-index: -1; position: absolute; inset: 0; opacity: .42; background: repeating-linear-gradient(128deg, transparent 0 44px, #eac98924 45px, transparent 46px 74px); }
+.award-feature .award-title { color: #ffdc95; }
+.award-feature .award-recipient a { font-size: clamp(2.6rem,5.5vw,5.25rem); line-height: 1.05; margin: .2rem 0 .35rem; }
+.award-club { display: flex; gap: .65rem; align-items: center; margin: 1.4rem 0 .65rem; color: #e5dbc3; }
+.award-club > span { display: flex; }
+.award-feature .award-results { padding-block: .85rem; }
+.award-stars { background: linear-gradient(120deg,#172536,#0c1522); border-color: #344254; }
+.award-stars > h2, .award-section-title, .awards-page #team-awards-title { font-family: var(--font-display,inherit); font-size: clamp(1.35rem,2.2vw,1.85rem); font-weight: 750; letter-spacing: -.025em; }
+.award-stars > h2 { display: flex; gap: .65rem; align-items: center; }
+.award-tiers { display: grid; gap: .7rem; margin-top: 1.2rem; }
+.award-tier { min-width: 0; padding: .9rem 1rem; background: #0b1522; border-top: 2px solid #7b9dbc; border-radius: .4rem; }
+.award-tier:first-child { border-color: var(--honors-gold); }
+.award-tier:nth-child(2) { border-color: #b5c6db; }
+.award-tier h3 { font-size: .86rem; color: #d8e3ef; }
+.award-tier li { display: flex; align-items: baseline; gap: .45rem; padding-block: .15rem; overflow-wrap: anywhere; }
+.award-position { flex: 0 0 1.25rem; }
+.award-captains { border-left: 2px solid #9daec2; padding-left: .75rem; color: #d4dfec; }
+.award-specialists { display: grid; gap: 1rem; align-items: start; }
+.awards-page section[aria-labelledby="team-awards-title"] .surface-card { border-top: 2px solid #56cbc4; background: #101c2b; }
+@media (min-width: 800px) {
+  .award-feature { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
+  .award-feature .award-identity { display: flex; flex-direction: column; justify-content: center; }
+  .award-feature .award-results { padding-inline: 1.5rem; }
+  .award-tiers { grid-template-columns: 1fr 1fr 1.45fr; }
+  .award-tier:last-child ol { display: grid; grid-template-rows: repeat(5,auto); grid-auto-flow: column; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem .6rem; }
+  .award-tier:last-child li { margin: 0; }
+  .award-specialists { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1250px) {
+  .award-specialists { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .award-specialists > section { grid-column: span 2; }
+  .award-specialists > section:nth-last-child(-n+2) { grid-column: span 3; }
+}
+.awards-page section[aria-labelledby="additional-awards-title"] { background: #101925; }
+.awards-page #additional-awards-title { font-size: 1.3rem; }
+.awards-page section[aria-labelledby="additional-awards-title"] button > span { flex-wrap: wrap; }
+.awards-page section[aria-labelledby="team-awards-title"] .surface-card:nth-child(2) { border-color: #496586; border-top-color: #98c8ff; }
+@media (min-width: 800px) and (max-width: 1099px) {
+  .award-tiers { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .award-tier:last-child { grid-column: 1/-1; }
+}

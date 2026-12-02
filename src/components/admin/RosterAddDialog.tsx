@@ -64,11 +64,13 @@ export type AddMemberResult = {
 
 /** Dialog to add a roster member. Player must be selected from existing DB players. */
 export function AddMemberDialog({
+  playoffs = false,
   availablePlayers,
   existingRoleCounts,
   onClose,
   onAdd,
 }: {
+  playoffs?: boolean;
   availablePlayers: AdminPlayerRef[];
   existingRoleCounts: Record<MembershipRole, number>;
   onClose: () => void;
@@ -118,9 +120,13 @@ export function AddMemberDialog({
       setError("A captain must be a starter.");
       return;
     }
+    if (playoffs && values.membership_role !== "coach" && !values.playoff_emergency_approved) {
+      setError("New playoff pickups require a league-approved emergency.");
+      return;
+    }
     setSubmitting(true);
     try {
-      const { error: addErr, refreshError } = await onAdd(values);
+      const { error: addErr, refreshError } = await onAdd({ ...values, playoff_emergency_approved: playoffs && values.membership_role !== "coach" && values.playoff_emergency_approved });
       if (addErr) {
         setError(addErr);
         return;
@@ -176,7 +182,7 @@ export function AddMemberDialog({
             label="Player"
             options={playerOptions}
             value={values.player_id}
-            onChange={(id) => set("player_id", id)}
+            onChange={(id) => setValues((v) => ({ ...v, player_id: id, playoff_emergency_approved: false }))}
             disabled={submitting}
           />
           <div className="grid grid-cols-2 gap-4">
@@ -221,6 +227,13 @@ export function AddMemberDialog({
               </Select>
             </div>
           </div>
+          {playoffs && values.membership_role !== "coach" && (
+            <label className="flex items-start gap-2 rounded border border-warning/40 p-3 text-sm">
+              <input type="checkbox" checked={!!values.playoff_emergency_approved} disabled={submitting}
+                onChange={(event) => set("playoff_emergency_approved", event.target.checked)} />
+              I approve this new playoff pickup as a league emergency.
+            </label>
+          )}
           {roleFull && (
             <Alert className="border-warning/30 bg-warning/10">
               <AlertDescription className="text-warning">
