@@ -408,6 +408,7 @@ export function TeamRosterCard({
       )}
       {showAdd && (
         <AddMemberDialog
+          playoffs={season?.status === "playoffs"}
           availablePlayers={availablePlayers}
           existingRoleCounts={roleCounts}
           onClose={() => setShowAdd(false)}

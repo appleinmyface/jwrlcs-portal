@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { Trophy, Star, Target, Shield, Crosshair, Users, Repeat2, Medal } from "lucide-react";
+import { TeamLogoMark } from "./TeamLogoMark";
 import { Link } from "react-router-dom";
 import type {
   PublicSnapshot,
@@ -267,6 +269,8 @@ function RowDetails({
     </div>
   );
 }
+const awardIcons = { mvp: Trophy, offensiveEngine: Target, ironWall: Shield, playmaker: Crosshair, secondMan: Users, substitute: Repeat2, allStar: Star };
+
 function RaceCard({
   race,
   ctx,
@@ -289,151 +293,165 @@ function RaceCard({
         : s?.kind === "unavailable"
           ? s.reason
           : null);
+  const Icon = awardIcons[race.key as keyof typeof awardIcons] ?? Medal;
+  const recipientTeam = s?.kind === "selected" ? a.evidence.teamIds.get(s.playerId) : undefined;
   const cutoff = featured ? 5 : 3;
   return (
     <section
       aria-label={race.title}
-      className={panel + (featured ? " border-l-4 border-l-primary" : "")}
+      className={panel + " award-race" + (featured ? " award-feature" : "")}
+      data-award={race.key}
     >
-      <h2 className="text-display text-xl font-bold text-foreground">
-        {race.title}
-      </h2>
-      {s && (
-        <div className="mt-2 text-base">
-          {message ? (
-            <p className="text-secondary">{message}</p>
-          ) : s.kind === "selected" ? (
-            <p>
-              <span className="text-muted">Projected recipient: </span>
-              <Player id={s.playerId} ix={ix} />
-              {s.rank != null && (
-                <span className="text-sm text-muted">
-                  {" "}
-                  · statistical rank {s.rank}
-                </span>
-              )}
-            </p>
-          ) : s.kind === "tie" ? (
-            <p>
-              Projection tied:{" "}
-              {s.tiedPlayerIds
-                .map((id) => ix.playersById.get(id)?.display_name ?? id)
-                .join(", ")}
-              . No tiebreak applied.
-            </p>
-          ) : null}
-        </div>
-      )}
-      {!s && message && <p className="mt-1 text-secondary">{message}</p>}
-      <p className="mt-2 text-sm text-muted">
-        {race.population}{" "}
-        {race.key === "secondMan" ? "team nominees" : "statistically qualified"}
-        {race.key === "allStar" ? " · League-wide" : ""}
-      </p>
-      {race.rows.length > 0 && (
-        <ol
-          aria-label={race.title + " statistical ranking"}
-          className="mt-3 divide-y divide-border"
-        >
-          {(expanded ? race.rows : race.rows.slice(0, cutoff)).map((r) => {
-            const team = a.evidence.teamIds.get(r.id);
-            const excluded =
-              ["offensiveEngine", "ironWall", "playmaker"].includes(race.key) &&
-              r.id === a.projection.excludedPlayerId;
-            const status =
-              race.key === "allStar"
-                ? null
-                : excluded
-                  ? "Projected MVP · cannot win this award"
-                  : statuses[
-                      (team && a.readiness.outlook.get(team)) || "unavailable"
-                    ];
-            return (
-              <li key={r.id} className="py-2">
-                <div className="flex items-baseline gap-2">
-                  <span className="min-w-6 tabular-nums text-muted">
-                    {r.rank ?? "—"}
+      <div className="award-identity">
+        <h2 className="award-title text-display text-xl font-bold text-foreground">
+          <Icon aria-hidden="true" />
+          {race.title}
+        </h2>
+        {s && (
+          <div className="mt-2 text-base">
+            {message ? (
+              <p className="text-secondary">{message}</p>
+            ) : s.kind === "selected" ? (
+              <p className="award-recipient">
+                <span className="award-label">Projected recipient: </span>
+                <Player id={s.playerId} ix={ix} />
+                {s.rank != null && (
+                  <span className="text-sm text-muted">
+                    {" "}
+                    · statistical rank {s.rank}
                   </span>
-                  <div className="min-w-0 flex-1 break-words">
-                    <Player id={r.id} ix={ix} />
-                    <p className="text-sm text-muted">
-                      {teamNameForSeasonTeam(team, ix)}
-                      {status ? " · " + status : ""}
-                    </p>
+                )}
+              </p>
+            ) : s.kind === "tie" ? (
+              <p>
+                Projection tied:{" "}
+                {s.tiedPlayerIds
+                  .map((id) => ix.playersById.get(id)?.display_name ?? id)
+                  .join(", ")}
+                . No tiebreak applied.
+              </p>
+            ) : null}
+          </div>
+        )}
+        {featured && recipientTeam && (
+          <div className="award-club">
+            <span aria-hidden="true"><TeamLogoMark seasonTeamId={recipientTeam} indexes={ix} className="h-9 w-9" /></span>
+            {teamNameForSeasonTeam(recipientTeam, ix)}
+          </div>
+        )}
+        {!s && message && <p className="mt-1 text-secondary">{message}</p>}
+        <p className="mt-2 text-sm text-muted">
+          {race.population}{" "}
+          {race.key === "secondMan" ? "team nominees" : "statistically qualified"}
+          {race.key === "allStar" ? " · League-wide" : ""}
+        </p>
+      </div>
+      <div className="award-results">
+        {race.rows.length > 0 && (
+          <ol
+            aria-label={race.title + " statistical ranking"}
+            className="mt-3 divide-y divide-border"
+          >
+            {(expanded ? race.rows : race.rows.slice(0, cutoff)).map((r) => {
+              const team = a.evidence.teamIds.get(r.id);
+              const excluded =
+                ["offensiveEngine", "ironWall", "playmaker"].includes(race.key) &&
+                r.id === a.projection.excludedPlayerId;
+              const status =
+                race.key === "allStar"
+                  ? null
+                  : excluded
+                    ? "Projected MVP · cannot win this award"
+                    : statuses[
+                        (team && a.readiness.outlook.get(team)) || "unavailable"
+                      ];
+              return (
+                <li key={r.id} className="award-row py-2" data-recipient={s?.kind === "selected" && s.playerId === r.id || undefined}>
+                  <div className="flex items-baseline gap-2">
+                    <span className="award-rank min-w-6 tabular-nums text-muted">
+                      {r.rank ?? "—"}
+                    </span>
+                    <div className="min-w-0 flex-1 break-words">
+                      <Player id={r.id} ix={ix} />
+                      <p className="text-sm text-muted">
+                        {teamNameForSeasonTeam(team, ix)}
+                        {status ? " · " + status : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="award-score shrink-0 rounded px-2 py-1 text-sm font-semibold tabular-nums text-primary underline underline-offset-4"
+                      aria-label={`Score breakdown for ${ix.playersById.get(r.id)?.display_name ?? r.id}`}
+                      aria-expanded={selected === r.id}
+                      onClick={() => setSelected(selected === r.id ? null : r.id)}
+                    >
+                      {num(r.score)}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="shrink-0 rounded px-2 py-1 text-sm font-semibold tabular-nums text-primary underline underline-offset-4"
-                    aria-label={`Score breakdown for ${ix.playersById.get(r.id)?.display_name ?? r.id}`}
-                    aria-expanded={selected === r.id}
-                    onClick={() => setSelected(selected === r.id ? null : r.id)}
-                  >
-                    {num(r.score)}
-                  </button>
-                </div>
-                {selected === r.id && (
-                  <RowDetails row={r} race={race} ctx={ctx} />
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {race.rows.length > cutoff && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          className={action}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded
-            ? "Show fewer players"
-            : `Show all ${race.rows.length} ranked players`}
-        </button>
-      )}
-      <details className="mt-2 border-t border-border text-sm">
-        <summary className={action}>Scoring &amp; eligibility</summary>
-        <p>{race.explanation}</p>
-        {race.key === "substitute" && a.unknownSubGames > 0 && (
-          <p className="mt-2">
-            {a.unknownSubGames} appearances have unverified roles.
-          </p>
+                  {selected === r.id && (
+                    <RowDetails row={r} race={race} ctx={ctx} />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
         )}
-        {race.key === "secondMan" && (
-          <ul className="mt-2 space-y-1">
-            {a.evidence.rosterGaps.map((t) => (
-              <li key={t}>
-                {teamNameForSeasonTeam(t, ix)}: historical lineup or rating
-                unavailable.
-              </li>
-            ))}
-            {a.second.nominations.map((n) => (
-              <li key={n.seasonTeamId}>
-                {teamNameForSeasonTeam(n.seasonTeamId, ix)}:{" "}
-                {n.kind === "nominated" ? (
-                  <Player id={n.playerId} ix={ix} />
-                ) : (
-                  n.reason
-                )}
-              </li>
-            ))}
-          </ul>
+        {race.rows.length > cutoff && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            className={action}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded
+              ? "Show fewer players"
+              : `Show all ${race.rows.length} ranked players`}
+          </button>
         )}
-        {race.exclusions.length > 0 && (
-          <details className="my-2">
-            <summary className={action}>
-              Participation and missing inputs ({race.exclusions.length})
-            </summary>
-            <ul className="space-y-2">
-              {race.exclusions.map((e) => (
-                <li key={e.id}>
-                  <Player id={e.id} ix={ix} /> · {e.reason}
+        <details className="mt-2 border-t border-border text-sm">
+          <summary className={action}>Scoring &amp; eligibility</summary>
+          <p>{race.explanation}</p>
+          {race.key === "substitute" && a.unknownSubGames > 0 && (
+            <p className="mt-2">
+              {a.unknownSubGames} appearances have unverified roles.
+            </p>
+          )}
+          {race.key === "secondMan" && (
+            <ul className="mt-2 space-y-1">
+              {a.evidence.rosterGaps.map((t) => (
+                <li key={t}>
+                  {teamNameForSeasonTeam(t, ix)}: historical lineup or rating
+                  unavailable.
+                </li>
+              ))}
+              {a.second.nominations.map((n) => (
+                <li key={n.seasonTeamId}>
+                  {teamNameForSeasonTeam(n.seasonTeamId, ix)}:{" "}
+                  {n.kind === "nominated" ? (
+                    <Player id={n.playerId} ix={ix} />
+                  ) : (
+                    n.reason
+                  )}
                 </li>
               ))}
             </ul>
-          </details>
-        )}
-      </details>
+          )}
+          {race.exclusions.length > 0 && (
+            <details className="my-2">
+              <summary className={action}>
+                Participation and missing inputs ({race.exclusions.length})
+              </summary>
+              <ul className="space-y-2">
+                {race.exclusions.map((e) => (
+                  <li key={e.id}>
+                    <Player id={e.id} ix={ix} /> · {e.reason}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </details>
+      </div>
     </section>
   );
 }
@@ -482,11 +500,12 @@ function EvaluatedBoard({
   const { readiness: r, honors: h } = awards;
   return (
     <div className="space-y-5">
-      <section className={panel} aria-label="Season coverage">
+      <section className={panel + " award-coverage"} aria-label="Season coverage">
         <p className="font-semibold text-foreground">
           Provisional award races · {r.completed.length} of {r.matches.length}{" "}
           published group series complete
         </p>
+        {r.matches.length > 0 && <progress aria-label="Completed group series" value={r.completed.length} max={r.matches.length} />}
         {r.coinFlips.map((m) => (
           <p key={m.id} className="mt-2 text-sm text-muted">
             <Link to={`/matches/${m.id}`} className="underline">
@@ -531,9 +550,9 @@ function EvaluatedBoard({
         </details>
       </section>
       <RaceCard race={races.mvp} ctx={ctx} featured />
-      <section aria-label="All-Star honors" className={panel}>
+      <section aria-label="All-Star honors" className={panel + " award-stars"}>
         <h2 className="text-display text-xl font-bold">
-          JWRLCS All-Star Class
+          <Star aria-hidden="true" /> JWRLCS All-Star Class
         </h2>
         <p className="mt-2 text-sm text-secondary">
           All 20 places come from one league ranking. Exhibition captains draft
@@ -542,7 +561,7 @@ function EvaluatedBoard({
         {!h.available && (
           <p className="mt-2 text-secondary">{h.unavailableReason}</p>
         )}
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="award-tiers">
           {(
             [
               ["First Team All-JWRLCS", h.firstTeam],
@@ -550,12 +569,12 @@ function EvaluatedBoard({
               ["Additional All-Stars", h.additionalAllStars],
             ] as const
           ).map(([title, group]) => (
-            <div key={title}>
+            <div className="award-tier" key={title}>
               <h3 className="font-bold">{title}</h3>
               <ol className="mt-2 space-y-1">
                 {group.map((p) => (
                   <li key={p.playerId}>
-                    {p.selectionPosition}.{" "}
+                    <span className="award-position">{p.selectionPosition}</span>{" "}
                     <Player id={p.playerId} ix={indexes} />
                   </li>
                 ))}
@@ -565,7 +584,7 @@ function EvaluatedBoard({
         </div>
         {h.available && (
           <>
-            <p className="mt-4 text-sm">
+            <p className="award-captains mt-4 text-sm">
               Exhibition captains:{" "}
               {h.captains
                 .map(
@@ -589,7 +608,8 @@ function EvaluatedBoard({
           <RaceCard race={races.allStar} ctx={ctx} />
         </details>
       </section>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <h2 className="award-section-title">Individual award races</h2>
+      <div className="award-specialists">
         {races.specialists.map((r) => (
           <RaceCard key={r.key} race={r} ctx={ctx} />
         ))}

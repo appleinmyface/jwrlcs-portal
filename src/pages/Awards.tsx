@@ -5,6 +5,7 @@ import { seasonAwardView } from "@/lib/league/seasonAwards";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { AwardRaceSection } from "@/components/public/AwardRaceSection";
 import { TeamAwardsSection } from "@/components/public/TeamAwardsSection";
+import "./awards.css";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
@@ -49,10 +50,11 @@ export default function Awards() {
     snapshot.seasons.find((s) => s.id === snapshot.selectedSeasonId),
   );
   return (
-    <div className="space-y-8">
+    <div className="awards-page space-y-8">
       <PageHeader
         title={`${seasonName} Awards`}
-        description="Track the current season's award races. Statistical candidates are computed from published, completed regular-season games; final winners are selected by league administrators."
+        className="awards-masthead"
+        description="Player honors, All-Star selections, and team races from the regular season."
       />
       {archive ? (
         <PublishedHonors honors={archive} />

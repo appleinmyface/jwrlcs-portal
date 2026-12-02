@@ -6,27 +6,9 @@ import type {
 
 export function swapWindowReason(
   season: AdminSeason,
-  team: SeasonTeam,
-  now = Date.now(),
 ): string | null {
-  const reached = (time: string | null | undefined) =>
-    time ? Date.parse(time) <= now : false;
-  if (reached(team.roster_locked_at)) return "This team’s lineup is locked.";
-  const beforeLock =
-    (season.status === "registration" || season.status === "active") &&
-    !!season.roster_lock_at &&
-    now <= Date.parse(season.roster_lock_at) &&
-    (!season.ends_at || now <= Date.parse(season.ends_at));
-  const offseason =
-    reached(season.offseason_starts_at) &&
-    !!season.offseason_ends_at &&
-    now <= Date.parse(season.offseason_ends_at);
-  if (
-    season.status === "archived" ||
-    season.status === "draft" ||
-    !(beforeLock || offseason)
-  )
-    return "The season roster window is closed.";
+  if (["draft", "completed", "archived"].includes(season.status))
+    return "Role swaps are available during registration, the regular season, playoffs, and offseason.";
   return null;
 }
 

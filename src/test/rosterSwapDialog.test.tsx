@@ -136,13 +136,13 @@ describe("Admin roster swap", () => {
     expect(save).toBeDisabled();
     expect(rpc).not.toHaveBeenCalled();
   });
-  it("shows a closed roster window before accepting player selections", () => {
-    show(teammates, { ...season, roster_lock_at: "2025-01-01T00:00:00Z" });
-    expect(
-      screen.getByText("The season roster window is closed."),
-    ).toBeVisible();
+  it.each(["active", "playoffs"] as const)("allows current teammates to swap after both locks during %s", (status) => {
+    show(teammates, { ...season, status, roster_lock_at: joined }, { ...team, roster_locked_at: joined });
+    expect(selectPlayers("Second")).toBeEnabled();
+  });
+  it("preserves closed season rosters", () => {
+    show(teammates, { ...season, status: "completed" });
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(rpc).not.toHaveBeenCalled();
   });
   it("retains the selection on a failed response and reports a replayed receipt", async () => {
     const onSaved = show();
