@@ -264,94 +264,9 @@ describe("playoffOutlook — clause soundness/completeness (Group B fixture)", (
   });
 });
 
-// ---------------------------------------------------------------------------
-// Dependent-match counterexample — AND/OR preservation.
-//
-// Six teams in Group A. The target team T (Alpha) is IDLE (no remaining
-// series) and tied with U (Bravo) on every criterion (2-2 series, 8-8 games,
-// identical goals); T has the worse group seed (seed 2 vs U's seed 1).
-// Two remaining matches: A (Charlie) vs X (Echo), and U (Bravo) vs Y (Foxtrot).
-// Charlie and Delta sit just behind T/U; Echo and Foxtrot are far behind.
-//
-// T finishes 2nd only when the two results are OPPOSITE: A wins AND U loses,
-// OR A loses AND U wins. When both win or both lose, the series-wins tie
-// between T and U stays level and the seed tiebreak puts U ahead (T 3rd).
-// When results differ, U's series-wins changes while T's stays fixed, so the
-// series-wins criterion breaks the tie — T is 2nd when U loses, 3rd when U
-// wins... but wait, T is idle so T's series wins never change. The
-// distinguishing factor is U's series record after its match: if U wins, U
-// goes 3-2 (ahead of T's 2-2); if U loses, U goes 2-3 (behind T's 2-2).
-// Meanwhile A's result only matters relative to T: if A wins, A goes 3-2
-// (ahead of T); if A loses, A stays 2-3 (behind T). So T is 2nd only when
-// exactly one of {A, U} is ahead of T — i.e. OPPOSITE results. Both ahead
-// (both win) → T is 3rd; neither ahead (both lose) → T is 2nd too? No:
-// both lose → A stays 2-3 (behind T) and U goes 2-3 (behind T) → T is 2nd.
-// Hmm, that's same-result. Let me reconsider: the real constraint is that T
-// is 2nd when exactly ONE team is ahead. Both-win → two ahead → T 3rd.
-// Both-lose → zero ahead → T 2nd. Opposite → one ahead → T 2nd. So T is 2nd
-// in both-lose AND opposite, 3rd only in both-win. That doesn't isolate AND.
-//
-// REVISED: To isolate the AND relationship, T must be 2nd ONLY on opposite
-// results. Set T's series record to 2-2 and U's to 2-2, but give T a BETTER
-// game differential than U. Then when both lose: U goes 2-3 (behind T on
-// series wins) and A goes 2-3 (behind T) → T is 2nd (zero ahead). When both
-// win: U goes 3-2 (ahead) and A goes 3-2 (ahead) → T is 3rd. When A wins &
-// U loses: A 3-2 ahead, U 2-3 behind → one ahead → T 2nd. When A loses & U
-// wins: A 2-3 behind, U 3-2 ahead → one ahead → T 2nd. So T 2nd in
-// both-lose + opposite = 32+8 = 40, not 32. Still not isolated.
-//
-// FINAL APPROACH: T 2nd requires A wins AND U loses (exactly). Make T's
-// series record 2-2, U's 2-2, A's 2-2, all tied on games. T seed 2, U seed
-// 1, A seed 3. Give T a game-differential edge over A but not enough to
-// overcome a series-win gap. When A wins (3-2) A jumps ahead of T (2-2) on
-// series wins. When U wins (3-2) U stays ahead of T on series wins. When
-// both lose: A 2-3 behind T, U 2-3 behind T → T 1st? No, Charlie is 3-1
-// ahead. T 2nd. When A wins & U loses: A 3-2 ahead, U 2-3 behind, T 2-2 →
-// T 2nd (one ahead: A). When A loses & U wins: A 2-3 behind, U 3-2 ahead →
-// T 3rd (U ahead, Charlie ahead = two ahead). When both win: A 3-2 & U 3-2
-// ahead → T 3rd. So T 2nd only when A wins AND U loses = 8 completions.
-// That isolates a single AND clause. But we want the OR-of-two-AND-clauses
-// structure. To get that, make T 2nd when (A wins AND U loses) OR (A loses
-// AND U wins) — opposite results — and 3rd otherwise. This needs T to be
-// 2nd when exactly one is ahead and 3rd when zero or two are ahead.
-// Zero ahead (both lose) → T should be 3rd, so someone must be ahead even
-// when both lose. Add a fifth team W that is always ahead of T. Then:
-// both lose → W ahead only → T 2nd (one ahead). Still not 3rd.
-//
-// The cleanest isolation: T 2nd iff exactly one of {A,U} wins. Make a
-// sixth team V always ahead of T (V is 3-1, idle). Then:
-//   both win  → V, A, U ahead → T 4th (three ahead)
-//   both lose → V ahead only → T 2nd (one ahead)
-//   A win U lose → V, A ahead → T 3rd (two ahead)
-//   A lose U win → V, U ahead → T 3rd (two ahead)
-// T 2nd only on both-lose (8 completions) — single clause, no OR.
-//
-// To force the OR-of-two-AND structure, T must be 2nd on BOTH opposite
-// branches but NOT on same-result branches. That requires T 2nd when
-// exactly one ahead, and 3rd when zero or two ahead. With V always ahead:
-//   both lose → V ahead (1) → T 2nd. NOT opposite. Fails.
-//
-// Remove V. T 2nd when exactly one ahead, 3rd when two ahead, 1st when zero:
-//   both lose → 0 ahead → T 1st. Not 2nd.
-// So T can't be 2nd on opposite-only with this structure. The OR-of-AND
-// structure arises naturally when T is 2nd on BOTH opposite branches AND
-// one same-result branch, but then it's not a clean counterexample.
-//
-// TRUE COUNTEREXAMPLE: T 2nd iff (A wins AND U loses) OR (A loses AND U
-// wins). This is the XOR. For T to be 2nd on XOR but 3rd on both-win and
-// 1st on both-lose (or vice versa), we need the "both lose" case to move T
-// to a DIFFERENT non-2nd position. Make T 1st when both lose (T's record
-// overtakes everyone) and 3rd when both win. Then T reachable = {1, 2, 3}
-// and the 2nd-place clauses are exactly the two opposite-result AND
-// clauses. Set T 2-2, U 2-2, A 2-2, all tied; T seed 1 (best), so when all
-// tied T is 1st. When A wins & U loses: A 3-2 ahead, U 2-3 behind → T 2nd.
-// When A loses & U wins: A 2-3 behind, U 3-2 ahead → T 2nd. When both win:
-// A 3-2 & U 3-2 ahead → T 3rd. When both lose: A 2-3 & U 2-3 behind, T 2-2
-// → T 1st. PERFECT. T 2nd iff opposite results = 32 completions, each
-// match shows all 8 outcomes among those 32, and both-win/both-lose must
-// be rejected. T seed 1, U seed 2, A seed 3.
-// ---------------------------------------------------------------------------
-
+// Idle Target takes second iff exactly one of Alpha and Bravo wins. The
+// hostile independent projections for the two remaining series admit all eight
+// scorelines separately but exclude half of the 64 joint outcomes.
 const DX = {
   t: "dx-t",
   u: "dx-u",
@@ -369,18 +284,15 @@ const dxNames: Record<string, string> = {
   [DX.z]: "Zulu",
 };
 
-// T, U, A all tied 2-2 series, 8-8 games, 40-40 goals. T seed 1, U seed 2,
-// A seed 3. Z is 3-1 (always ahead, idle). X and Y are 0-4 (far behind).
-// Remaining: A vs X, U vs Y. T is idle.
-// T 1st when both lose (T 2-2 best among T/U/A, Z 3-1 ahead → T 2nd? No, Z
-// is ahead so T can't be 1st). Remove Z. Then both-lose → T 1st. Good.
+// Separate the two rivals and bottom teams on game differential so future
+// goal totals cannot break their ties. This fixture isolates path logic.
 const dxStandings: GroupStanding[] = [
   mkStanding(DX.t, 1, 2, 2, 8, 8, 40, 40, "A"),
-  mkStanding(DX.u, 2, 2, 2, 8, 8, 40, 40, "A"),
+  mkStanding(DX.u, 2, 2, 2, 13, 8, 40, 40, "A"),
   mkStanding(DX.a, 3, 2, 2, 8, 8, 40, 40, "A"),
   mkStanding(DX.x, 4, 0, 4, 0, 16, 10, 50, "A"),
-  mkStanding(DX.y, 5, 0, 4, 0, 16, 10, 50, "A"),
-  mkStanding(DX.z, 6, 0, 4, 0, 16, 10, 50, "A"),
+  mkStanding(DX.y, 5, 0, 4, 0, 25, 10, 50, "A"),
+  mkStanding(DX.z, 6, 0, 4, 0, 35, 10, 50, "A"),
 ];
 
 const dxSeasonTeams: PubSeasonTeam[] = Object.values(DX).map((id, i) => ({

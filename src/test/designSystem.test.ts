@@ -222,9 +222,9 @@ describe("Per-game statistics", () => {
     const cards = buildPerfCards(stats, "perGame");
     expect(cards).toHaveLength(6);
     expect(cards[0].label).toBe("Score / Game");
-    expect(cards[0].value).toBe("226.0");
+    expect(cards[0].value).toBe("226.00");
     expect(cards[1].label).toBe("Goals / Game");
-    expect(cards[1].value).toBe("0.7");
+    expect(cards[1].value).toBe("0.71");
   });
 
   it("builds totals cards in totals mode", () => {
@@ -252,7 +252,7 @@ describe("Per-game statistics", () => {
       gamesPlayed: 7,
     };
     const pg = buildSeriesPerfSummary(seriesTotals, "perGame");
-    expect(pg).toContain("226.0 Score/G");
+    expect(pg).toContain("226.00 Score/G");
     expect(pg).toContain("25.0%");
     const tot = buildSeriesPerfSummary(seriesTotals, "totals");
     expect(tot).toContain("1,582 Score");

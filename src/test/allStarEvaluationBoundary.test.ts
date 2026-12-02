@@ -517,7 +517,7 @@ describe("All-Star boundary — more than twenty qualified players", () => {
             blue: { team: teams[ti], stats: bs },
             orange: { team: teams[oi], stats: os },
             matchId: `s${s + 1}p${p + 1}`,
-            winner: k % 2 === 0 ? "blue" : "orange",
+            winner: s % 2 === 0 ? "blue" : "orange",
           });
       }
     }

@@ -1,0 +1,3 @@
+Only reviewed final honors belong here. There is no Season 8 final record yet.
+
+After the league approves official awards, retain the complete versioned review export in the league's permanent records. Create one JSON record per season following `PublishedHonors` in `src/lib/league/publishedHonors.ts`: use the season UUID, rules version, approval timestamp, SHA-256 of the exact retained review file, award recipients (ID and name at finalization), ordered All-Stars, and captains. Empty recipient lists explicitly mean not awarded. Open a separate review for the record. The website reads the approved record without recalculating it from current standings, rosters or player names. A provisional CLI export is not a final record.

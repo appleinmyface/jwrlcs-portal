@@ -147,8 +147,8 @@ export function buildMvpFixture(opts: {
         round_name: null,
         bracket_side: null,
         bracket_position: null,
-        home_season_team_id: null,
-        away_season_team_id: null,
+        home_season_team_id: spec.blue.team,
+        away_season_team_id: spec.orange.team,
         home_source_match_id: null,
         away_source_match_id: null,
         home_source_outcome: null,
@@ -165,6 +165,21 @@ export function buildMvpFixture(opts: {
         notes: null,
       });
     }
+  }
+
+  for (const m of matches) {
+    const played = games.filter((g) => g.match_id === m.id);
+    const home = played.filter(
+      (g) => g.winner_season_team_id === m.home_season_team_id,
+    ).length;
+    m.home_series_wins = home;
+    m.away_series_wins = played.length - home;
+    m.winner_season_team_id =
+      home === m.away_series_wins
+        ? null
+        : home > m.away_series_wins
+          ? m.home_season_team_id
+          : m.away_season_team_id;
   }
 
   const seasons: PubSeason[] = [

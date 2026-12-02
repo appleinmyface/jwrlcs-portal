@@ -1,3 +1,4 @@
+import { isRegularSeasonMatch } from "./awardRaceHelpers";
 /**
  * Playoff clinching / elimination engine — pure functions, no network.
  *
@@ -37,7 +38,10 @@ import { buildCollapsedPaths } from "@/lib/league/playoffOutlookCollapse";
 
 /** Playoff qualification status for a single team. */
 export type PlayoffOutlook =
-  "clinched" | "eliminated" | "contention" | "unavailable";
+  | "clinched"
+  | "eliminated"
+  | "contention"
+  | "unavailable";
 
 /** One remaining series outcome, from a team's perspective. */
 export interface SeriesOutcome {
@@ -217,6 +221,7 @@ export interface TerminalNode {
   positions: Map<string, number>;
   /** Team ids whose position at this node is goal-tiebreak uncertain. */
   uncertain: Set<string>;
+  bounds?: Map<string, [number, number]>;
   /** matchId → the series outcome at this node. */
   outcomes: Map<string, SeriesOutcome>;
 }
@@ -266,11 +271,11 @@ function compareStatesDetailed(
   // 7. Original group seed (lower seed number = higher rank)
   const aSeed = a.groupSeed ?? Number.MAX_SAFE_INTEGER;
   const bSeed = b.groupSeed ?? Number.MAX_SAFE_INTEGER;
-  if (aSeed !== bSeed) return { cmp: aSeed - bSeed, goalDecided: false };
+  if (aSeed !== bSeed) return { cmp: aSeed - bSeed, goalDecided: true };
 
   // 8. Stable season-team id fallback
-  if (a.seasonTeamId < b.seasonTeamId) return { cmp: -1, goalDecided: false };
-  if (a.seasonTeamId > b.seasonTeamId) return { cmp: 1, goalDecided: false };
+  if (a.seasonTeamId < b.seasonTeamId) return { cmp: -1, goalDecided: true };
+  if (a.seasonTeamId > b.seasonTeamId) return { cmp: 1, goalDecided: true };
   return { cmp: 0, goalDecided: false };
 }
 
@@ -313,9 +318,12 @@ function positionsAtNode(
   const ids = [...states.keys()];
   const positions = new Map<string, number>();
   const uncertain = new Set<string>();
+  const bounds = new Map<string, [number, number]>();
   for (const id of ids) {
     const target = states.get(id)!;
-    let ahead = 0;
+    let ahead = 0,
+      definitelyAhead = 0,
+      possiblyAhead = 0;
     for (const otherId of ids) {
       if (otherId === id) continue;
       const { cmp, goalDecided } = compareStatesDetailed(
@@ -323,23 +331,19 @@ function positionsAtNode(
         target,
       );
       if (cmp < 0) ahead++;
-      // A non-zero goal-decided comparison means the relative order of these
-      // two teams was set by goal differential or goals scored. If EITHER
-      // team still has remaining matches, future goal totals could change
-      // that ordering — mark both teams' positions uncertain.
-      if (
-        cmp !== 0 &&
+      const mayFlip =
         goalDecided &&
         (teamsWithRemainingMatches.has(id) ||
-          teamsWithRemainingMatches.has(otherId))
-      ) {
-        uncertain.add(id);
-        uncertain.add(otherId);
-      }
+          teamsWithRemainingMatches.has(otherId));
+      if (mayFlip) uncertain.add(id);
+      if (!mayFlip && cmp < 0) definitelyAhead++;
+      if (mayFlip || cmp < 0) possiblyAhead++;
     }
+    if (uncertain.has(id))
+      bounds.set(id, [definitelyAhead + 1, possiblyAhead + 1]);
     positions.set(id, ahead + 1);
   }
-  return { positions, uncertain, outcomes };
+  return { positions, uncertain, outcomes, bounds };
 }
 
 function enumerate(
@@ -458,8 +462,19 @@ function remainingMatchesForGroup(
 ): RemainingMatch[] {
   const out: RemainingMatch[] = [];
   for (const m of matches) {
-    if ((m.status ?? "").toLowerCase() === "completed") continue;
-    if (m.phase && m.phase.toLowerCase() === "playoff") continue;
+    if (
+      [
+        "completed",
+        "cancelled",
+        "canceled",
+        "void",
+        "overturned",
+        "invalidated",
+      ].includes((m.status ?? "").toLowerCase())
+    )
+      continue;
+    if (m.publication_state !== "published") continue;
+    if (!isRegularSeasonMatch(m)) continue;
     const home = m.home_season_team_id;
     const away = m.away_season_team_id;
     if (!home || !away) continue;
@@ -489,6 +504,7 @@ export function computeGroupOutlook(
   allMatches: PubMatch[],
   indexes: SnapshotIndexes,
   qualifyCount: number = 4,
+  includePaths = true,
 ): GroupOutlookResult {
   const teamIds = new Set(standings.map((s) => s.season_team_id));
 
@@ -510,18 +526,56 @@ export function computeGroupOutlook(
     teamsWithRemainingMatches.add(m.awayId);
   }
 
+  // An official series result settles games won/lost, not its missing goal
+  // differential. The same uncertainty rules apply if a past scoreboard is missing.
+  const missingGoalTeams = new Set<string>();
+  for (const m of allMatches) {
+    if (
+      m.group_code !== groupCode ||
+      m.status !== "completed" ||
+      m.publication_state !== "published" ||
+      !isRegularSeasonMatch(m)
+    )
+      continue;
+    const games = (indexes.gamesByMatchId.get(m.id) ?? []).filter(
+      (g) => g.status === "completed" && g.publication_state === "published",
+    );
+    const expected =
+      m.home_series_wins != null && m.away_series_wins != null
+        ? m.home_series_wins + m.away_series_wins
+        : null;
+    if (
+      !games.length ||
+      (expected != null && games.length !== expected) ||
+      games.some((g) => g.blue_score == null || g.orange_score == null)
+    ) {
+      for (const id of [m.home_season_team_id, m.away_season_team_id])
+        if (id) {
+          teamsWithRemainingMatches.add(id);
+          missingGoalTeams.add(id);
+        }
+    }
+  }
   const nodes: TerminalNode[] = [];
   const counter = { count: 0 };
   const initialOutcomes = new Map<string, SeriesOutcome>();
-  const completed = enumerate(
-    remaining,
-    0,
-    states,
-    nodes,
-    counter,
-    teamsWithRemainingMatches,
-    initialOutcomes,
+  // Early-season trees can be much larger than the budget; do not allocate
+  // hundreds of thousands of terminal maps just to report unavailability.
+  const size = remaining.reduce(
+    (n, m) => n * 2 * (Math.floor(m.bestOf / 2) + 1),
+    1,
   );
+  const completed =
+    size <= MAX_TERMINAL_NODES &&
+    enumerate(
+      remaining,
+      0,
+      states,
+      nodes,
+      counter,
+      teamsWithRemainingMatches,
+      initialOutcomes,
+    );
 
   // Derive per-team reachable positions / bounds from the terminal nodes.
   const best = new Map<string, number>();
@@ -540,14 +594,15 @@ export function computeGroupOutlook(
     for (const [id, pos] of node.positions) {
       const b = best.get(id);
       const w = worst.get(id);
-      if (b == null || pos < b) best.set(id, pos);
-      if (w == null || pos > w) worst.set(id, pos);
+      const [lo, hi] = node.bounds?.get(id) ?? [pos, pos];
+      if (b == null || lo < b) best.set(id, lo);
+      if (w == null || hi > w) worst.set(id, hi);
       reachable.get(id)?.add(pos);
       if (node.uncertain.has(id)) uncertainTeams.add(id);
       // Record one representative path per (team, position). Later nodes
       // overwrite, but any representative is sufficient for explanation.
       const teamPaths = pathsByTeam.get(id);
-      if (teamPaths && !teamPaths.has(pos)) {
+      if (includePaths && teamPaths && !teamPaths.has(pos)) {
         teamPaths.set(pos, [...node.outcomes.values()]);
       }
     }
@@ -555,8 +610,8 @@ export function computeGroupOutlook(
 
   const teams: TeamOutlook[] = standings.map((s) => {
     const id = s.season_team_id;
-    const bestFinish = best.get(id) ?? null;
-    const worstFinish = worst.get(id) ?? null;
+    const bestFinish = completed ? (best.get(id) ?? null) : null;
+    const worstFinish = completed ? (worst.get(id) ?? null) : null;
     const posSet = reachable.get(id);
     const isUncertain = uncertainTeams.has(id);
     // Exact reachable positions are published only when enumeration completed
@@ -568,7 +623,9 @@ export function computeGroupOutlook(
     const positionUncertainty = !completed
       ? "Too many remaining scenarios to evaluate every outcome."
       : isUncertain
-        ? "Final position may depend on goal-based tiebreakers in remaining games."
+        ? missingGoalTeams.size
+          ? "Final position depends on goal totals that are not yet confirmed."
+          : "Final position may depend on goal-based tiebreakers in remaining games."
         : null;
     const positionLocked =
       reachablePositions != null &&
@@ -579,7 +636,11 @@ export function computeGroupOutlook(
     // when exact positions are unavailable (uncertainty / computation limit).
     const teamPaths = pathsByTeam.get(id);
     const positionPaths: PositionPath[] | null =
-      completed && !isUncertain && reachablePositions && teamPaths
+      completed &&
+      !isUncertain &&
+      includePaths &&
+      reachablePositions &&
+      teamPaths
         ? reachablePositions.map((pos) => ({
             position: pos,
             outcomes: teamPaths.get(pos) ?? [],
@@ -587,14 +648,16 @@ export function computeGroupOutlook(
         : null;
     // Collapsed, relevance-filtered paths: only matches that are necessary
     // for each finish. Null when exact positions are unavailable.
-    const collapsedPaths = buildCollapsedPaths(
-      id,
-      reachablePositions,
-      nodes,
-      remaining,
-      completed,
-      isUncertain,
-    );
+    const collapsedPaths = includePaths
+      ? buildCollapsedPaths(
+          id,
+          reachablePositions,
+          nodes,
+          remaining,
+          completed,
+          isUncertain,
+        )
+      : null;
     const opponents: string[] = [];
     for (const m of remaining) {
       if (m.homeId === id) opponents.push(m.awayId);

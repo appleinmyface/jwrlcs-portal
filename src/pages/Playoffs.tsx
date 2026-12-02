@@ -1,130 +1,133 @@
-/**
- * Playoffs — public double-elimination playoff bracket page at /playoffs.
- *
- * Displays the eight-team double-elimination bracket (Upper Bracket, Lower
- * Bracket, Grand Finals). Before any official playoff matches exist, shows a
- * clearly labeled "Projected Playoff Bracket" built read-only from
- * get_group_standings — only the four Upper Quarterfinals are filled from
- * current seeds; all later nodes remain source placeholders. Once official
- * published playoff matches exist, shows the "Official Playoff Bracket" using
- * public.matches as the authoritative source. A completed Grand Final (or
- * bracket reset) shows a champion panel.
- *
- * Playoff data is supplemental: a failure never blanks the rest of the page.
- */
-import { Link } from "react-router-dom";
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { usePlayoffs } from "@/lib/usePlayoffs";
 import { resolveBracket } from "@/lib/league/playoffSelectors";
+import { seasonReadiness } from "@/lib/league/seasonReadiness";
+import { teamNameForSeasonTeam } from "@/lib/league/matchAndDisplay";
 import { PlayoffBracket } from "@/components/public/playoffs/PlayoffBracket";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import LoadingSkeleton from "@/components/common/LoadingSkeleton";
 import ErrorState from "@/components/common/ErrorState";
-import { Swords, ListOrdered } from "lucide-react";
 
 export default function Playoffs() {
-  const { snapshot, indexes, usingCsv } = usePublicSnapshot();
+  const {
+    snapshot,
+    indexes,
+    usingCsv,
+    isLoading: snapshotLoading,
+    isError,
+    error,
+  } = usePublicSnapshot();
   const seasonId = snapshot?.selectedSeasonId ?? null;
-  const { standings, matches, isLoading, isStandingsError, standingsError } =
+  const { standings, matches, isLoading, matchesError, standingsError } =
     usePlayoffs(seasonId);
-
-  const bracket = useMemo(
-    () => (standings ? resolveBracket(matches, standings) : null),
-    [standings, matches],
+  const preview = useMemo(
+    () =>
+      snapshot && indexes && !matches.length && !matchesError
+        ? seasonReadiness(snapshot, indexes, standingsError ? null : standings)
+        : null,
+    [
+      snapshot,
+      indexes,
+      matches.length,
+      matchesError,
+      standingsError,
+      standings,
+    ],
   );
-
-  const seasonName = snapshot?.seasons.find((s) => s.id === seasonId)?.name;
-
+  const bracket = useMemo(
+    () => resolveBracket(matches, preview?.lockedStandings ?? null),
+    [matches, preview],
+  );
   if (usingCsv)
     return (
-      <div>
-        <PageHeader title="Playoffs" />
-        <EmptyState
-          title="Playoffs"
-          message="Live data will appear once the database is connected."
-        />
-      </div>
+      <EmptyState
+        title="Playoffs"
+        message="Live playoff data is unavailable."
+      />
     );
-  if (isLoading) return <LoadingSkeleton rows={6} />;
-  if (isStandingsError)
+  if (snapshotLoading || isLoading) return <LoadingSkeleton rows={6} />;
+  if (isError || matchesError)
     return (
-      <ErrorState message={standingsError ?? "Unable to load playoff data."} />
+      <ErrorState
+        message={matchesError ?? error ?? "Unable to load the playoff bracket."}
+      />
     );
-  if (!standings || !indexes || !bracket)
+  if (!snapshot || !indexes)
     return <EmptyState title="No playoff data available." />;
-
-  const isOfficial = bracket.isOfficial;
-
+  const seasonName = snapshot.seasons.find((s) => s.id === seasonId)?.name;
   return (
     <div>
       <PageHeader
         title={`${seasonName ?? "Season"} Playoffs`}
-        description="Eight-team double-elimination bracket · Upper Bracket · Lower Bracket · Grand Finals"
+        description="Eight teams · Double elimination"
         actions={
-          <Link
-            to="/standings"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card-2 px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:border-primary/40"
-          >
-            <ListOrdered className="h-4 w-4" /> Group Standings
+          <Link className="text-primary underline" to="/standings">
+            Group standings
           </Link>
         }
       />
-
-      {/* Format explanation */}
-      <div className="mb-5 rounded-lg border border-border bg-card-grad card-edge px-4 py-3">
-        <ul className="space-y-1 text-xs text-muted">
-          <li>• First loss sends a team to the Lower Bracket.</li>
-          <li>• Second loss eliminates the team.</li>
-          <li>
-            • The Lower Bracket champion must defeat the undefeated Upper
-            Bracket champion twice.
-          </li>
-        </ul>
-      </div>
-
-      {/* Status banner */}
-      <div
-        className={
-          "mb-5 flex items-center gap-2 rounded-lg border px-4 py-3 " +
-          (isOfficial
-            ? "border-success/30 bg-success/10 text-success"
-            : "border-warning/30 bg-warning/10 text-warning")
-        }
+      <section
+        aria-label="Bracket status"
+        className="mb-4 space-y-2 rounded-lg border border-border bg-card-grad px-4 py-3"
       >
-        <Swords className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <p className="text-sm font-semibold">
-          {isOfficial
+        <h2 className="text-display text-xl font-bold">
+          {bracket.isOfficial
             ? "Official Playoff Bracket"
             : "Projected Playoff Bracket"}
-        </p>
-        {!isOfficial && (
-          <p className="ml-auto hidden text-xs sm:block">
-            Projected from current group standings. Seeds may change until the
-            official bracket is generated.
-          </p>
-        )}
-      </div>
-
-      {!isOfficial &&
-      standings.group_a.length === 0 &&
-      standings.group_b.length === 0 ? (
-        <EmptyState
-          title="The playoff bracket will be determined after the group stage"
-          message="Seeding and matchups will appear here once the regular season concludes and the official bracket is generated."
-        />
-      ) : (
-        <>
-          {!isOfficial && (
-            <p className="mb-4 text-xs text-muted sm:hidden">
-              Projected from current group standings. Seeds may change until the
-              official bracket is generated.
+        </h2>
+        {bracket.isOfficial ? (
+          <p>Matchups and results are from the published playoff schedule.</p>
+        ) : (
+          <>
+            <p>
+              Quarterfinals show teams whose group seeds are locked. Unsettled
+              places stay TBD until results settle them. The official bracket
+              has not been published.
             </p>
-          )}
-          <PlayoffBracket bracket={bracket} indexes={indexes} />
-        </>
-      )}
+            {standingsError && (
+              <p role="status">
+                Group standings unavailable. Projected seeds cannot be verified.
+              </p>
+            )}
+            {preview && (
+              <p>
+                {preview.completed.length} of {preview.matches.length} published
+                group series complete.
+              </p>
+            )}
+            {!!preview?.remaining.length && (
+              <details open={preview.remaining.length <= 3}>
+                <summary className="cursor-pointer text-primary">
+                  Remaining group series ({preview.remaining.length})
+                </summary>
+                <ul className="space-y-1 pl-4">
+                  {preview.remaining.map((m) => (
+                    <li key={m.id}>
+                      <Link className="underline" to={`/matches/${m.id}`}>
+                        {teamNameForSeasonTeam(m.home_season_team_id, indexes)}{" "}
+                        vs{" "}
+                        {teamNameForSeasonTeam(m.away_season_team_id, indexes)}
+                      </Link>{" "}
+                      ·{" "}
+                      {m.scheduled_at
+                        ? new Date(m.scheduled_at).toLocaleString()
+                        : "Start time not published"}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
+        )}
+      </section>
+      <p className="mb-4 text-sm text-secondary">
+        A first loss moves a team to the lower bracket. A second loss eliminates
+        it. The lower-bracket finalist must beat the undefeated finalist twice.
+      </p>
+      <PlayoffBracket bracket={bracket} indexes={indexes} />
     </div>
   );
 }

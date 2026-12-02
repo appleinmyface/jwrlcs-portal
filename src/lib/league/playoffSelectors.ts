@@ -118,10 +118,10 @@ function buildSlot(
   };
 
   // For seed sources, attach the seed label to the participant + slot.
-  if (n.home.type === "seed" && slot.home.kind === "team") {
+  if (n.home.type === "seed") {
     slot.homeSeedLabel = seedLabelFor(n.home.group, n.home.rank);
   }
-  if (n.away.type === "seed" && slot.away.kind === "team") {
+  if (n.away.type === "seed") {
     slot.awaySeedLabel = seedLabelFor(n.away.group, n.away.rank);
   }
 
@@ -145,6 +145,8 @@ export function resolveBracket(
   standings: GroupStandingsResponse | null,
 ): ResolvedBracket {
   const isOfficial = matches.length > 0;
+  // The published bracket owns every official slot, including empty slots.
+  if (isOfficial) standings = null;
 
   // Index official matches by bracket_side + round_number + bracket_position.
   const officialByKey = new Map<string, PlayoffMatchRow>();

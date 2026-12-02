@@ -11,6 +11,7 @@
  */
 
 export interface PubSeason {
+  roster_lock_at?: string | null;
   id: string;
   name: string;
   season_number: number | null;
@@ -37,6 +38,7 @@ export interface PubSeasonTeam {
 }
 
 export interface PubPlayer {
+  updated_at?: string | null;
   id: string;
   display_name: string;
   slug: string | null;
@@ -57,6 +59,7 @@ export interface PubAccount {
 }
 
 export interface PubMembership {
+  updated_at?: string | null;
   id: string;
   season_id: string;
   season_team_id: string;

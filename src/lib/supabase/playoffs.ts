@@ -11,7 +11,7 @@
  * error is surfaced as an error and never silently converted to an empty
  * success list.
  */
-import type { AdminMatch } from "./schedule";
+
 import { getSupabaseClient } from "./client";
 import { isSupabaseConfigured } from "./config";
 import type {
@@ -156,32 +156,4 @@ export function friendlyBracketError(message: string): string {
   )
     return "A verified administrator is required.";
   return message;
-}
-
-/**
- * Count non-cancelled group-stage matches that are not yet completed.
- * Used by the admin readiness checklist (informational; the RPC is
- * authoritative). Returns -1 on query error so callers can distinguish
- * failure from a valid zero.
- */
-export async function countIncompleteGroupMatches(
-  seasonId: string,
-): Promise<{ count: number; error: string | null }> {
-  if (!isSupabaseConfigured)
-    return { count: -1, error: "Database is not configured." };
-  const supabase = getSupabaseClient();
-  if (!supabase) return { count: -1, error: "Database is not configured." };
-
-  const { data, error } = await supabase
-    .from("matches")
-    .select("id, status")
-    .eq("season_id", seasonId)
-    .eq("phase", "group")
-    .neq("status", "cancelled");
-  if (error) return { count: -1, error: error.message };
-  const rows = (data ?? []) as Pick<AdminMatch, "id" | "status">[];
-  const incomplete = rows.filter(
-    (r) => (r.status ?? "").toLowerCase() !== "completed",
-  ).length;
-  return { count: incomplete, error: null };
 }
