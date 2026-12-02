@@ -112,7 +112,7 @@ export function buildPerfCards(
  * A compact one-line performance summary for a series, following the
  * selected display mode. Used inside Recent Series rows.
  *
- * Per Game: "226.0 Score/G · 0.7 G/G · 0.1 A/G · 0.4 Sv/G · 2.9 Sh/G · 25.0%"
+ * Per Game: "226.00 Score/G · 0.71 G/G · 0.14 A/G · 0.43 Sv/G · 2.86 Sh/G · 25.0%"
  * Totals:   "1,582 Score · 5 G · 1 A · 3 Sv · 20 Sh · 25.0%"
  */
 export function buildSeriesPerfSummary(

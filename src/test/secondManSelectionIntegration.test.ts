@@ -66,6 +66,36 @@ describe("second man selection — integration with real MVP evaluator", () => {
 });
 
 describe("second man selection — sufficient race (≥ 3 nominees)", () => {
+  it("tests the three-nominee minimum before the playoff winner filter", () => {
+    const outlooks = new Map<string, PlayoffOutlook>([
+      [ST1, "eliminated"],
+      [ST2, "eliminated"],
+      [ST3, "clinched"],
+    ]);
+    const { mvpResult, teamIdResolver, rosters } =
+      buildThreeTeamEvaluation(outlooks);
+    const result = selectSecondMan({
+      mvpResult,
+      teamIdResolver,
+      rosters,
+      outlookByTeam: outlooks,
+    });
+    expect(result.nomineeCount).toBe(3);
+    expect(result.nominees).toHaveLength(1);
+    expect(result.selection).toMatchObject({
+      kind: "selected",
+      playerId: "r2b",
+    });
+    outlooks.set(ST3, "eliminated");
+    expect(
+      selectSecondMan({
+        mvpResult,
+        teamIdResolver,
+        rosters,
+        outlookByTeam: outlooks,
+      }).selection.kind,
+    ).toBe("noEligible");
+  });
   it("three teams each nominate one representative; highest MVP wins", () => {
     const outlooks = new Map<string, PlayoffOutlook>([
       [ST1, "clinched"],

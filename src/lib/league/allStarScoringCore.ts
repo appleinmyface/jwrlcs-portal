@@ -100,6 +100,7 @@ export interface AllStarComponentScore {
 
 /** Full candidate result. */
 export interface AllStarCandidateResult {
+  consistency?: ConsistencyOutput;
   playerId: string;
   components: AllStarComponentScore[];
   /** Sum of weighted contributions (0–100). */
@@ -116,7 +117,8 @@ export interface AllStarScoringResult {
 }
 
 export type AllStarScoringOutput =
-  AllStarScoringResult | { kind: "unavailable"; reason: string };
+  | AllStarScoringResult
+  | { kind: "unavailable"; reason: string };
 
 /* ── weights ─────────────────────────────────────────────────────────────── */
 
@@ -363,6 +365,7 @@ export function computeAllStarScores(
     return {
       playerId: c.playerId,
       components,
+      consistency,
       allStarScore,
       rank: null,
     };

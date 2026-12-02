@@ -256,7 +256,7 @@ function QualificationDisclosure() {
 
 /* ── additional season awards (informational, accordion rows) ── */
 
-function AdditionalAwards() {
+export function AdditionalAwards() {
   return (
     <section
       aria-labelledby="additional-awards-title"

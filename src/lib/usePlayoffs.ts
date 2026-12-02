@@ -61,11 +61,14 @@ export function usePlayoffs(seasonId: string | null): PlayoffsData {
   return {
     standings: standingsQuery.data?.standings ?? null,
     matches: matchesQuery.data?.matches ?? [],
-    standingsError: standingsQuery.data?.error ?? null,
-    matchesError: matchesQuery.data?.error ?? null,
+    standingsError:
+      standingsQuery.error?.message ?? standingsQuery.data?.error ?? null,
+    matchesError:
+      matchesQuery.error?.message ?? matchesQuery.data?.error ?? null,
     isLoading: standingsQuery.isLoading || matchesQuery.isLoading,
     isStandingsError:
-      !!standingsQuery.data?.error && !standingsQuery.data?.standings,
+      standingsQuery.isError ||
+      (!!standingsQuery.data?.error && !standingsQuery.data?.standings),
     invalidate,
   };
 }
@@ -103,7 +106,9 @@ export function useGenerateBracket(): GenerateBracketState {
   const invalidateAdjacent = useInvalidatePlayoffAdjacent();
   const mutation = useMutation({
     mutationFn: (seasonId: string) => generatePlayoffBracket(seasonId),
-    onSuccess: () => invalidateAdjacent(),
+    onSuccess: (res) => {
+      if (res.result && !res.error) invalidateAdjacent();
+    },
   });
 
   const generate = async (seasonId: string) => {

@@ -27,6 +27,12 @@ const EXCLUDED_PHASES = new Set([
 
 /** Is this match a regular-season match (per the authoritative phase field)? */
 export function isRegularSeasonMatch(m: PubMatch): boolean {
+  if (
+    ["cancelled", "canceled", "void", "overturned", "invalidated"].includes(
+      (m.status ?? "").toLowerCase(),
+    )
+  )
+    return false;
   const phase = (m.phase ?? "").trim().toLowerCase();
   if (!phase) return true; // existing convention: non-playoff = regular
   return !EXCLUDED_PHASES.has(phase);
@@ -51,7 +57,13 @@ export function collectEligibleGames(
   for (const g of snap.games) {
     if (!isCompletedGame(g)) continue;
     const m = indexes.matchesById.get(g.match_id);
-    if (!m || !isRegularSeasonMatch(m)) continue;
+    if (
+      !m ||
+      !isRegularSeasonMatch(m) ||
+      m.publication_state !== "published" ||
+      g.publication_state !== "published"
+    )
+      continue;
     out.set(g.id, g);
   }
   return out;

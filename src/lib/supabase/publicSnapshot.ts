@@ -29,6 +29,7 @@
  * A query error is surfaced (never silently converted to an empty success
  * list). A successful query returning zero rows is a valid empty result.
  */
+import { loadSeasonStats } from "./loadSeasonStats";
 import { getSupabaseClient } from "./client";
 import { isSupabaseConfigured } from "./config";
 import type {
@@ -42,7 +43,6 @@ import type {
   PubMembership,
   PubMatch,
   PubGame,
-  PubStat,
   PubTransaction,
 } from "./publicSnapshotTypes";
 
@@ -76,7 +76,7 @@ export async function loadPublicSnapshot(
     // 1. Published seasons.
     const { data: sData, error: sErr } = await supabase
       .from("seasons")
-      .select("id, name, season_number, status")
+      .select("id, name, season_number, status, roster_lock_at")
       .eq("publication_state", "published")
       .order("season_number", { ascending: false, nullsFirst: false });
     if (sErr) return { snapshot: null, error: sErr.message, usingCsv: false };
@@ -103,7 +103,7 @@ export async function loadPublicSnapshot(
       supabase
         .from("players")
         .select(
-          "id, display_name, slug, discord_username, official_jwrl_rating, country_code",
+          "id, display_name, slug, discord_username, official_jwrl_rating, country_code, updated_at",
         )
         .eq("is_active", true)
         .eq("publication_state", "published")
@@ -130,7 +130,7 @@ export async function loadPublicSnapshot(
       supabase
         .from("roster_memberships")
         .select(
-          "id, season_id, season_team_id, player_id, membership_role, membership_status, is_captain, joined_at, ended_at",
+          "id, season_id, season_team_id, player_id, membership_role, membership_status, is_captain, joined_at, ended_at, updated_at",
         )
         .eq("season_id", selectedSeasonId)
         .eq("publication_state", "published"),
@@ -191,47 +191,10 @@ export async function loadPublicSnapshot(
       }
     }
 
-    // 7. player_game_statistics whose game_id belongs to those games.
-    //    The demolitions columns are added by migration 004 and are nullable;
-    //    they are selected defensively so a not-yet-migrated or column-less
-    //    project (0 rows for the column) does not break the public snapshot.
-    //    A read error for those columns is non-fatal — the core five-stat
-    //    snapshot is already complete; demolitions are an optional aggregate.
-    const gameIds = games.map((g) => g.id);
-    let stats: PubStat[] = [];
-    if (gameIds.length > 0) {
-      const { data: statData, error: statErr } = await supabase
-        .from("player_game_statistics")
-        .select(
-          "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp, demolitions_inflicted, demolitions_taken, demolitions_inflicted_source, demolitions_taken_source",
-        )
-        .in("game_id", gameIds);
-      if (statErr) {
-        // If the error is specifically a missing demolition/provenance column
-        // (42703), retry with the five-stat-only select so a not-yet-migrated
-        // project still loads. Any other error fails the snapshot as before.
-        const msg = statErr.message ?? "";
-        if (
-          /demolitions_inflicted|demolitions_taken|result_source|42703/i.test(
-            msg,
-          )
-        ) {
-          const { data: statData2, error: statErr2 } = await supabase
-            .from("player_game_statistics")
-            .select(
-              "id, game_id, player_id, season_team_id, score, goals, assists, saves, shots, is_mvp",
-            )
-            .in("game_id", gameIds);
-          if (statErr2)
-            return { snapshot: null, error: statErr2.message, usingCsv: false };
-          stats = (statData2 ?? []) as PubStat[];
-        } else {
-          return { snapshot: null, error: statErr.message, usingCsv: false };
-        }
-      } else {
-        stats = (statData ?? []) as PubStat[];
-      }
-    }
+    const stats = await loadSeasonStats(
+      supabase,
+      games.map((g) => g.id),
+    );
 
     // Required core snapshot is complete. Build it now so an optional
     // supplemental-query failure can never blank the public portal.
@@ -276,7 +239,7 @@ export async function loadPublicSnapshot(
     //    (season_teams.id values, NOT global team ids), publication_state,
     //    summary, details. A signing has from_season_team_id = null and must
     //    NOT be discarded. A failure here must not break the core snapshot —
-    //    transactions are display-only.
+    //    roster swap receipts also supply the previous revision for award history.
     const { data: tData, error: tErr } = await supabase
       .from("transactions")
       .select(
@@ -337,7 +300,7 @@ export async function loadPublicSnapshotForSeasons(): Promise<{
   if (!supabase) return { seasons: [], error: null };
   const { data, error } = await supabase
     .from("seasons")
-    .select("id, name, season_number, status")
+    .select("id, name, season_number, status, roster_lock_at")
     .eq("publication_state", "published")
     .order("season_number", { ascending: false, nullsFirst: false });
   if (error) return { seasons: [], error: error.message };

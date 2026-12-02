@@ -1,38 +1,7 @@
-/**
- * Awards — dedicated public page for the current season's award races.
- *
- * This is the new home for the awards experience that previously lived as a
- * tab on the Stats page. It mounts the REAL `AwardRaceSection` (which runs
- * the real `computePlayerAwardMetrics` + `computeAwardRaces` selectors) so
- * every scoring, eligibility, and selection behavior is identical to the
- * prior Stats-tab experience — only the destination changes.
- *
- * Layout hierarchy (per the migration spec):
- *  1. Page title naming the selected season ("Season 8 Awards") + a short
- *     explanation that these are current-season award races.
- *  2. Featured Regular Season MVP section (full-width).
- *  3. Existing All-Star selections (two group panels).
- *  4. Other individual award races in a consistent grid.
- *  5. Existing team award races (informational here; no fabricated rankings).
- *
- * The page uses the shared public content container, sidebar offset, and
- * gutters via the global Layout shell. Content is centered within the
- * available page area and uses the available width (one column on narrow
- * screens, balanced grid on larger screens). All scoring/eligibility
- * explanations remain available through expandable disclosures inside
- * `AwardRaceSection` so they do not overwhelm the main page.
- *
- * Season context: the page reads the globally selected season via
- * `usePublicSnapshot`, exactly like Stats — changing the season selector
- * updates the awards through the existing season context. Direct loading,
- * refreshing, and browser back/forward navigation work because this is a
- * real route.
- *
- * Pure presentation migration — no scoring, eligibility, or selection logic
- * is duplicated or changed here. The Stats 10-game featured-leaderboard
- * requirement and the substitute award's separate two-game minimum are
- * preserved (they live in the selectors, untouched).
- */
+import { readPublishedHonors } from "@/lib/league/publishedHonors";
+import { PublishedHonors } from "@/components/public/PublishedHonors";
+import { SeasonAwardBoard } from "@/components/public/SeasonAwardBoard";
+import { seasonAwardView } from "@/lib/league/seasonAwards";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { AwardRaceSection } from "@/components/public/AwardRaceSection";
 import { TeamAwardsSection } from "@/components/public/TeamAwardsSection";
@@ -75,13 +44,32 @@ export default function Awards() {
   if (!snapshot || !indexes)
     return <EmptyState title="No award races available." />;
 
+  const archive = readPublishedHonors(snapshot.selectedSeasonId);
+  const view = seasonAwardView(
+    snapshot.seasons.find((s) => s.id === snapshot.selectedSeasonId),
+  );
   return (
     <div className="space-y-8">
       <PageHeader
         title={`${seasonName} Awards`}
         description="Track the current season's award races. Statistical candidates are computed from published, completed regular-season games; final winners are selected by league administrators."
       />
-      <AwardRaceSection snapshot={snapshot} indexes={indexes} />
+      {archive ? (
+        <PublishedHonors honors={archive} />
+      ) : view === "projections" ? (
+        <SeasonAwardBoard
+          key={snapshot.selectedSeasonId}
+          snapshot={snapshot}
+          indexes={indexes}
+        />
+      ) : view === "closed" ? (
+        <EmptyState
+          title="Award projections closed"
+          message="No finalized individual award record is available here for this season."
+        />
+      ) : (
+        <AwardRaceSection snapshot={snapshot} indexes={indexes} />
+      )}
       <TeamAwardsSection snapshot={snapshot} indexes={indexes} />
     </div>
   );

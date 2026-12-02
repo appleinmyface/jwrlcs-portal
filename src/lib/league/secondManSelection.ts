@@ -76,7 +76,9 @@ export interface SecondManNoNominee {
 }
 
 export type NominationResult =
-  SecondManNomination | SecondManUnresolvedNomination | SecondManNoNominee;
+  | SecondManNomination
+  | SecondManUnresolvedNomination
+  | SecondManNoNominee;
 
 export type SecondManSelection =
   | { kind: "selected"; playerId: string; mvpScore: number }
@@ -105,14 +107,12 @@ export interface SelectSecondManInput {
   teamIdResolver: (playerId: string) => string | null;
 }
 
-const APPROX = 1e-12;
-
 function resolvePlayoff(
   teamId: string,
   outlookByTeam: Map<string, PlayoffOutlook>,
 ): SecondManPlayoffEligibility {
   const outlook = outlookByTeam.get(teamId);
-  if (outlook === undefined) {
+  if (outlook === undefined || outlook === "unavailable") {
     return {
       status: "unavailable",
       projectionEligible: false,
@@ -229,6 +229,22 @@ export function selectSecondMan(
     }
 
     const remaining = exclusion.remaining;
+    if (
+      remaining.some(
+        (s) =>
+          mvpByPlayer.has(s.playerId) &&
+          (s.seasonTeamId !== seasonTeamId ||
+            teamIdResolver(s.playerId) !== seasonTeamId),
+      )
+    ) {
+      nominations.push({
+        kind: "unresolved",
+        seasonTeamId,
+        reason:
+          "The player's scoring team does not match the verified starter roster.",
+      });
+      continue;
+    }
 
     // Filter to statistically eligible (present in MVP qualified ranking).
     const eligible = remaining
@@ -270,7 +286,7 @@ export function selectSecondMan(
     // Two eligible candidates — compare full-precision MVP scores.
     const [a, b] = eligible;
     const diff = a.mvp.score - b.mvp.score;
-    if (Math.abs(diff) < APPROX) {
+    if (diff === 0) {
       // Exact MVP-score tie → unresolved.
       nominations.push({
         kind: "unresolved",
@@ -302,7 +318,7 @@ export function selectSecondMan(
       n.kind === "nominated" && n.projectionEligible,
   );
 
-  const nomineeCount = nominees.length;
+  const nomineeCount = nominations.filter((n) => n.kind === "nominated").length;
   const raceSufficient = nomineeCount >= 3;
 
   // Selection among projection-eligible nominees.
@@ -312,15 +328,17 @@ export function selectSecondMan(
       kind: "unavailable",
       reason: `Insufficient race: ${nomineeCount} nominee${nomineeCount === 1 ? "" : "s"} (≥ 3 required).`,
     };
+  } else if (nominees.length === 0) {
+    selection = { kind: "noEligible" };
   } else {
     // Find the highest MVP score among eligible nominees.
     const sorted = [...nominees].sort((a, b) => {
       const diff = b.mvpScore - a.mvpScore;
-      if (Math.abs(diff) > APPROX) return diff;
+      if (diff !== 0) return diff;
       return a.playerId.localeCompare(b.playerId);
     });
     const topScore = sorted[0].mvpScore;
-    const tied = sorted.filter((n) => Math.abs(n.mvpScore - topScore) < APPROX);
+    const tied = sorted.filter((n) => n.mvpScore === topScore);
     if (tied.length > 1) {
       selection = {
         kind: "tie",

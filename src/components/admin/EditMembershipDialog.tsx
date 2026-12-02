@@ -193,7 +193,10 @@ export function EditMembershipDialog({
     setShowConfirm(false);
     setSubmitting(true);
     try {
-      await editMembership(membership.id, values, membership.is_captain);
+      await editMembership(membership.id, values, membership.is_captain, {
+        values: original,
+        updatedAt: membership.updated_at,
+      });
       onSaved("Roster membership updated.");
       onClose();
     } catch (err) {
@@ -205,7 +208,11 @@ export function EditMembershipDialog({
       };
       const code = e.code ?? "";
       const msg = e.message ?? "";
-      if (code === "23514" && /roster limit/i.test(msg)) setError(msg);
+      if (code === "PGRST116")
+        setError(
+          "This roster changed while the editor was open. Refresh before editing.",
+        );
+      else if (code === "23514" && /roster limit/i.test(msg)) setError(msg);
       else if (code === "23514" && /date|departure|joined/i.test(msg))
         setError("Departure date cannot be earlier than joined date.");
       else if (code === "23514" && /captain/i.test(msg))
@@ -232,8 +239,8 @@ export function EditMembershipDialog({
             <Pencil className="h-5 w-5 text-primary" /> Edit Membership
           </DialogTitle>
           <DialogDescription>
-            Edit role, status, dates, and contract details. Identity fields
-            cannot be changed.
+            Edits correct this membership’s history. For a new lineup change,
+            use Swap starter and sub.
           </DialogDescription>
         </DialogHeader>
 

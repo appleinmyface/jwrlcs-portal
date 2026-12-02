@@ -9,7 +9,7 @@
  * confirmation dialog with a double-submit guard. The RPC is authoritative;
  * the frontend checklist is informational. No direct table inserts.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -42,15 +42,20 @@ import {
   type AdminSeason,
 } from "@/lib/supabase/schedule";
 import {
-  countIncompleteGroupMatches,
+  loadGroupStandings,
   friendlyBracketError,
 } from "@/lib/supabase/playoffs";
+import { useQuery } from "@tanstack/react-query";
+import {
+  compareBracketSeeds,
+  loadBracketPreflight,
+} from "@/lib/supabase/bracketPreflight";
+import { seasonReadiness } from "@/lib/league/seasonReadiness";
 import { usePlayoffs, useGenerateBracket } from "@/lib/usePlayoffs";
 import {
   resolveBracket,
   sortedGroup,
   computeBracketReadiness,
-  type BracketReadiness,
 } from "@/lib/league/playoffSelectors";
 import { GroupStandingsTable } from "@/components/public/GroupStandingsTable";
 import { PlayoffBracket } from "@/components/public/playoffs/PlayoffBracket";
@@ -61,8 +66,8 @@ import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 export default function AdminPlayoffs() {
   const [seasons, setSeasons] = useState<AdminSeason[]>([]);
   const [seasonId, setSeasonId] = useState("");
-  const [incompleteCount, setIncompleteCount] = useState<number>(0);
-  const [incompleteError, setIncompleteError] = useState<string | null>(null);
+  const submitting = useRef(false);
+  const [checking, setChecking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [genFriendly, setGenFriendly] = useState<string | null>(null);
@@ -74,66 +79,129 @@ export default function AdminPlayoffs() {
       if (error) setGenError(error);
       setSeasons(seasons);
       if (seasons.length > 0) {
-        const s8 = seasons.find((s) => s.season_number === 8) ?? seasons[0];
-        setSeasonId(s8.id);
+        const current =
+          [...seasons]
+            .sort((a, b) => (b.season_number ?? 0) - (a.season_number ?? 0))
+            .find((s) => ["active", "playoffs"].includes(s.status ?? "")) ??
+          seasons[0];
+        setSeasonId(current.id);
       }
     })();
   }, []);
 
-  const { standings, matches, isLoading, invalidate } = usePlayoffs(
-    seasonId || null,
-  );
+  const {
+    standings,
+    matches,
+    isLoading,
+    standingsError,
+    matchesError,
+    invalidate,
+  } = usePlayoffs(seasonId || null);
   const { snapshot, indexes } = usePublicSnapshot(seasonId || undefined);
-  const { generate, isPending } = useGenerateBracket();
+  const { generate, isPending: generating } = useGenerateBracket();
 
-  const refreshIncomplete = useCallback(async () => {
-    if (!seasonId) return;
-    const { count, error } = await countIncompleteGroupMatches(seasonId);
-    if (error) setIncompleteError(error);
-    else setIncompleteCount(count);
-  }, [seasonId]);
-
-  useEffect(() => {
-    refreshIncomplete();
-  }, [refreshIncomplete]);
-
+  const preflightQuery = useQuery({
+    queryKey: ["admin-bracket-preflight", seasonId],
+    queryFn: () => loadBracketPreflight(seasonId),
+    enabled: !!seasonId,
+    retry: false,
+  });
+  const preflight =
+    preflightQuery.data?.seasonId === seasonId && !preflightQuery.error
+      ? preflightQuery.data
+      : null;
+  const incompleteCount = preflight?.blockers.length ?? -1;
+  const incompleteError =
+    preflightQuery.error?.message ?? standingsError ?? matchesError;
   const selectedSeason = seasons.find((s) => s.id === seasonId);
-  const bracket = useMemo(
-    () => (standings ? resolveBracket(matches, standings) : null),
-    [standings, matches],
+  const review = useMemo(
+    () =>
+      snapshot?.selectedSeasonId === seasonId && indexes
+        ? seasonReadiness(snapshot, indexes, standings)
+        : null,
+    [snapshot, seasonId, indexes, standings],
   );
-
-  const readiness: BracketReadiness | null = useMemo(() => {
-    if (!standings) return null;
-    return computeBracketReadiness({
-      seasonStatus: selectedSeason?.status ?? null,
-      standings,
-      hasOfficialBracket: matches.length > 0,
-      incompleteGroupMatchCount: incompleteCount,
-    });
-  }, [standings, selectedSeason, matches.length, incompleteCount]);
-
+  const seeds = preflight
+    ? compareBracketSeeds(preflight, standings, review?.lockedStandings ?? null)
+    : null;
+  const bracket = useMemo(
+    () =>
+      matchesError
+        ? null
+        : resolveBracket(matches, review?.lockedStandings ?? null),
+    [matches, matchesError, review],
+  );
+  const readiness = computeBracketReadiness({
+    seasonStatus: preflight?.status ?? null,
+    standings,
+    hasOfficialBracket: preflight?.hasBracket ?? true,
+    incompleteGroupMatchCount: incompleteCount,
+  });
+  const ready = !!(
+    preflight &&
+    !preflightQuery.isFetching &&
+    !isLoading &&
+    !incompleteError &&
+    seeds &&
+    !matches.length &&
+    readiness.ready &&
+    !preflight.issues.length
+  );
+  const isPending = checking || generating;
   const groupA = standings ? sortedGroup(standings, "A") : [];
   const groupB = standings ? sortedGroup(standings, "B") : [];
 
   const handleGenerate = async () => {
+    if (!ready || !confirmOpen || submitting.current) return;
+    submitting.current = true;
+    setChecking(true);
     setGenError(null);
     setGenFriendly(null);
     setGenSuccess(null);
-    const res = await generate(seasonId);
-    if (res.error) {
-      setGenError(res.error);
-      setGenFriendly(res.friendlyError);
-      setConfirmOpen(false);
-      return;
-    }
-    if (res.result) {
+    try {
+      const [latest, refreshed] = await Promise.all([
+        loadBracketPreflight(seasonId),
+        loadGroupStandings(seasonId),
+      ]);
+      if (
+        refreshed.error ||
+        latest.issues.length ||
+        !seeds ||
+        seeds !==
+          compareBracketSeeds(
+            latest,
+            refreshed.standings,
+            review?.lockedStandings ?? null,
+          )
+      ) {
+        throw Error(
+          refreshed.error ??
+            latest.issues[0] ??
+            "Standings changed. Review the refreshed quarterfinals before generating.",
+        );
+      }
+      const res = await generate(seasonId);
+      if (res.error || !res.result)
+        throw Error(
+          res.error ??
+            "No bracket confirmation was returned. Check the bracket before retrying.",
+        );
       setGenSuccess(
-        `Bracket generated: ${res.result.upper_quarterfinals.length} Upper Quarterfinals created. The format guarantees ${res.result.guaranteed_match_count} matches (max ${res.result.maximum_match_count} with a bracket reset).`,
+        `Bracket generated: ${res.result.upper_quarterfinals.length} Upper Quarterfinals created. The format guarantees ${res.result.guaranteed_match_count} matches (up to ${res.result.maximum_match_count} with a reset).`,
       );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to verify or generate the bracket.";
+      setGenError(message);
+      setGenFriendly(friendlyBracketError(message));
+    } finally {
       setConfirmOpen(false);
+      submitting.current = false;
+      setChecking(false);
       invalidate();
-      refreshIncomplete();
+      void preflightQuery.refetch();
     }
   };
 
@@ -147,12 +215,22 @@ export default function AdminPlayoffs() {
             </h2>
             <p className="text-sm text-muted">
               Review group standings and generate the official
-              double-elimination bracket. The bracket is statistics-only and
-              generated automatically by the backend.
+              double-elimination bracket. Only a verified administrator can
+              generate it after all checks pass.
             </p>
           </div>
           {seasons.length > 0 && (
-            <Select value={seasonId} onValueChange={setSeasonId}>
+            <Select
+              disabled={isPending || confirmOpen}
+              value={seasonId}
+              onValueChange={(id) => {
+                setGenSuccess(null);
+                setGenError(null);
+                setGenFriendly(null);
+                setConfirmOpen(false);
+                setSeasonId(id);
+              }}
+            >
               <SelectTrigger
                 className="w-full sm:w-56"
                 aria-label="Select season"
@@ -174,13 +252,19 @@ export default function AdminPlayoffs() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <SummaryStat
             label="Season Status"
-            value={selectedSeason?.status ?? "—"}
+            value={preflight?.status ?? selectedSeason?.status ?? "—"}
           />
           <SummaryStat label="Group A Teams" value={String(groupA.length)} />
           <SummaryStat label="Group B Teams" value={String(groupB.length)} />
           <SummaryStat
             label="Official Bracket"
-            value={matches.length > 0 ? "Exists" : "None"}
+            value={
+              preflight
+                ? preflight.hasBracket
+                  ? "Exists"
+                  : "None"
+                : "Unverified"
+            }
           />
         </div>
 
@@ -231,17 +315,46 @@ export default function AdminPlayoffs() {
                 />
                 <CheckItem
                   ok={readiness.groupMatchesComplete}
-                  label={`Every active group-stage match is completed and published (${incompleteCount} incomplete)`}
+                  label={`Every active group-stage match is completed and published (${preflight ? incompleteCount + " incomplete" : "not verified"})`}
                 />
                 <CheckItem
                   ok={readiness.noExistingBracket}
                   label="No official bracket already exists"
                 />
+                <CheckItem
+                  ok={!!seeds}
+                  label="Every published team has played and all eight qualifying seeds are verified"
+                />
               </ul>
+              {preflightQuery.isFetching && (
+                <p role="status">Checking the selected season…</p>
+              )}
+              {preflight?.issues.map((issue) => (
+                <p key={issue} className="text-sm text-warning">
+                  {issue}
+                </p>
+              ))}
+              {!!preflight?.blockers.length && (
+                <ul className="list-disc pl-5">
+                  {preflight.blockers.map((m) => (
+                    <li key={m.id}>
+                      {m.match_code ?? m.id} · {m.status} ·{" "}
+                      {m.publication_state}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!!review?.coverage.length && (
+                <p className="text-sm text-warning">
+                  Award review: player scoreboards need attention for{" "}
+                  {review.coverage.map((c) => c.match.match_code).join(", ")}.
+                  This is separate from group result completion.
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button
                   type="button"
-                  disabled={!readiness.ready || isPending}
+                  disabled={!ready || isPending}
                   onClick={() => {
                     setGenError(null);
                     setGenFriendly(null);
@@ -264,7 +377,7 @@ export default function AdminPlayoffs() {
                   <ExternalLink className="h-3.5 w-3.5" /> View Public Bracket
                 </Link>
               </div>
-              {!readiness.ready && (
+              {!ready && (
                 <p className="text-xs text-muted">
                   The button is disabled until all checks pass. The backend RPC
                   remains authoritative and will revalidate everything.
@@ -373,7 +486,7 @@ export default function AdminPlayoffs() {
               </Button>
               <Button
                 onClick={handleGenerate}
-                disabled={isPending}
+                disabled={isPending || !ready}
                 className="touch-target"
               >
                 {isPending ? (

@@ -49,6 +49,10 @@ export interface AdminSeason {
   status: string | null;
   starter_mmr_cap: number | null;
   max_starters: number | null;
+  roster_lock_at?: string | null;
+  ends_at?: string | null;
+  offseason_starts_at?: string | null;
+  offseason_ends_at?: string | null;
 }
 
 export interface AdminTeamRef {
@@ -101,6 +105,7 @@ export interface RosterMembership {
   publication_state: PublicationState;
   published_at: string | null;
   player: AdminPlayerRef;
+  updated_at?: string | null;
 }
 
 /* ── validation (season-team form only — membership validation is shared) ── */
@@ -129,7 +134,7 @@ export async function fetchSeasons(): Promise<{
 
   const { data, error } = await supabase
     .from("seasons")
-    .select("id, name, season_number, status, starter_mmr_cap, max_starters")
+    .select("id, name, season_number, status, starter_mmr_cap, max_starters, roster_lock_at, ends_at, offseason_starts_at, offseason_ends_at")
     .order("season_number", { ascending: false, nullsFirst: false });
   if (error) return { seasons: [], error: error.message };
   return { seasons: (data as AdminSeason[]) ?? [], error: null };
@@ -191,7 +196,7 @@ export async function fetchRosterMemberships(
   const { data, error } = await supabase
     .from("roster_memberships")
     .select(
-      "id, season_id, season_team_id, player_id, membership_role, membership_status, is_captain, joined_at, ended_at, official_rating_at_signing, contract_mmr, signing_baseline_mmr, contract_length_seasons, contract_expires_after_season_id, breakout_threshold_mmr, breakout_status, notes, publication_state, published_at, player:players(id, display_name, slug, official_jwrl_rating)",
+      "id, season_id, season_team_id, player_id, membership_role, membership_status, is_captain, joined_at, ended_at, official_rating_at_signing, contract_mmr, signing_baseline_mmr, contract_length_seasons, contract_expires_after_season_id, breakout_threshold_mmr, breakout_status, notes, publication_state, published_at, updated_at, player:players(id, display_name, slug, official_jwrl_rating)",
     )
     .eq("season_id", seasonId)
     .order("membership_role", { ascending: true });

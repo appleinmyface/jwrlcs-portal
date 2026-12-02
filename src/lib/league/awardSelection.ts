@@ -197,7 +197,9 @@ export interface MvpExclusivityProjection {
  * Returns an unresolved tie result when two or more candidates share the
  * same full-precision top score.
  */
-function selectHighestScore(eligible: RankedCandidate[]): AwardSelectionResult {
+export function selectHighestScore(
+  eligible: RankedCandidate[],
+): AwardSelectionResult {
   if (eligible.length === 0) {
     return { kind: "noEligible", reason: "no projection-eligible candidate" };
   }

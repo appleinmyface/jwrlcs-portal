@@ -98,6 +98,7 @@ import type {
 } from "@/lib/supabase/publicSnapshotTypes";
 import { isCompletedGame } from "./publicStatsHelpers";
 import { isRegularSeasonMatch } from "./awardRaceHelpers";
+import { isUnplayedCoinFlip } from "./matchRulings";
 
 /* ── publication filter ─────────────────────────────────────────────────── */
 
@@ -247,6 +248,7 @@ export function collectTeamGameDenominators(
     return d;
   };
 
+  const perMatch = new Map<string, number>();
   const seenGame = new Set<string>();
   for (const g of snap.games) {
     if (!isCompletedGame(g)) continue;
@@ -257,11 +259,37 @@ export function collectTeamGameDenominators(
     // Each game counted once per team.
     if (seenGame.has(g.id)) continue;
     seenGame.add(g.id);
+    perMatch.set(g.match_id, (perMatch.get(g.match_id) ?? 0) + 1);
     if (g.blue_season_team_id) ensure(g.blue_season_team_id).teamGameCount++;
     if (g.orange_season_team_id)
       ensure(g.orange_season_team_id).teamGameCount++;
   }
 
+  // Certified series scores establish played games even before individual
+  // scoreboards arrive. They never establish who played those missing games.
+  for (const m of snap.matches) {
+    const home = m.home_series_wins,
+      away = m.away_series_wins;
+    if (
+      m.season_id !== snap.selectedSeasonId ||
+      isUnplayedCoinFlip(m, indexes) ||
+      !isRegularSeasonMatch(m) ||
+      !isPublishedMatch(m) ||
+      m.status !== "completed" ||
+      home == null ||
+      away == null ||
+      !Number.isInteger(home) ||
+      !Number.isInteger(away) ||
+      home === away ||
+      Math.min(home, away) < 0
+    )
+      continue;
+    const missing = Math.max(0, home + away - (perMatch.get(m.id) ?? 0));
+    if (m.home_season_team_id)
+      ensure(m.home_season_team_id).teamGameCount += missing;
+    if (m.away_season_team_id)
+      ensure(m.away_season_team_id).teamGameCount += missing;
+  }
   return out;
 }
 
@@ -510,7 +538,10 @@ export type AssessmentMode = "provisional" | "final";
 
 /** Eligibility state for one player under one award. */
 export type EligibilityState =
-  "eligible" | "notYetMet" | "failed" | "unavailable";
+  | "eligible"
+  | "notYetMet"
+  | "failed"
+  | "unavailable";
 
 /** Full eligibility assessment for one player under one award. */
 export interface AwardEligibility {

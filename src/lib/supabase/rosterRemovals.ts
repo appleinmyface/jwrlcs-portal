@@ -55,8 +55,13 @@ export async function removePlayerFromRoster(
   const { error } = await supabase
     .from("roster_memberships")
     .update(patch)
-    .eq("id", membershipId);
+    .eq("id", membershipId)
+    .is("ended_at", null)
+    .select("id")
+    .single();
   if (error) {
+    if (error.code === "PGRST116")
+      return { error: "This membership already ended. Refresh the roster." };
     if (error.code === "42501")
       return {
         error:
@@ -220,11 +225,14 @@ export async function countMembershipDependencies(
   if (pub.error) return { ...base, error: pub.error };
   const everPublished = pub.everPublished;
 
-  // 3. Transaction references on roster_membership_id. Fail-closed.
+  // Both intervals in a swap are historical references. The JSON field also
+  // works on projects that have not installed the role-swap migration yet.
   const txRes = await supabase
     .from("transactions")
     .select("id", { count: "exact", head: true })
-    .eq("roster_membership_id", membershipId);
+    .or(
+      `roster_membership_id.eq.${membershipId},and(transaction_type.eq.substitution,details->>action.eq.roster_role_swap,details->>previous_membership_id.eq.${membershipId})`,
+    );
   if (txRes.error)
     return { ...base, everPublished, error: mapRosterError(txRes.error) };
   const transactionRefs = txRes.count ?? 0;

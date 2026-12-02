@@ -63,6 +63,35 @@ function FilterField({
 }
 
 function TransactionBatchCard({ batch }: { batch: TransactionBatchDisplay }) {
+  if (batch.isRoleSwap) {
+    const team = batch.teams[0];
+    return (
+      <div className="card-edge space-y-2 rounded-lg border border-border bg-card-grad p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="font-semibold text-foreground">
+            {team?.name ?? "Team"} · Roster role swap
+          </span>
+          <span className="text-sm text-muted">{batch.formattedDate}</span>
+        </div>
+        {batch.movements.map((m) => (
+          <p key={m.player.playerId} className="text-sm">
+            {m.player.slug ? (
+              <Link
+                className="font-semibold hover:underline"
+                to={`/players/${m.player.slug}`}
+              >
+                {m.player.name}
+              </Link>
+            ) : (
+              m.player.name
+            )}
+            {" moved to "}
+            {m.role ?? "an updated role"}.
+          </p>
+        ))}
+      </div>
+    );
+  }
   if (batch.isTrade) {
     return (
       <div className="card-edge rounded-lg border border-border bg-card-grad p-4">

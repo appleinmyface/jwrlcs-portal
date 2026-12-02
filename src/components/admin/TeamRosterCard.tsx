@@ -1,11 +1,24 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { PUBLIC_SNAPSHOT_KEY } from "@/lib/usePublicSnapshot";
+import { activeProjectRef } from "@/lib/supabase/config";
+import { RosterSwapDialog } from "./RosterSwapDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { UserPlus, Eraser, Pencil, Send, EyeOff, Loader2 } from "lucide-react";
+import {
+  ArrowLeftRight,
+  UserPlus,
+  Eraser,
+  Pencil,
+  Send,
+  EyeOff,
+  Loader2,
+} from "lucide-react";
 import {
   ROSTER_LIMITS,
   setActiveRosterPublication,
+  type AdminSeason,
   type AdminPlayerRef,
   type MembershipFormValues,
   type MembershipRole,
@@ -44,6 +57,7 @@ function isActive(m: RosterMembership) {
 
 export function TeamRosterCard({
   seasonTeam,
+  season,
   memberships,
   availablePlayers,
   onChanged,
@@ -54,6 +68,7 @@ export function TeamRosterCard({
   maxStarters,
 }: {
   seasonTeam: SeasonTeam;
+  season: AdminSeason | null;
   memberships: RosterMembership[];
   availablePlayers: AdminPlayerRef[];
   onChanged: () => void;
@@ -64,6 +79,8 @@ export function TeamRosterCard({
   maxStarters: number;
 }) {
   const [showAdd, setShowAdd] = useState(false);
+  const [showSwap, setShowSwap] = useState(false);
+  const queryClient = useQueryClient();
   const [toast, setToast] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RosterMembership | null>(
     null,
@@ -212,6 +229,15 @@ export function TeamRosterCard({
 
         {/* 2. Primary actions */}
         <div className="flex flex-wrap items-center gap-2">
+          {season && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowSwap(true)}
+            >
+              <ArrowLeftRight className="h-4 w-4" /> Swap starter and sub
+            </Button>
+          )}
           <Button size="sm" onClick={() => setShowAdd(true)}>
             <UserPlus className="h-4 w-4" /> Add Member
           </Button>
@@ -342,7 +368,7 @@ export function TeamRosterCard({
         {sortedFormer.length > 0 && (
           <div className="space-y-1.5">
             <h4 className="text-xs font-bold uppercase tracking-wide text-muted">
-              Former Members
+              Past roster roles
             </h4>
             <div className="space-y-2">
               {sortedFormer.map((m) => (
@@ -360,6 +386,26 @@ export function TeamRosterCard({
         )}
       </CardContent>
 
+      {showSwap && season && (
+        <RosterSwapDialog
+          season={season}
+          team={seasonTeam}
+          members={teamMembers}
+          onClose={() => setShowSwap(false)}
+          onSaved={(message) => {
+            setShowSwap(false);
+            flash(message);
+            void queryClient.invalidateQueries({
+              queryKey: [PUBLIC_SNAPSHOT_KEY, activeProjectRef],
+            });
+            void Promise.resolve(onChanged()).catch(() =>
+              setBulkError(
+                "The swap was saved. Refresh the page to see the latest roster.",
+              ),
+            );
+          }}
+        />
+      )}
       {showAdd && (
         <AddMemberDialog
           availablePlayers={availablePlayers}

@@ -1,3 +1,4 @@
+import { officialTeamSuccess } from "./officialTeamSuccess";
 /**
  * QA All-Star evaluation entry point (consolidated JWRLCS awards revision plan).
  *
@@ -65,8 +66,8 @@ export interface AllStarCandidateEntry {
     shotsPerGame: number;
     adjustedShooting: number | null;
     teamImpactShare: number | null;
-    teamSeriesWinPct: number;
-    teamGameWinPct: number;
+    teamSeriesWinPct: number | null;
+    teamGameWinPct: number | null;
   };
 }
 
@@ -163,81 +164,6 @@ function detectInputConflicts(
 
 /* ── team success ────────────────────────────────────────────────────────── */
 
-function computeTeamSuccess(
-  snap: PublicSnapshot,
-  indexes: SnapshotIndexes,
-  seasonTeamId: string,
-): {
-  gameWinPct: number;
-  seriesWinPct: number;
-  teamGameCount: number;
-  teamSeriesCount: number;
-} {
-  const matchesById = indexes.matchesById;
-  let gameWins = 0;
-  let gameTotal = 0;
-  const seenGame = new Set<string>();
-  const seriesResults = new Map<string, boolean>();
-
-  for (const g of snap.games) {
-    if (!isCompletedGame(g)) continue;
-    const m = matchesById.get(g.match_id);
-    if (!m || !isRegularSeasonMatch(m)) continue;
-    if ((g.publication_state ?? "").toLowerCase() !== "published") continue;
-    if ((m.publication_state ?? "").toLowerCase() !== "published") continue;
-    if (seenGame.has(g.id)) continue;
-    seenGame.add(g.id);
-
-    const isBlue = g.blue_season_team_id === seasonTeamId;
-    const isOrange = g.orange_season_team_id === seasonTeamId;
-    if (!isBlue && !isOrange) continue;
-    gameTotal++;
-    const won = g.winner_season_team_id === seasonTeamId;
-    if (won) gameWins++;
-
-    // Track series-level result: a series is "won" if the team won more games
-    // than the opponent in that match. We accumulate per-match game wins.
-    if (!seriesResults.has(g.match_id)) seriesResults.set(g.match_id, true);
-    if (!won) seriesResults.set(g.match_id, false); // any loss → not a sweep
-  }
-
-  // Proper series-win: count matches where this team won the majority of games.
-  const matchGameWins = new Map<string, number>();
-  const matchGameTotal = new Map<string, number>();
-  seenGame.clear();
-  for (const g of snap.games) {
-    if (!isCompletedGame(g)) continue;
-    const m = matchesById.get(g.match_id);
-    if (!m || !isRegularSeasonMatch(m)) continue;
-    if ((g.publication_state ?? "").toLowerCase() !== "published") continue;
-    if ((m.publication_state ?? "").toLowerCase() !== "published") continue;
-    if (seenGame.has(g.id)) continue;
-    seenGame.add(g.id);
-    const isBlue = g.blue_season_team_id === seasonTeamId;
-    const isOrange = g.orange_season_team_id === seasonTeamId;
-    if (!isBlue && !isOrange) continue;
-    matchGameTotal.set(g.match_id, (matchGameTotal.get(g.match_id) ?? 0) + 1);
-    if (g.winner_season_team_id === seasonTeamId) {
-      matchGameWins.set(g.match_id, (matchGameWins.get(g.match_id) ?? 0) + 1);
-    }
-  }
-
-  let seriesWins = 0;
-  let seriesTotal = 0;
-  for (const [matchId, total] of matchGameTotal) {
-    seriesTotal++;
-    const wins = matchGameWins.get(matchId) ?? 0;
-    if (wins > total - wins) seriesWins++;
-  }
-
-  return {
-    gameWinPct: gameTotal > 0 ? gameWins / gameTotal : 0,
-    seriesWinPct: seriesTotal > 0 ? seriesWins / seriesTotal : 0,
-    teamGameCount: gameTotal,
-    teamSeriesCount: seriesTotal,
-  };
-}
-
 /* ── per-series metric assembly ───────────────────────────────────────────── */
 
 interface SeriesAccum {
@@ -328,8 +254,8 @@ function assembleSeasonMetrics(
   shotsPerGame: number;
   adjustedShooting: number | null;
   teamImpactShare: number | null;
-  teamSeriesWinPct: number;
-  teamGameWinPct: number;
+  teamSeriesWinPct: number | null;
+  teamGameWinPct: number | null;
 } {
   const apps = participation.appearances;
   const appearances = apps.length;
@@ -367,7 +293,7 @@ function assembleSeasonMetrics(
     participation.seasonTeamIds.length === 1
       ? participation.seasonTeamIds[0]
       : (participation.seasonTeamIds[0] ?? "");
-  const teamSuccess = computeTeamSuccess(snap, indexes, teamId);
+  const teamSuccess = officialTeamSuccess(snap, indexes, teamId);
 
   return {
     goalsPerGame: appearances > 0 ? totalGoals / appearances : 0,
@@ -458,6 +384,18 @@ export function evaluateAllStar(
       mode,
     );
 
+    if (
+      seasonMetrics.teamSeriesWinPct === null ||
+      seasonMetrics.teamGameWinPct === null
+    ) {
+      eligibility.state = "unavailable";
+      eligibility.reason = "Official team results are incomplete.";
+      if (seasonMetrics.teamSeriesWinPct === null)
+        eligibility.missingMetrics.push("teamSeriesWinPct");
+      if (seasonMetrics.teamGameWinPct === null)
+        eligibility.missingMetrics.push("teamGameWinPct");
+    }
+
     entries.push({
       playerId,
       eligibility,
@@ -483,6 +421,8 @@ export function evaluateAllStar(
       limitations.push(`series inputs unavailable for ${e.playerId}`);
       continue;
     }
+    if (e.raw.teamGameWinPct === null || e.raw.teamSeriesWinPct === null)
+      continue;
     candidates.push({
       playerId: e.playerId,
       goalsPerGame: e.raw.goalsPerGame,

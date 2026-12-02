@@ -268,6 +268,7 @@ export async function editMembership(
   membershipId: string,
   values: EditMembershipValues,
   currentIsCaptain: boolean,
+  basis?: { values: EditMembershipValues; updatedAt?: string | null },
 ): Promise<Record<string, unknown>> {
   if (!isSupabaseConfigured) throw new Error("Database is not configured.");
   const supabase = getSupabaseClient();
@@ -327,10 +328,15 @@ export async function editMembership(
     payload.is_captain = keepCaptain;
   }
 
-  const { data, error } = await supabase
+  // Leave full-precision interval boundaries intact when an unrelated field is edited.
+  if (basis?.values.joined_at === values.joined_at) delete payload.joined_at;
+  if (basis?.values.ended_at === values.ended_at) delete payload.ended_at;
+  let update = supabase
     .from("roster_memberships")
     .update(payload)
-    .eq("id", membershipId)
+    .eq("id", membershipId);
+  if (basis?.updatedAt) update = update.eq("updated_at", basis.updatedAt);
+  const { data, error } = await update
     .select(
       `id, season_id, season_team_id, player_id, membership_role,
       membership_status, is_captain, joined_at, ended_at,
@@ -357,6 +363,8 @@ export async function clearTeamCaptain(
     .from("roster_memberships")
     .update({ is_captain: false })
     .eq("season_team_id", seasonTeamId)
+    .eq("membership_status", "active")
+    .is("ended_at", null)
     .eq("is_captain", true);
   if (excludeId) q = q.neq("id", excludeId);
   const { error } = await q;
@@ -371,6 +379,14 @@ export async function assignCaptain(
   const supabase = getSupabaseClient();
   if (!supabase) return { error: "Database is not configured." };
 
+  const assignment = await supabase.rpc("assign_current_roster_captain", {
+    p_season_team_id: seasonTeamId,
+    p_membership_id: membershipId,
+  });
+  if (assignment.error?.code !== "PGRST202")
+    return { error: assignment.error?.message ?? null };
+
+  // Older projects have the original captain controls and no role-swap RPC.
   const capErr = await clearTeamCaptain(seasonTeamId, membershipId);
   if (capErr) return { error: capErr };
 
@@ -389,7 +405,12 @@ export async function removeCaptain(
   const { error } = await supabase
     .from("roster_memberships")
     .update({ is_captain: false })
-    .eq("id", membershipId);
+    .eq("id", membershipId)
+    .is("ended_at", null)
+    .select("id")
+    .single();
+  if (error?.code === "PGRST116")
+    return { error: "This membership already ended. Refresh the roster." };
   return { error: error ? error.message : null };
 }
 
@@ -410,7 +431,12 @@ export async function setMembershipStatus(
   const { error } = await supabase
     .from("roster_memberships")
     .update(patch)
-    .eq("id", id);
+    .eq("id", id)
+    .is("ended_at", null)
+    .select("id")
+    .single();
+  if (error?.code === "PGRST116")
+    return { error: "This membership already ended. Refresh the roster." };
   return { error: error ? error.message : null };
 }
 
