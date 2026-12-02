@@ -73,6 +73,50 @@ describe("postseason readiness", () => {
       gameWinPct: 16 / 17,
     });
   });
+  it("keeps the coin-flip series result while excluding unplayed games from player awards", () => {
+    const { snap } = postseasonFixture();
+    const seasonId = "282c14ee-9b11-4287-b324-11670122157c";
+    snap.selectedSeasonId = seasonId;
+    snap.seasons[0].id = seasonId;
+    for (const match of snap.matches) match.season_id = seasonId;
+    const coin = snap.matches[0];
+    const removed = new Set(
+      snap.games.filter((g) => g.match_id === coin.id).map((g) => g.id),
+    );
+    snap.games = snap.games.filter((g) => !removed.has(g.id));
+    snap.stats = snap.stats.filter((s) => !removed.has(s.game_id));
+    Object.assign(coin, {
+      id: "6fab0e12-5a91-4b98-bf62-4e23f42ec739",
+      home_series_wins: 2,
+      away_series_wins: 4,
+      winner_season_team_id: coin.away_season_team_id,
+    });
+    const ix = buildIndexes(snap);
+    const review = seasonReadiness(snap, ix, null);
+    expect(review.coinFlips).toEqual([coin]);
+    expect(review.coverage).toEqual([]);
+    expect(review.completed).toContain(coin);
+    expect(collectTeamGameDenominators(snap, ix).get("A0")?.teamGameCount).toBe(
+      16,
+    );
+    expect(collectParticipation(snap, ix).get("A0-0")?.gameCount).toBe(16);
+    expect(officialTeamSuccess(snap, ix, "A0")).toEqual({
+      seriesWinPct: 4 / 5,
+      gameWinPct: 1,
+    });
+
+    // A later published game requires ordinary scoreboard review again.
+    snap.games.push({
+      ...snap.games[0],
+      id: "corrected-game",
+      match_id: coin.id,
+    });
+    const corrected = seasonReadiness(snap, buildIndexes(snap), null);
+    expect(corrected.coinFlips).toEqual([]);
+    expect(corrected.coverage).toEqual([
+      { match: coin, expected: 6, recorded: 1, incomplete: 1 },
+    ]);
+  });
   it("does not fabricate locked seeds when a group fixture or standings row is missing", () => {
     const { snap, standings } = postseasonFixture();
     snap.matches.shift();

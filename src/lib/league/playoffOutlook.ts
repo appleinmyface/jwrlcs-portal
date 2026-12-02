@@ -35,6 +35,7 @@ import type {
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
 import { buildCollapsedPaths } from "@/lib/league/playoffOutlookCollapse";
+import { isUnplayedCoinFlip } from "./matchRulings";
 
 /** Playoff qualification status for a single team. */
 export type PlayoffOutlook =
@@ -534,6 +535,7 @@ export function computeGroupOutlook(
       m.group_code !== groupCode ||
       m.status !== "completed" ||
       m.publication_state !== "published" ||
+      isUnplayedCoinFlip(m, indexes) ||
       !isRegularSeasonMatch(m)
     )
       continue;

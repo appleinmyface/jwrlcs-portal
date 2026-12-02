@@ -239,7 +239,7 @@ export async function loadPublicSnapshot(
     //    (season_teams.id values, NOT global team ids), publication_state,
     //    summary, details. A signing has from_season_team_id = null and must
     //    NOT be discarded. A failure here must not break the core snapshot —
-    //    transactions are display-only.
+    //    roster swap receipts also supply the previous revision for award history.
     const { data: tData, error: tErr } = await supabase
       .from("transactions")
       .select(

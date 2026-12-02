@@ -155,6 +155,7 @@ export interface PubStat {
 
 export interface PubTransaction {
   id: string;
+  roster_membership_id?: string | null;
   season_id: string;
   /** Live column is effective_at (not effective_date). */
   effective_at: string | null;

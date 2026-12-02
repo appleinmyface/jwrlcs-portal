@@ -98,6 +98,7 @@ import type {
 } from "@/lib/supabase/publicSnapshotTypes";
 import { isCompletedGame } from "./publicStatsHelpers";
 import { isRegularSeasonMatch } from "./awardRaceHelpers";
+import { isUnplayedCoinFlip } from "./matchRulings";
 
 /* ── publication filter ─────────────────────────────────────────────────── */
 
@@ -271,6 +272,7 @@ export function collectTeamGameDenominators(
       away = m.away_series_wins;
     if (
       m.season_id !== snap.selectedSeasonId ||
+      isUnplayedCoinFlip(m, indexes) ||
       !isRegularSeasonMatch(m) ||
       !isPublishedMatch(m) ||
       m.status !== "completed" ||

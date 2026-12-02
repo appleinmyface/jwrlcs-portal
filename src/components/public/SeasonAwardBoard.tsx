@@ -487,6 +487,16 @@ function EvaluatedBoard({
           Provisional award races · {r.completed.length} of {r.matches.length}{" "}
           published group series complete
         </p>
+        {r.coinFlips.map((m) => (
+          <p key={m.id} className="mt-2 text-sm text-muted">
+            <Link to={`/matches/${m.id}`} className="underline">
+              {teamNameForSeasonTeam(m.home_season_team_id, indexes)} vs{" "}
+              {teamNameForSeasonTeam(m.away_season_team_id, indexes)}
+            </Link>{" "}
+            was decided by coin flip. The series counts in the standings. No
+            player appearances were recorded.
+          </p>
+        ))}
         {r.coverage.map((c) => (
           <p key={c.match.id} className="mt-2 text-sm text-warning">
             <Link to={`/matches/${c.match.id}`} className="underline">

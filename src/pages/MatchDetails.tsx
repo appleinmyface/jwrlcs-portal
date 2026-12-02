@@ -34,6 +34,8 @@ import {
   buildMatchupNotes,
 } from "@/lib/league/matchPredictor";
 import { isCompletedMatch } from "@/lib/league/publicStatsHelpers";
+import { isUnplayedCoinFlip } from "@/lib/league/matchRulings";
+import { MatchHero } from "@/components/public/match/MatchHero";
 import { matchWeekNumber } from "@/lib/league/scheduleWeeks";
 import { formatMatchDate } from "@/lib/league/scheduleSelectors";
 import EmptyState from "@/components/common/EmptyState";
@@ -110,7 +112,30 @@ export default function MatchDetails() {
       </div>
     );
 
-  const { match, games } = resolved;
+  return (
+    <LoadedMatch
+      match={resolved.match}
+      games={resolved.games}
+      snapshot={snapshot}
+      indexes={indexes}
+      editions={powerRankings.editions}
+    />
+  );
+}
+
+function LoadedMatch({
+  match,
+  games,
+  snapshot,
+  indexes,
+  editions,
+}: {
+  match: PubMatch;
+  games: ResolvedMatchGame[];
+  snapshot: PublicSnapshot;
+  indexes: SnapshotIndexes;
+  editions: PowerRankingEditionWithEntries[];
+}) {
   const homeId = match.home_season_team_id ?? "";
   const awayId = match.away_season_team_id ?? "";
   const homeName = teamNameForSeasonTeam(homeId, indexes);
@@ -126,23 +151,13 @@ export default function MatchDetails() {
 
   const comparison = useMemo(() => {
     if (matchState === "completed") return null;
-    return buildTeamComparison(
-      match,
-      snapshot,
-      indexes,
-      powerRankings.editions,
-    );
-  }, [matchState, match, snapshot, indexes, powerRankings.editions]);
+    return buildTeamComparison(match, snapshot, indexes, editions);
+  }, [matchState, match, snapshot, indexes, editions]);
 
   const winChance = useMemo(() => {
     if (matchState !== "upcoming") return null;
-    return estimateSeriesWinChance(
-      match,
-      snapshot,
-      indexes,
-      powerRankings.editions,
-    );
-  }, [matchState, match, snapshot, indexes, powerRankings.editions]);
+    return estimateSeriesWinChance(match, snapshot, indexes, editions);
+  }, [matchState, match, snapshot, indexes, editions]);
 
   const matchupNotes = useMemo(
     () => (comparison ? buildMatchupNotes(comparison) : []),
@@ -202,7 +217,7 @@ export default function MatchDetails() {
           indexes={indexes}
           snapshot={snapshot}
           match={match}
-          editions={powerRankings.editions}
+          editions={editions}
           heroMeta={heroMeta}
         />
       ) : matchState === "in_progress" ? (
@@ -400,6 +415,22 @@ function CompletedMatchContent({
     () => buildTeamComparison(match, snapshot, indexes, editions),
     [match, snapshot, indexes, editions],
   );
+
+  if (isUnplayedCoinFlip(match, indexes)) {
+    return (
+      <section className="space-y-3">
+        <MatchHero
+          comparison={seasonComparison}
+          indexes={indexes}
+          meta={heroMeta}
+        />
+        <p className="rounded-lg border border-border bg-card p-4 text-sm">
+          This series was decided by coin flip. The official result counts in
+          the standings. No games were played.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <Tabs defaultValue="recap">

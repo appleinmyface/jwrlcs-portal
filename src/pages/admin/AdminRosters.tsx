@@ -248,6 +248,7 @@ export default function AdminRosters() {
               <TeamRosterCard
                 key={st.id}
                 seasonTeam={st}
+                season={selectedSeason}
                 memberships={memberships}
                 availablePlayers={players}
                 onChanged={refresh}

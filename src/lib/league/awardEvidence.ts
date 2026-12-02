@@ -5,6 +5,10 @@ import type {
 } from "../supabase/publicSnapshotTypes";
 import type { TeamRosterEvidence } from "./secondManSelection";
 import { collectParticipation } from "./awardEligibility";
+import {
+  closedRosterRevisions,
+  instantMicros as instant,
+} from "./rosterSwapHistory";
 
 import capturedVersions from "@/data/awards/verified-membership-versions.json";
 type VerifiedRoleVersion = {
@@ -13,7 +17,6 @@ type VerifiedRoleVersion = {
   membership_role: string;
   updated_at: string;
 };
-const instant = (s?: string | null) => (s ? Date.parse(s) : NaN);
 const effective = (m: PubMembership, at: number) =>
   instant(m.joined_at) <= at &&
   (m.ended_at === null || instant(m.ended_at) > at);
@@ -29,6 +32,8 @@ export function seasonAwardEvidence(
 ) {
   const season = snap.seasons.find((s) => s.id === snap.selectedSeasonId);
   const lock = instant(season?.roster_lock_at);
+  const closed = closedRosterRevisions(snap.memberships, snap.transactions);
+  const roleRevision = (m: PubMembership) => closed.get(m.id) ?? m.updated_at;
   const rosters: TeamRosterEvidence[] = [];
   const rosterGaps: string[] = [];
   for (const t of snap.seasonTeams) {
@@ -37,7 +42,8 @@ export function seasonAwardEvidence(
     );
     const starters = members.filter(
       (m) =>
-        m.membership_role === "starter" && m.membership_status === "active",
+        m.membership_role === "starter" &&
+        (m.membership_status === "active" || closed.has(m.id)),
     );
     const evidence = starters.flatMap((m) => {
       const p = indexes.playersById.get(m.player_id);
@@ -57,8 +63,8 @@ export function seasonAwardEvidence(
       ];
     });
     if (
-      lock <= now &&
-      members.every((m) => instant(m.updated_at) <= lock) &&
+      lock <= now * 1000 &&
+      members.every((m) => instant(roleRevision(m)) <= lock) &&
       starters.length === 3 &&
       evidence.length === 3 &&
       new Set(evidence.map((s) => s.playerId)).size === 3
@@ -89,10 +95,10 @@ export function seasonAwardEvidence(
       const certified =
         proof &&
         proof.season_id === m.season_id &&
-        proof.updated_at === m.updated_at &&
+        instant(proof.updated_at) === instant(roleRevision(m)) &&
         proof.membership_role === m.membership_role;
       const role =
-        m && (instant(m.updated_at) <= at || certified)
+        m && (instant(roleRevision(m)) <= at || certified)
           ? m.membership_role
           : null;
       if (role === "starter") continue;

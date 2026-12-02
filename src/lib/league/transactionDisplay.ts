@@ -10,6 +10,7 @@
  * through season_teams → teams. A signing has from_season_team_id = null and
  * must NOT be discarded.
  */
+import { isRosterSwap } from "./rosterSwapHistory";
 import type {
   PubTransaction,
   SnapshotIndexes,
@@ -56,6 +57,7 @@ export interface TransactionBatchDisplay {
   rawType: string;
   typeLabel: string;
   isTrade: boolean;
+  isRoleSwap: boolean;
   summary: string | null;
   formattedDate: string;
   movements: ResolvedMovement[];
@@ -160,7 +162,10 @@ export function resolveTransactionBatch(
   const first = rows[0];
   const rawType = first?.transaction_type ?? "other";
   const isTrade = isTradeType(rawType);
-  const typeLabel = friendlyTransactionType(rawType);
+  const isRoleSwap = rows.length > 0 && rows.every(isRosterSwap);
+  const typeLabel = isRoleSwap
+    ? "Roster role swap"
+    : friendlyTransactionType(rawType);
   const summary = first?.summary ?? null;
   const batchId = first?.transaction_batch_id ?? first?.id ?? "";
   const effectiveAt = first?.effective_at ?? null;
@@ -204,6 +209,7 @@ export function resolveTransactionBatch(
     rawType,
     typeLabel,
     isTrade,
+    isRoleSwap,
     summary,
     formattedDate,
     movements,

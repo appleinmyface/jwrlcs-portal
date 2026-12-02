@@ -3,6 +3,7 @@ import type {
   SnapshotIndexes,
 } from "../supabase/publicSnapshotTypes";
 import { isRegularSeasonMatch } from "./awardRaceHelpers";
+import { isUnplayedCoinFlip } from "./matchRulings";
 
 /** Official series results remain valid even when the scoreboards are pending.
  * Completed games in a series still underway count only toward the game rate. */
@@ -61,6 +62,7 @@ export function officialTeamSuccess(
         if (winner === id) sw++;
       }
     }
+    if (isUnplayedCoinFlip(m, ix)) continue;
     if (official) {
       gw += ours!;
       games += ours! + theirs!;

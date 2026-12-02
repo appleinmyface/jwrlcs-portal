@@ -6,6 +6,7 @@ import type {
 import type { GroupStandingsResponse } from "../supabase/playoffTypes";
 import { computeGroupOutlook, type PlayoffOutlook } from "./playoffOutlook";
 import { isRegularSeasonMatch } from "./awardRaceHelpers";
+import { isUnplayedCoinFlip } from "./matchRulings";
 
 export function activeGroupMatch(m: PubMatch) {
   return (
@@ -27,7 +28,9 @@ export function seasonReadiness(
   );
   const remaining = matches.filter((m) => m.status !== "completed");
   const completed = matches.filter((m) => m.status === "completed");
+  const coinFlips = completed.filter((m) => isUnplayedCoinFlip(m, indexes));
   const coverage = completed.flatMap((match) => {
+    if (isUnplayedCoinFlip(match, indexes)) return [];
     const games = (indexes.gamesByMatchId.get(match.id) ?? []).filter(
       (g) => g.status === "completed" && g.publication_state === "published",
     );
@@ -137,5 +140,13 @@ export function seasonReadiness(
         group_b: standings.group_b.filter((r) => locked.has(r.season_team_id)),
       }
     : null;
-  return { matches, remaining, completed, coverage, outlook, lockedStandings };
+  return {
+    matches,
+    remaining,
+    completed,
+    coverage,
+    coinFlips,
+    outlook,
+    lockedStandings,
+  };
 }

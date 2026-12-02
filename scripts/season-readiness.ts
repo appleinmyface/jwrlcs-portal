@@ -1,3 +1,4 @@
+import { isRosterSwap } from "../src/lib/league/rosterSwapHistory";
 import { writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { MVP_WEIGHTS } from "../src/lib/league/mvpEvaluation";
@@ -85,6 +86,14 @@ async function main() {
       recorded: c.recorded,
       incomplete: c.incomplete,
     })),
+    coinFlips: a.readiness.coinFlips.map((m) => ({
+      matchId: m.id,
+      code: m.match_code,
+      home: teamNameForSeasonTeam(m.home_season_team_id, ix),
+      away: teamNameForSeasonTeam(m.away_season_team_id, ix),
+      homeSeriesWins: m.home_series_wins,
+      awaySeriesWins: m.away_series_wins,
+    })),
     playerRows: snap.stats.length,
     officialBracket: bracket.isOfficial,
     quarterfinals: [
@@ -140,6 +149,8 @@ async function main() {
               r.updated_at,
               r.membership_role,
             ]),
+            swaps: snap.transactions.filter(isRosterSwap),
+            coinFlipMatchIds: a.readiness.coinFlips.map((m) => m.id),
             ratings: snap.players.map((p) => [
               p.id,
               p.updated_at,
