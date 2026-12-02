@@ -29,7 +29,6 @@ import {
 import { Link } from "react-router-dom";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { usePlayoffs } from "@/lib/usePlayoffs";
-import { useSelectedSeason } from "@/lib/SeasonContext";
 import {
   buildRegularSeasonWeeks,
   defaultRegularWeekIndex,
@@ -55,7 +54,7 @@ type GroupFilter = "all" | "A" | "B";
 export default function Schedule() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv, invalidate } =
     usePublicSnapshot();
-  const { selectedSeasonId } = useSelectedSeason();
+  const selectedSeasonId = snapshot?.selectedSeasonId ?? null;
   const playoffs = usePlayoffs(selectedSeasonId);
 
   const [view, setView] = useState<ViewMode>("schedule");
@@ -89,7 +88,7 @@ export default function Schedule() {
   // Reset to the default week whenever the season/weeks change.
   useEffect(() => {
     setWeekIndex(defaultWeek);
-  }, [defaultWeek]);
+  }, [defaultWeek, selectedSeasonId]);
 
   const currentWeek = weeks[weekIndex] ?? weeks[0] ?? null;
 

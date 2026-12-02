@@ -120,8 +120,8 @@ function computeSeriesTotals(
       t.goalsAgainst += opponentGoalsInGame(g, seasonTeamId);
     }
   }
-  let infVals: number[] = [];
-  let takenVals: number[] = [];
+  const infVals: number[] = [];
+  const takenVals: number[] = [];
   for (const r of rows) {
     t.assists += r.assists;
     t.saves += r.saves;
@@ -256,7 +256,8 @@ export default function MatchSeriesRecap({
       : winnerSeasonTeamId === awaySeasonTeamId
         ? awayName
         : null;
-  const isTie = !winnerSeasonTeamId && games.length > 0;
+  const hasScore = homeSeriesWins + awaySeriesWins > 0;
+  const isTie = hasScore && !winnerSeasonTeamId && homeSeriesWins === awaySeriesWins;
 
   const recapText = useMemo(() => {
     if (isTie) {
@@ -277,18 +278,16 @@ export default function MatchSeriesRecap({
       winnerSeasonTeamId === homeSeasonTeamId ? homeSeriesWins : awaySeriesWins;
     const loserWins =
       winnerSeasonTeamId === homeSeasonTeamId ? awaySeriesWins : homeSeriesWins;
-    return `${winnerName} won ${winnerWins}-${loserWins}, outscoring ${loserName} ${winnerGoals}-${loserGoals} across ${games.length} games.`;
+    const result = hasScore
+      ? `${winnerName} won ${winnerWins}-${loserWins} against ${loserName}.`
+      : `${winnerName} won against ${loserName}.`;
+    if (!games.length || games.some((g) => g.blueScore == null || g.orangeScore == null)) return result;
+    const sample = games.length === 1 ? "In the published game" : `Across ${games.length} published games`;
+    const unit = winnerGoals === 1 ? "goal" : "goals";
+    return `${result} ${sample}, ${winnerName} scored ${winnerGoals} ${unit} and ${loserName} scored ${loserGoals}.`;
   }, [
-    isTie,
-    winnerName,
-    winnerSeasonTeamId,
-    homeSeriesWins,
-    awaySeriesWins,
-    games.length,
-    homeTotals.goals,
-    awayTotals.goals,
-    homeName,
-    awayName,
+    hasScore, isTie, winnerName, winnerSeasonTeamId, homeSeasonTeamId, homeSeriesWins,
+    awaySeriesWins, games, homeTotals.goals, awayTotals.goals, homeName, awayName,
   ]);
 
   // Build comparison rows. Each row carries both a totals value and a
@@ -419,10 +418,11 @@ export default function MatchSeriesRecap({
               Series tied {homeSeriesWins}-{awaySeriesWins}
             </span>
           )}
-          <span className="text-display text-2xl font-bold tnum text-foreground">
-            {homeSeriesWins} <span className="text-muted">–</span>{" "}
-            {awaySeriesWins}
-          </span>
+          {hasScore && (
+            <span className="text-display text-2xl font-bold tnum text-foreground">
+              {homeSeriesWins} <span className="text-muted">–</span> {awaySeriesWins}
+            </span>
+          )}
         </div>
         {recapText && (
           <p className="mt-2 text-center text-xs text-secondary">{recapText}</p>

@@ -8,6 +8,7 @@
  * mirrors what previously lived inline in Stats.tsx.
  */
 import { useMemo } from "react";
+import { statsTableValue } from "./statsTableFilters";
 import type {
   PublicSnapshot,
   SnapshotIndexes,
@@ -46,14 +47,19 @@ export interface TeamLeaderEntry {
   stats: TeamLeaderRow;
 }
 
-function playerValue(row: PlayerLeaderRow, key: string): number | null {
-  const v = (row as unknown as Record<string, number | null>)[key];
-  return v == null ? null : v;
-}
-
-function teamValue(row: TeamLeaderRow, key: string): number | null {
-  const v = (row as unknown as Record<string, number | null>)[key];
-  return v == null ? null : v;
+/** Missing measurements follow measured values in either sort direction. */
+function compareStat(
+  a: PlayerLeaderRow | TeamLeaderRow,
+  b: PlayerLeaderRow | TeamLeaderRow,
+  key: string,
+  direction: "asc" | "desc",
+): number {
+  const av = statsTableValue(a, key);
+  const bv = statsTableValue(b, key);
+  if (av === bv) return 0;
+  if (av === null) return 1;
+  if (bv === null) return -1;
+  return direction === "asc" ? av - bv : bv - av;
 }
 
 export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
@@ -114,34 +120,22 @@ export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
   // remain visible in the full stats table and their profiles.
   const filteredPlayers = useMemo<PlayerLeaderRow[]>(() => {
     const min = minGames === "any" ? 0 : parseInt(minGames, 10);
-    let list = playerLeaders.filter((p) => {
+    const list = playerLeaders.filter((p) => {
       if (min && p.gamesPlayed < min) return false;
       if (teamFilter !== "all" && p.teamId !== teamFilter) return false;
       return true;
     });
-    list = [...list].sort((a, b) => {
-      const av = playerValue(a, sortKey) ?? 0;
-      const bv = playerValue(b, sortKey) ?? 0;
-      const cmp = sortDir === "desc" ? bv - av : av - bv;
-      if (cmp !== 0) return cmp;
-      return a.displayName.localeCompare(b.displayName);
-    });
+    list.sort((a, b) => compareStat(a, b, sortKey, sortDir) || a.displayName.localeCompare(b.displayName));
     return list;
   }, [playerLeaders, minGames, teamFilter, sortKey, sortDir]);
 
   const filteredTeams = useMemo<TeamLeaderEntry[]>(() => {
     const min = minGames === "any" ? 0 : parseInt(minGames, 10);
-    let list = teamLeaders.filter(({ stats }) => {
+    const list = teamLeaders.filter(({ stats }) => {
       if (min && stats.gamesPlayed < min) return false;
       return true;
     });
-    list = [...list].sort((a, b) => {
-      const av = teamValue(a.stats, sortKey) ?? 0;
-      const bv = teamValue(b.stats, sortKey) ?? 0;
-      const cmp = sortDir === "desc" ? bv - av : av - bv;
-      if (cmp !== 0) return cmp;
-      return a.team.name.localeCompare(b.team.name);
-    });
+    list.sort((a, b) => compareStat(a.stats, b.stats, sortKey, sortDir) || a.team.name.localeCompare(b.team.name));
     return list;
   }, [teamLeaders, minGames, sortKey, sortDir]);
 

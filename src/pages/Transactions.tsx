@@ -32,7 +32,6 @@ import {
   isTradeType,
   type TransactionBatchDisplay,
 } from "@/lib/league/transactionDisplay";
-import type { PubTransaction } from "@/lib/supabase/publicSnapshotTypes";
 
 const TX_TYPE_OPTIONS = [
   { value: "trade", label: "Trade" },
@@ -257,11 +256,11 @@ export default function Transactions() {
   const [teamFilter, setTeamFilter] = useState("all");
   const [playerFilter, setPlayerFilter] = useState("all");
 
-  const transactions: PubTransaction[] = snapshot?.transactions ?? [];
+  const transactions = snapshot?.transactions;
 
   // Resolve batches once.
   const batches = useMemo<TransactionBatchDisplay[]>(() => {
-    if (!indexes || transactions.length === 0) return [];
+    if (!indexes || !transactions?.length) return [];
     const published = transactions.filter(
       (t) =>
         (t.publication_state ?? "").toLowerCase() === "published" &&

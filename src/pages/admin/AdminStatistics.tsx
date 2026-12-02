@@ -149,6 +149,7 @@ export default function AdminStatistics() {
 
       {selectedGame && selectedMatchId && (
         <GameStatsDialog
+          key={selectedGame.id}
           game={selectedGame}
           onClose={() => setSelectedGame(null)}
         />

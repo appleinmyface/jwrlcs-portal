@@ -249,8 +249,7 @@ export function weekScopeHasCompletedGames(scoped: WeekScopedData): boolean {
 /**
  * Build the active-scope label, e.g. "Season 8 · Regular Season · Week 2" or
  * "Season 8 · Regular Season · All Weeks". Season name comes from the
- * snapshot's selected season; phase is always "Regular Season" because the
- * week filter only applies to regular-season competition weeks.
+ * selected season. All Weeks also includes published playoff games when present.
  */
 export function buildScopeLabel(
   snapshot: PublicSnapshot,
@@ -261,5 +260,6 @@ export function buildScopeLabel(
   );
   const seasonName = season?.name ?? "Selected season";
   const weekPart = weekValue === "all" ? "All Weeks" : `Week ${weekValue}`;
-  return `${seasonName} · Regular Season · ${weekPart}`;
+  const hasPlayoffs = weekValue === "all" && snapshot.matches.some((m) => m.phase?.toLowerCase() === "playoff");
+  return hasPlayoffs ? `${seasonName} · All Weeks` : `${seasonName} · Regular Season · ${weekPart}`;
 }

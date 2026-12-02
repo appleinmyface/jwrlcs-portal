@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { DatabaseSetupNotice } from "@/components/admin/ProtectedAdminRoute";
 import { useAuth } from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { requestPasswordReset } from "@/lib/supabase/accounts";
@@ -243,43 +244,6 @@ export default function AdminLogin() {
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-function DatabaseSetupNotice() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-app px-4 py-10">
-      <Card className="w-full max-w-lg border-border bg-card-grad card-edge">
-        <CardHeader>
-          <CardTitle className="text-lg">Database Setup Required</CardTitle>
-          <CardDescription>
-            Administrator sign-in requires a connected Supabase project.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-secondary">
-          <p>
-            The public website continues to run on its existing CSV data, but
-            admin account features need a live Supabase connection.
-          </p>
-          <p>Required configuration (publishable values only):</p>
-          <pre className="overflow-x-auto rounded-md border border-border bg-card-2 p-3 text-xs text-foreground">
-            {`VITE_SUPABASE_URL
-VITE_SUPABASE_PUBLISHABLE_KEY`}
-          </pre>
-          <p className="text-xs text-muted">
-            See <code className="text-foreground">SUPABASE_SETUP.md</code> for
-            the full setup and deployment guide.
-          </p>
-          <div className="pt-2">
-            <Link to="/">
-              <Button variant="outline" size="sm">
-                Back to site
-              </Button>
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

@@ -156,14 +156,14 @@ function RecentSeriesRow({
                 "inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-[10px] font-bold",
                 series.result === "W"
                   ? "bg-success/20 text-success"
-                  : "bg-destructive/20 text-destructive",
+                  : series.result === "L" ? "bg-destructive/20 text-destructive" : "bg-card-2 text-muted",
               )}
             >
-              {series.result}
+              {series.result ?? "Result unavailable"}
             </span>
           </div>
           <p className="mt-0.5 truncate text-xs text-muted">
-            {series.seriesScore.team}–{series.seriesScore.opp} · {dateStr} ·{" "}
+            {series.seriesScore.team != null && series.seriesScore.opp != null && `${series.seriesScore.team}–${series.seriesScore.opp} · `}{dateStr} ·{" "}
             {series.gamesPlayedByPlayer} game
             {series.gamesPlayedByPlayer === 1 ? "" : "s"}
           </p>

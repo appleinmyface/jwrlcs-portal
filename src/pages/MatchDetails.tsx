@@ -25,7 +25,6 @@ import { useParams, Link } from "react-router-dom";
 import { useMemo, useEffect } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { usePowerRankings } from "@/lib/usePowerRankings";
-import { useSelectedSeason } from "@/lib/SeasonContext";
 import { resolveMatch, teamNameForSeasonTeam } from "@/lib/league/publicStats";
 import type { ResolvedMatchGame } from "@/lib/league/publicStats";
 import { buildTeamComparison } from "@/lib/league/matchComparison";
@@ -58,14 +57,13 @@ import type {
 } from "@/lib/supabase/publicSnapshotTypes";
 import type { PowerRankingEditionWithEntries } from "@/lib/supabase/powerRankingTypes";
 
-type MatchState = "upcoming" | "in_progress" | "completed";
+import type { MatchState } from "@/components/public/match/types";
 
 export default function MatchDetails() {
   const { matchId = "" } = useParams<{ matchId: string }>();
   const { snapshot, indexes, isLoading, isError, error, usingCsv, invalidate } =
     usePublicSnapshot();
-  const { selectedSeasonId } = useSelectedSeason();
-  const powerRankings = usePowerRankings(selectedSeasonId ?? undefined);
+  const powerRankings = usePowerRankings(snapshot?.selectedSeasonId ?? null);
 
   const resolved = useMemo(
     () =>
@@ -141,13 +139,23 @@ function LoadedMatch({
   const homeName = teamNameForSeasonTeam(homeId, indexes);
   const awayName = teamNameForSeasonTeam(awayId, indexes);
 
+  const homeGamesWon = games.filter((g) => g.winnerSeasonTeamId === homeId).length;
+  const awayGamesWon = games.filter((g) => g.winnerSeasonTeamId === awayId).length;
   const completed = isCompletedMatch(match);
-  const hasGames = games.length > 0;
-  const matchState: MatchState = completed
-    ? "completed"
-    : hasGames
-      ? "in_progress"
-      : "upcoming";
+  const homeWins = completed
+    ? match.home_series_wins ?? homeGamesWon
+    : Math.max(match.home_series_wins ?? 0, homeGamesWon);
+  const awayWins = completed
+    ? match.away_series_wins ?? awayGamesWon
+    : Math.max(match.away_series_wins ?? 0, awayGamesWon);
+  const hasSeriesScore = homeWins + awayWins > 0;
+  const status = match.status?.toLowerCase();
+  let matchState: MatchState = "upcoming";
+  if (completed) matchState = "completed";
+  else if (status === "cancelled" || status === "canceled") matchState = "cancelled";
+  else if (status === "postponed") matchState = "postponed";
+  else if (status === "in_progress" || status === "live" || games.length > 0 || hasSeriesScore)
+    matchState = "in_progress";
 
   const comparison = useMemo(() => {
     if (matchState === "completed") return null;
@@ -164,8 +172,6 @@ function LoadedMatch({
     [comparison],
   );
 
-  const homeWins = match.home_series_wins ?? 0;
-  const awayWins = match.away_series_wins ?? 0;
   const winnerId = match.winner_season_team_id;
   const weekLabel =
     matchWeekNumber(match) != null ? `Week ${matchWeekNumber(match)}` : null;
@@ -220,25 +226,6 @@ function LoadedMatch({
           editions={editions}
           heroMeta={heroMeta}
         />
-      ) : matchState === "in_progress" ? (
-        <div className="space-y-4">
-          <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-            {games.length} of the series&apos; games have published results.
-            Final totals will update as remaining games are published.
-          </p>
-          {comparison && (
-            <MatchComparisonView
-              comparison={comparison}
-              winChance={null}
-              matchupNotes={matchupNotes}
-              indexes={indexes}
-              matchState={matchState}
-              showWinChance={false}
-              heroMeta={heroMeta}
-            />
-          )}
-          <ExistingGameStats games={games} indexes={indexes} />
-        </div>
       ) : (
         <div className="space-y-4">
           {comparison && (
@@ -248,10 +235,11 @@ function LoadedMatch({
               matchupNotes={matchupNotes}
               indexes={indexes}
               matchState={matchState}
-              showWinChance={true}
+              showWinChance={matchState === "upcoming"}
               heroMeta={heroMeta}
             />
           )}
+          {games.length > 0 && <ExistingGameStats games={games} indexes={indexes} />}
         </div>
       )}
     </div>
@@ -308,14 +296,15 @@ function buildHeroMeta(args: {
         ? formatMatchDate(match.scheduled_at)
         : null;
     statusLine = `Completed${dateStr ? ` · ${dateStr}` : ""}`;
-    centerLabel = `${homeWins}–${awayWins}`;
-    centerIsScore = true;
+    centerIsScore = homeWins + awayWins > 0;
+    centerLabel = centerIsScore ? `${homeWins}–${awayWins}` : "—";
     winnerName =
       winnerId === homeId ? homeName : winnerId === awayId ? awayName : null;
-  } else if (matchState === "in_progress") {
-    statusLine = "Partial results published — more games may be added";
-    centerLabel = `${homeWins}–${awayWins}`;
-    centerIsScore = true;
+  } else if (matchState !== "upcoming") {
+    const label = { in_progress: "In progress", postponed: "Postponed", cancelled: "Cancelled" }[matchState];
+    centerIsScore = homeWins + awayWins > 0;
+    statusLine = centerIsScore ? `${label} · Partial results published` : label;
+    centerLabel = centerIsScore ? `${homeWins}–${awayWins}` : "VS";
   } else {
     const scheduled = match.scheduled_at
       ? formatMatchDate(match.scheduled_at)
@@ -416,7 +405,8 @@ function CompletedMatchContent({
     [match, snapshot, indexes, editions],
   );
 
-  if (isUnplayedCoinFlip(match, indexes)) {
+  const coinFlip = isUnplayedCoinFlip(match, indexes);
+  if (coinFlip || games.length === 0) {
     return (
       <section className="space-y-3">
         <MatchHero
@@ -425,8 +415,9 @@ function CompletedMatchContent({
           meta={heroMeta}
         />
         <p className="rounded-lg border border-border bg-card p-4 text-sm">
-          This series was decided by coin flip. The official result counts in
-          the standings. No games were played.
+          {coinFlip
+            ? "This series was decided by coin flip. The official result counts in the standings. No games were played."
+            : "Game-by-game results and player statistics have not been published for this series."}
         </p>
       </section>
     );

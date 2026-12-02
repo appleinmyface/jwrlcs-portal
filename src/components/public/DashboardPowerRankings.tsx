@@ -9,11 +9,10 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Trophy } from "lucide-react";
-import { usePowerRankings } from "@/lib/usePowerRankings";
+import { pickPublicDisplayEdition, usePowerRankings } from "@/lib/usePowerRankings";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   resolveRankingEdition,
-  pickLatestEdition,
   fmtPowerScore,
   type RankMovement,
 } from "@/lib/league/powerRankingSelectors";
@@ -34,15 +33,11 @@ function MovementTag({ movement }: { movement: RankMovement }) {
 
 export function DashboardPowerRankings() {
   const { snapshot, indexes } = usePublicSnapshot();
-  const { editions, isEmpty } = usePowerRankings(
-    // Hook requires a season id; pass undefined to load all published editions,
-    // then resolve the latest below.
-    undefined,
-  );
+  const { editions, isEmpty } = usePowerRankings(snapshot?.selectedSeasonId ?? null);
 
   const topThree = useMemo(() => {
     if (!indexes || isEmpty || editions.length === 0) return null;
-    const edition = pickLatestEdition(editions);
+    const edition = pickPublicDisplayEdition(editions);
     if (!edition) return null;
     const resolved = resolveRankingEdition(
       edition,

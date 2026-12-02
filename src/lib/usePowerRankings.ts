@@ -28,11 +28,13 @@ export interface PowerRankingsState {
   invalidate: () => void;
 }
 
-export function usePowerRankings(seasonId?: string): PowerRankingsState {
+/** Omit the season for the admin all-editions view. A null season waits for the public snapshot. */
+export function usePowerRankings(seasonId?: string | null): PowerRankingsState {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: [POWER_RANKINGS_KEY, activeProjectRef, seasonId ?? "all"],
-    queryFn: () => loadPowerRankings(seasonId),
+    queryKey: [POWER_RANKINGS_KEY, activeProjectRef, seasonId === null ? "pending" : seasonId ?? "all"],
+    queryFn: () => loadPowerRankings(seasonId ?? undefined),
+    enabled: seasonId !== null,
     staleTime: 60 * 1000,
   });
 

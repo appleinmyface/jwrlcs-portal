@@ -59,8 +59,9 @@ export function usePublicSnapshot(seasonId?: string): PublicSnapshotState {
       PUBLIC_SNAPSHOT_KEY,
       activeProjectRef,
       effectiveSeasonId ?? "latest",
+      seasonId ? "exact" : "selection",
     ],
-    queryFn: () => loadPublicSnapshot(effectiveSeasonId),
+    queryFn: () => loadPublicSnapshot(effectiveSeasonId, !seasonId),
     staleTime: 60 * 1000,
   });
 
@@ -85,7 +86,7 @@ export function usePublicSnapshot(seasonId?: string): PublicSnapshotState {
     selectedSeasonId: query.data?.snapshot?.selectedSeasonId ?? null,
     isLoading: query.isLoading,
     isError,
-    error: query.data?.error ?? null,
+    error: query.data?.error ?? query.error?.message ?? null,
     usingCsv: query.data?.usingCsv ?? false,
     invalidate: () =>
       queryClient.invalidateQueries({

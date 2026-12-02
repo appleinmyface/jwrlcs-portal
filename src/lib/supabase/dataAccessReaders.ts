@@ -168,7 +168,7 @@ export async function loadSupabaseTeams(
 
   const seasonTeamIds = seasonTeams.map((s) => s.id);
 
-  let captainByTeam = new Map<string, string>();
+  const captainByTeam = new Map<string, string>();
   if (seasonTeamIds.length > 0) {
     const { data: mData, error: mErr } = await supabase
       .from("roster_memberships")
