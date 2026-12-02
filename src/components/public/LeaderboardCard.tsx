@@ -20,8 +20,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
-  fmtNum,
-  fmtPct,
   teamSlugForSeasonTeam,
   type PlayerLeaderRow,
 } from "@/lib/league/publicStats";
@@ -31,15 +29,13 @@ import {
   RankMovementBadge,
   useRankMovements,
 } from "@/components/public/RankMovementBadge";
-import type {
-  PubTeam,
-  SnapshotIndexes,
-} from "@/lib/supabase/publicSnapshotTypes";
-import { fmtDemo, fmtDemoAvg } from "@/lib/league/statDisplay";
+import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import type { PlayerFeaturedEligibility } from "@/lib/league/statsEligibility";
 import {
-  isPlayerFeaturedEligible,
-  type PlayerFeaturedEligibility,
-} from "@/lib/league/statsEligibility";
+  leaderboardValue,
+  rankLeaderboardRows,
+} from "@/lib/league/featuredLeaderboardFilter";
+import { formatLeaderboardValue } from "@/lib/league/statDisplay";
 
 export interface CategoryDef {
   key: string;
@@ -58,47 +54,6 @@ type Entity = "players" | "teams";
 
 /** A row in either view: a player leader row or a team leader row. */
 type AnyRow = PlayerLeaderRow | TeamLeaderRow;
-
-function isTeamRow(r: AnyRow, entity: Entity): r is TeamLeaderRow {
-  return entity === "teams";
-}
-
-/** Read a numeric metric; returns null when the field is absent/unavailable. */
-function rowValue(row: AnyRow, key: string, entity: Entity): number | null {
-  if (isTeamRow(row, entity)) {
-    const v = (row as unknown as Record<string, number | null>)[key];
-    return v == null ? null : v;
-  }
-  const v = (row as unknown as Record<string, number | null>)[key];
-  return v == null ? null : v;
-}
-
-function fmtValue(
-  v: number | null,
-  isPct?: boolean,
-  perGame?: boolean,
-  demo?: boolean,
-): string {
-  if (demo) return perGame ? fmtDemoAvg(v) : fmtDemo(v);
-  if (v == null) return "—";
-  if (isPct) return v === 0 ? "0.0%" : fmtPct(v);
-  if (perGame) return fmtNum(v, 2);
-  return fmtNum(v);
-}
-
-/**
- * Whether a row's shooting-percentage value is available for ranking.
- *
- * Shooting % is computed from aggregate goals/shots: `shots > 0 ?
- * (goals/shots)*100 : 0`. A 0% with recorded shots (0 goals from N>0 shots)
- * is a VALID, rankable zero and must NOT be excluded — only a no-shot row
- * (shots === 0) is unavailable. Availability is decided by the recorded-shot
- * count, never by "percentage greater than zero".
- */
-function shootingPctAvailable(row: AnyRow): boolean {
-  const shots = (row as unknown as Record<string, number | null>).shots;
-  return (shots ?? 0) > 0;
-}
 
 export interface LeaderboardCardProps {
   category: CategoryDef;
@@ -126,48 +81,13 @@ export function LeaderboardCard({
   eligibility,
   metricNote,
 }: LeaderboardCardProps) {
-  const top = useMemo(() => {
-    // Eligibility (players view) is applied BEFORE ranking and BEFORE the
-    // 5-row limit, so a two-game outlier never consumes a slot — the next
-    // eligible player backfills it. Teams view applies no gate.
-    const gated = rows.filter((r) => {
-      if (entity !== "players") return true;
-      if (!eligibility) return true;
-      return isPlayerFeaturedEligible(
-        r as PlayerLeaderRow,
-        eligibility,
-        category.key,
-        perGame,
-      );
-    });
-    const eligible = gated.filter((r) => {
-      const v = rowValue(r, category.key, entity);
-      if (v == null) return false; // unavailable metric → excluded
-      // Shooting % with no recorded shots is unavailable; a valid 0% (0
-      // goals from N>0 shots) IS ranked.
-      if (category.isPct && !shootingPctAvailable(r)) return false;
-      return true;
-    });
-    const sorted = [...eligible].sort((a, b) => {
-      const av = rowValue(a, category.key, entity) ?? 0;
-      const bv = rowValue(b, category.key, entity) ?? 0;
-      const cmp = bv - av;
-      if (cmp !== 0) return cmp;
-      // Stable tie-break by name.
-      const an =
-        entity === "players"
-          ? (a as PlayerLeaderRow).displayName
-          : (teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
-            (a as TeamLeaderRow).seasonTeamId);
-      const bn =
-        entity === "players"
-          ? (b as PlayerLeaderRow).displayName
-          : (teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
-            (b as TeamLeaderRow).seasonTeamId);
-      return an.localeCompare(bn);
-    });
-    return sorted.slice(0, 5);
-  }, [rows, category, entity, indexes, eligibility, perGame]);
+  const top = useMemo(
+    () => rankLeaderboardRows(
+      rows, entity === "players" ? eligibility : undefined,
+      category.key, perGame, !!category.isPct, 5, indexes,
+    ),
+    [rows, entity, eligibility, category, perGame, indexes],
+  );
 
   const movementKey = `${entity}:${category.key}`;
   const rankedIds = useMemo(
@@ -212,12 +132,7 @@ export function LeaderboardCard({
                 ? (row as PlayerLeaderRow).playerId
                 : (row as TeamLeaderRow).seasonTeamId;
             const movement = movements.get(id);
-            const value = fmtValue(
-              rowValue(row, category.key, entity),
-              category.isPct,
-              perGame && !category.isPct && !category.demo,
-              category.demo,
-            );
+            const value = formatLeaderboardValue(leaderboardValue(row, category.key), perGame, category.isPct);
             if (entity === "players") {
               const p = row as PlayerLeaderRow;
               const teamSlug =

@@ -16,6 +16,12 @@ export type StatDisplayMode = "perGame" | "totals";
 
 export const DEFAULT_STAT_MODE: StatDisplayMode = "perGame";
 
+/** Rates use two decimals and shooting percentage uses one in both modes. */
+export function formatLeaderboardValue(value: number | null, perGame: boolean, isPct = false): string {
+  if (value == null) return "—";
+  return isPct ? fmtPct(value) : fmtNum(value, perGame ? 2 : 0);
+}
+
 /** Normalize a raw mode string (e.g. from a URL param) to a valid mode. */
 export function normalizeStatMode(
   raw: string | null | undefined,

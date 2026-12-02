@@ -34,6 +34,32 @@ export interface RaceView {
   notice?: string;
 }
 
+/** Public race positions use the remaining field. Staff exports keep the full statistical ranking. */
+export function publicAwardLeaderboard(race: RaceView, awards: SeasonAwards) {
+  const allStar = race.key === "allStar";
+  const mvpExclusive = ["offensiveEngine", "ironWall", "playmaker"].includes(race.key);
+  const visible = (id: string) => {
+    if (allStar) return true;
+    if (mvpExclusive && awards.projection.excludedPlayerId === id) return false;
+    const team = awards.evidence.teamIds.get(id);
+    return team === undefined || awards.readiness.outlook.get(team) !== "eliminated";
+  };
+  const contenders = race.rows.filter((row) => visible(row.id));
+  let position = 0;
+  const rows = contenders.map((row, index) => {
+    if (index === 0 || row.score !== contenders[index - 1].score) position = index + 1;
+    return { ...row, position: allStar ? row.rank : position };
+  });
+  return {
+    rows,
+    exclusions: race.exclusions.filter((entry) => visible(entry.id)),
+    nominations: race.key === "secondMan"
+      ? awards.second.nominations.filter((entry) =>
+          awards.readiness.outlook.get(entry.seasonTeamId) !== "eliminated")
+      : [],
+  };
+}
+
 export function presentAwardRaces(a: SeasonAwards) {
   type Entry = {
     playerId: string;
@@ -181,7 +207,7 @@ export function presentAwardRaces(a: SeasonAwards) {
     key: "secondMan",
     title: "Second Man of the Season",
     explanation:
-      "One nominee per team: exclude the highest-rated starter at roster lock, then compare the other two eligible starters by full-precision MVP score. Ranks shown are league MVP ranks. The MVP can also win.",
+      "One nominee per team: exclude the highest-rated starter at roster lock, then compare the other two eligible starters by full-precision MVP score. Each nominee’s score breakdown includes their league MVP rank. The MVP can also win.",
     rows: secondRows,
     population: a.second.nomineeCount,
     exclusions: [],

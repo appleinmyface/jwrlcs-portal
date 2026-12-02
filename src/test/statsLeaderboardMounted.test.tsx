@@ -33,6 +33,8 @@ import {
   MIN_FEATURED_GAMES,
 } from "@/lib/league/statsEligibility";
 import { computePlayerLeaderboard } from "@/lib/league/publicStats";
+import { DashboardStatLeaders } from "@/components/public/DashboardStatLeaders";
+import { featuredMetric, secondaryCategories } from "@/lib/league/statsCategories";
 import { FeaturedLeaderboard } from "@/components/public/FeaturedLeaderboard";
 import { LeaderboardCard } from "@/components/public/LeaderboardCard";
 import { PlayerStatsTable } from "@/components/public/StatsTables";
@@ -215,6 +217,54 @@ const noopPagination: PaginationState = { page: 0, pageSize: 25 };
 const noopPagChange = () => {};
 
 describe("Stats featured leaderboards — mounted component behavior", () => {
+  it.each(["perGame", "totals"] as const)("matches Home to the first three Stats leaders for every %s category", (mode) => {
+    const { snapshot } = buildSnapshot({
+      games: { Short: 2, Zebra: 10, Alpha: 10, Zero: 10, NoShots: 10 },
+      goals: { Short: 12, Zebra: 2, Alpha: 2, Zero: 0, NoShots: 0 },
+    });
+    for (const row of snapshot.stats) {
+      if (row.player_id === "NoShots") row.shots = 0;
+      if (row.player_id === "Alpha") row.demolitions_inflicted = 1;
+    }
+    snapshot.stats.find((row) => row.player_id === "Alpha")!.demolitions_inflicted = 4;
+    snapshot.stats.find((row) => row.player_id === "Zebra")!.demolitions_inflicted = 20;
+    const indexes = buildIndexes(snapshot);
+    const rows = computePlayerLeaderboard(snapshot, indexes);
+    const eligibility = buildFeaturedEligibility(snapshot, indexes, "all");
+    const perGame = mode === "perGame";
+    const featured = featuredMetric(perGame);
+    const secondary = secondaryCategories(perGame);
+    const { container } = render(
+      <MemoryRouter>
+        <DashboardStatLeaders snapshot={snapshot} indexes={indexes} mode={mode} onModeChange={() => {}} />
+        <div>
+          <FeaturedLeaderboard title={featured.label} metricLabel={featured.label} metricKey={featured.key}
+            rows={rows} indexes={indexes} eligibility={eligibility} entity="players" perGame={perGame} />
+          {secondary.map((category) => (
+            <LeaderboardCard key={category.key} category={category} rows={rows} indexes={indexes}
+              eligibility={eligibility} entity="players" perGame={perGame} />
+          ))}
+        </div>
+      </MemoryRouter>,
+    );
+    const home = within(container.children[0] as HTMLElement);
+    const stats = within(container.children[1] as HTMLElement);
+    const leaders = (card: Element) => Array.from(card.querySelectorAll("ol li")).map((li) => [
+      li.querySelector('a[href^="/players/"]')?.textContent,
+      li.querySelector('a[href^="/players/"] ~ .tnum, a[href^="/players/"] ~ div .tnum')?.textContent,
+    ]);
+    for (const cat of [featured, ...secondary]) {
+      const homeCard = home.getByRole("heading", { name: cat.label }).parentElement!;
+      const statsTitle = stats.getByRole("heading", { name: cat.label });
+      const statsCard = cat === featured ? statsTitle.closest("section")! : statsTitle.parentElement!.parentElement!;
+      expect(leaders(homeCard)).toEqual(leaders(statsCard).slice(0, 3));
+      expect(homeCard).not.toHaveTextContent("Short");
+    }
+    const shooting = home.getByRole("heading", { name: "Shooting Percentage" }).parentElement!;
+    expect(leaders(shooting)).toEqual([["Alpha", "66.7%"], ["Zebra", "66.7%"], ["Zero", "0.0%"]]);
+    const demos = home.getByRole("heading", { name: perGame ? "Demos / Game" : "Total Demos" }).parentElement!;
+    expect(leaders(demos)).toEqual(perGame ? [["Alpha", "1.30"]] : [["Zebra", "20"], ["Alpha", "13"]]);
+  });
   it("a two-game outlier is absent from the featured leaderboard (Per Game)", () => {
     const { snapshot, indexes } = buildSnapshot({
       games: { p1: 2, p2: 10, p3: 10 },
