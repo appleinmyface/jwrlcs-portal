@@ -21,28 +21,47 @@
  * on their profiles.
  */
 import type { PlayerLeaderRow } from "./matchAndDisplay";
+import type { TeamLeaderRow } from "./teamStats";
+import type { SnapshotIndexes } from "../supabase/publicSnapshotTypes";
 import type { PlayerFeaturedEligibility } from "./statsEligibility";
 import { isPlayerFeaturedEligible } from "./statsEligibility";
 
-/** Read a numeric metric from a row; null when absent/unavailable. */
-function rowValue(row: PlayerLeaderRow, key: string): number | null {
-  const v = (row as unknown as Record<string, number | null>)[key];
-  return v == null ? null : v;
+type LeaderRow = PlayerLeaderRow | TeamLeaderRow;
+
+/** Both pages display the exact field used for ranking. */
+export function leaderboardValue(row: LeaderRow, key: string): number | null {
+  const value = row[key as keyof LeaderRow];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/**
- * Whether a row's shooting-percentage value is available for ranking.
- *
- * Shooting % is computed from aggregate goals/shots (never averaged from
- * per-game percentages): `shots > 0 ? (goals/shots)*100 : 0`. A 0% with
- * recorded shots (0 goals from N>0 shots) is a VALID, rankable zero and must
- * NOT be excluded. Only a no-shot row (shots === 0 → percentage 0) is
- * unavailable. Using "percentage greater than zero" as the availability
- * check would wrongly drop a legitimate 0%, so availability is decided by
- * the recorded-shot count, not the percentage value.
- */
-function shootingPctAvailable(row: PlayerLeaderRow): boolean {
-  return (row.shots ?? 0) > 0;
+function displayName(row: LeaderRow, indexes?: SnapshotIndexes): string {
+  if ("playerId" in row) return row.displayName;
+  const seasonTeam = indexes?.seasonTeamsById.get(row.seasonTeamId);
+  return (seasonTeam && indexes?.teamsById.get(seasonTeam.team_id)?.name) ?? row.seasonTeamId;
+}
+
+/** Apply eligibility and availability before the display limit on both Home and Stats. */
+export function rankLeaderboardRows<T extends LeaderRow>(
+  rows: T[],
+  eligibility: Map<string, PlayerFeaturedEligibility> | undefined,
+  metricKey: string,
+  perGame: boolean,
+  isPct: boolean,
+  limit: number,
+  indexes?: SnapshotIndexes,
+): T[] {
+  const eligible = rows.filter((row) =>
+    (!eligibility || !("playerId" in row) || isPlayerFeaturedEligible(row, eligibility, metricKey, perGame)) &&
+    leaderboardValue(row, metricKey) !== null &&
+    (!isPct || row.shots > 0)
+  );
+  const id = (row: T) => "playerId" in row ? row.playerId : row.seasonTeamId;
+  eligible.sort((a, b) =>
+    leaderboardValue(b, metricKey)! - leaderboardValue(a, metricKey)! ||
+    displayName(a, indexes).localeCompare(displayName(b, indexes)) ||
+    id(a).localeCompare(id(b))
+  );
+  return eligible.slice(0, limit);
 }
 
 /**
@@ -67,22 +86,8 @@ export function rankFeaturedPlayers(
   isPct: boolean,
   limit: number,
 ): PlayerLeaderRow[] {
-  const eligible = rows.filter((r) => {
-    if (!isPlayerFeaturedEligible(r, eligibility, metricKey, perGame))
-      return false;
-    const v = rowValue(r, metricKey);
-    if (v == null) return false; // unavailable metric → excluded
-    if (isPct && !shootingPctAvailable(r)) return false; // no recorded shots
-    return true;
-  });
-  const sorted = [...eligible].sort((a, b) => {
-    const av = rowValue(a, metricKey) ?? 0;
-    const bv = rowValue(b, metricKey) ?? 0;
-    const cmp = bv - av;
-    if (cmp !== 0) return cmp;
-    return a.displayName.localeCompare(b.displayName);
-  });
-  return sorted.slice(0, limit);
+  if (!eligibility) return [];
+  return rankLeaderboardRows(rows, eligibility, metricKey, perGame, isPct, limit);
 }
 
 /**
@@ -100,9 +105,9 @@ export function hasFeaturedEligiblePlayer(
   return rows.some((r) => {
     if (!isPlayerFeaturedEligible(r, eligibility, metricKey, perGame))
       return false;
-    const v = rowValue(r, metricKey);
+    const v = leaderboardValue(r, metricKey);
     if (v == null) return false;
-    if (isPct && !shootingPctAvailable(r)) return false;
+    if (isPct && !(r.shots > 0)) return false;
     return true;
   });
 }

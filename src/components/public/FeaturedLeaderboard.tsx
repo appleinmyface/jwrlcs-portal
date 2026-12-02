@@ -27,21 +27,18 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
-  fmtNum,
-  fmtPct,
   teamSlugForSeasonTeam,
   type PlayerLeaderRow,
 } from "@/lib/league/publicStats";
 import type { TeamLeaderRow } from "@/lib/league/teamStats";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
-import type {
-  PubTeam,
-  SnapshotIndexes,
-} from "@/lib/supabase/publicSnapshotTypes";
+import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import type { PlayerFeaturedEligibility } from "@/lib/league/statsEligibility";
 import {
-  isPlayerFeaturedEligible,
-  type PlayerFeaturedEligibility,
-} from "@/lib/league/statsEligibility";
+  leaderboardValue,
+  rankLeaderboardRows,
+} from "@/lib/league/featuredLeaderboardFilter";
+import { formatLeaderboardValue } from "@/lib/league/statDisplay";
 
 type Entity = "players" | "teams";
 
@@ -67,36 +64,6 @@ export interface FeaturedLeaderboardProps {
   limit?: number;
 }
 
-function rowValue(row: AnyRow, key: string): number | null {
-  const v = (row as unknown as Record<string, number | null>)[key];
-  return v == null ? null : v;
-}
-
-/**
- * Whether a row's shooting-percentage value is available for ranking.
- *
- * Shooting % is computed from aggregate goals/shots: `shots > 0 ?
- * (goals/shots)*100 : 0`. A 0% with recorded shots (0 goals from N>0 shots)
- * is a VALID, rankable zero and must NOT be excluded — only a no-shot row
- * (shots === 0) is unavailable. Availability is decided by the recorded-shot
- * count, never by "percentage greater than zero".
- */
-function shootingPctAvailable(row: AnyRow): boolean {
-  const shots = (row as unknown as Record<string, number | null>).shots;
-  return (shots ?? 0) > 0;
-}
-
-function fmtValue(
-  v: number | null,
-  isPct?: boolean,
-  perGame?: boolean,
-): string {
-  if (v == null) return "—";
-  if (isPct) return v === 0 ? "0.0%" : fmtPct(v);
-  if (perGame) return fmtNum(v, 2);
-  return fmtNum(v);
-}
-
 export function FeaturedLeaderboard({
   title,
   metricKey,
@@ -110,50 +77,13 @@ export function FeaturedLeaderboard({
   metricNote,
   limit = 10,
 }: FeaturedLeaderboardProps) {
-  const top = useMemo(() => {
-    // Eligibility (players view) is applied BEFORE ranking and BEFORE the
-    // limit, so a two-game outlier never consumes a slot — the next
-    // eligible player backfills it. Teams view (eligibility undefined)
-    // applies no gate.
-    const gated = rows.filter((r) => {
-      if (entity !== "players") return true;
-      if (!eligibility) return true;
-      return isPlayerFeaturedEligible(
-        r as PlayerLeaderRow,
-        eligibility,
-        metricKey,
-        perGame,
-      );
-    });
-    // Exclude entries whose metric value is unavailable (null) or, for
-    // shooting %, a no-shot row. A valid 0% (0 goals from N>0 shots) IS
-    // ranked.
-    const rankable = gated.filter((r) => {
-      const v = rowValue(r, metricKey);
-      if (v == null) return false;
-      if (isPct && !shootingPctAvailable(r)) return false;
-      return true;
-    });
-    const sorted = [...rankable].sort((a, b) => {
-      const av = rowValue(a, metricKey) ?? 0;
-      const bv = rowValue(b, metricKey) ?? 0;
-      const cmp = bv - av;
-      if (cmp !== 0) return cmp;
-      // Stable tie-break by name.
-      const an =
-        entity === "players"
-          ? (a as PlayerLeaderRow).displayName
-          : (teamNameFor((a as TeamLeaderRow).seasonTeamId, indexes) ??
-            (a as TeamLeaderRow).seasonTeamId);
-      const bn =
-        entity === "players"
-          ? (b as PlayerLeaderRow).displayName
-          : (teamNameFor((b as TeamLeaderRow).seasonTeamId, indexes) ??
-            (b as TeamLeaderRow).seasonTeamId);
-      return an.localeCompare(bn);
-    });
-    return sorted.slice(0, limit);
-  }, [rows, eligibility, entity, metricKey, limit, isPct, perGame, indexes]);
+  const top = useMemo(
+    () => rankLeaderboardRows(
+      rows, entity === "players" ? eligibility : undefined,
+      metricKey, perGame, !!isPct, limit, indexes,
+    ),
+    [rows, entity, eligibility, metricKey, perGame, isPct, limit, indexes],
+  );
 
   return (
     <section className="overflow-hidden rounded-xl border border-primary/25 bg-card-grad card-edge">
@@ -190,11 +120,7 @@ export function FeaturedLeaderboard({
               const p = row as PlayerLeaderRow;
               const teamSlug =
                 teamSlugForSeasonTeam(p.teamId, indexes) ?? p.teamId;
-              const value = fmtValue(
-                rowValue(p, metricKey),
-                isPct,
-                perGame && !isPct,
-              );
+              const value = formatLeaderboardValue(leaderboardValue(p, metricKey), perGame, isPct);
               return (
                 <li
                   key={p.playerId}
@@ -234,11 +160,7 @@ export function FeaturedLeaderboard({
             const slug =
               teamSlugForSeasonTeam(t.seasonTeamId, indexes) ?? t.teamId;
             const name = teamNameFor(t.seasonTeamId, indexes) ?? t.teamId;
-            const value = fmtValue(
-              rowValue(t, metricKey),
-              isPct,
-              perGame && !isPct,
-            );
+            const value = formatLeaderboardValue(leaderboardValue(t, metricKey), perGame, isPct);
             return (
               <li
                 key={t.seasonTeamId}

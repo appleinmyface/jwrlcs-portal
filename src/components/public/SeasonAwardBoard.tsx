@@ -15,6 +15,7 @@ import {
 } from "@/lib/league/seasonAwards";
 import {
   presentAwardRaces,
+  publicAwardLeaderboard,
   type RaceRow,
   type RaceView,
 } from "@/lib/league/awardRacePresentation";
@@ -83,7 +84,7 @@ const action =
 const statuses = {
   clinched: "Clinched playoffs",
   contention: "In playoff contention",
-  eliminated: "Eliminated · cannot win",
+  eliminated: null,
   unavailable: "Playoff status unknown",
 };
 
@@ -206,6 +207,9 @@ function RowDetails({
           ? ` · ${pct(e.participationFraction)} of applicable team games`
           : ""}{" "}
         · Statistical score: {num(row.score)}
+        {row.rank != null && (
+          <> · {race.key === "secondMan" ? "League MVP rank" : "Statistical rank"} {row.rank}</>
+        )}
       </p>
       <div
         className="overflow-x-auto"
@@ -284,6 +288,8 @@ function RaceCard({
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const s = race.selection;
+  const board = useMemo(() => publicAwardLeaderboard(race, a), [race, a]);
+  const allStar = race.key === "allStar";
   const message =
     race.notice ??
     (s?.kind === "noEligible" && a.readiness.outlook.size === 0
@@ -315,12 +321,6 @@ function RaceCard({
               <p className="award-recipient">
                 <span className="award-label">Projected recipient: </span>
                 <Player id={s.playerId} ix={ix} />
-                {s.rank != null && (
-                  <span className="text-sm text-muted">
-                    {" "}
-                    · statistical rank {s.rank}
-                  </span>
-                )}
               </p>
             ) : s.kind === "tie" ? (
               <p>
@@ -340,36 +340,28 @@ function RaceCard({
           </div>
         )}
         {!s && message && <p className="mt-1 text-secondary">{message}</p>}
-        <p className="mt-2 text-sm text-muted">
-          {race.population}{" "}
-          {race.key === "secondMan" ? "team nominees" : "statistically qualified"}
-          {race.key === "allStar" ? " · League-wide" : ""}
-        </p>
+        {(allStar || race.rows.length > 0) && (
+          <p className="mt-2 text-sm text-muted">
+            {allStar
+              ? `${race.population} statistically qualified · League-wide`
+              : `${board.rows.length} ${board.rows.length === 1 ? "player" : "players"} in the race`}
+          </p>
+        )}
       </div>
       <div className="award-results">
-        {race.rows.length > 0 && (
+        {board.rows.length > 0 && (
           <ol
-            aria-label={race.title + " statistical ranking"}
+            aria-label={race.title + (allStar ? " statistical ranking" : " race standings")}
             className="mt-3 divide-y divide-border"
           >
-            {(expanded ? race.rows : race.rows.slice(0, cutoff)).map((r) => {
+            {(expanded ? board.rows : board.rows.slice(0, cutoff)).map((r) => {
               const team = a.evidence.teamIds.get(r.id);
-              const excluded =
-                ["offensiveEngine", "ironWall", "playmaker"].includes(race.key) &&
-                r.id === a.projection.excludedPlayerId;
-              const status =
-                race.key === "allStar"
-                  ? null
-                  : excluded
-                    ? "Projected MVP · cannot win this award"
-                    : statuses[
-                        (team && a.readiness.outlook.get(team)) || "unavailable"
-                      ];
+              const status = allStar ? null : statuses[(team && a.readiness.outlook.get(team)) || "unavailable"];
               return (
                 <li key={r.id} className="award-row py-2" data-recipient={s?.kind === "selected" && s.playerId === r.id || undefined}>
                   <div className="flex items-baseline gap-2">
                     <span className="award-rank min-w-6 tabular-nums text-muted">
-                      {r.rank ?? "—"}
+                      {r.position ?? "—"}
                     </span>
                     <div className="min-w-0 flex-1 break-words">
                       <Player id={r.id} ix={ix} />
@@ -396,7 +388,7 @@ function RaceCard({
             })}
           </ol>
         )}
-        {race.rows.length > cutoff && (
+        {board.rows.length > cutoff && (
           <button
             type="button"
             aria-expanded={expanded}
@@ -405,7 +397,7 @@ function RaceCard({
           >
             {expanded
               ? "Show fewer players"
-              : `Show all ${race.rows.length} ranked players`}
+              : `Show all ${board.rows.length} ${allStar ? "ranked players" : "contenders"}`}
           </button>
         )}
         <details className="mt-2 border-t border-border text-sm">
@@ -424,7 +416,7 @@ function RaceCard({
                   unavailable.
                 </li>
               ))}
-              {a.second.nominations.map((n) => (
+              {board.nominations.map((n) => (
                 <li key={n.seasonTeamId}>
                   {teamNameForSeasonTeam(n.seasonTeamId, ix)}:{" "}
                   {n.kind === "nominated" ? (
@@ -436,13 +428,13 @@ function RaceCard({
               ))}
             </ul>
           )}
-          {race.exclusions.length > 0 && (
+          {board.exclusions.length > 0 && (
             <details className="my-2">
               <summary className={action}>
-                Participation and missing inputs ({race.exclusions.length})
+                Participation and missing inputs ({board.exclusions.length})
               </summary>
               <ul className="space-y-2">
-                {race.exclusions.map((e) => (
+                {board.exclusions.map((e) => (
                   <li key={e.id}>
                     <Player id={e.id} ix={ix} /> · {e.reason}
                   </li>
@@ -542,10 +534,10 @@ function EvaluatedBoard({
             percentile of series performance. Click a score for its breakdown.
           </p>
           <p className="mt-2">
-            Players on eliminated teams keep their statistical rank. Individual
-            winners must qualify for playoffs; contenders can be projected
-            provisionally. The projected MVP cannot also win Offensive Engine,
-            Iron Wall or Playmaker. All-Star honors have neither restriction.
+            Individual races show players still in contention. Eliminated teams’ players
+            drop out, and the projected MVP leaves the Offensive Engine, Iron Wall,
+            and Playmaker races. Race positions use full-precision scores and share
+            ties. All-Star honors use the league-wide statistical ranking.
           </p>
         </details>
       </section>

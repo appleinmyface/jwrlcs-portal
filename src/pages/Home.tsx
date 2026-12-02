@@ -22,7 +22,6 @@ import { useAnnouncements } from "@/lib/useAnnouncements";
 import { LEAGUE_CONFIG } from "@/lib/leagueConfig";
 import {
   computeStandings,
-  computePlayerLeaderboard,
   teamNameForSeasonTeam,
   teamAbbrevForSeasonTeam,
   teamLogoForSeasonTeam,
@@ -94,12 +93,6 @@ export default function Home() {
     () => (snapshot && indexes ? computeStandings(snapshot, indexes) : []),
     [snapshot, indexes],
   );
-  const leaders = useMemo(
-    () =>
-      snapshot && indexes ? computePlayerLeaderboard(snapshot, indexes) : [],
-    [snapshot, indexes],
-  );
-
   if (usingCsv) return <CsvHome />;
   if (isLoading) return <LoadingSkeleton rows={8} />;
   if (isError)
@@ -340,11 +333,10 @@ export default function Home() {
 
       {/* 6. PER-GAME STAT LEADERS */}
       <DashboardStatLeaders
-        leaders={leaders}
+        snapshot={snapshot}
         indexes={indexes}
         mode={statMode}
         onModeChange={setStatMode}
-        minGames={1}
       />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">

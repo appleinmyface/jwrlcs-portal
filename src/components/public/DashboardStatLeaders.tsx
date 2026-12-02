@@ -1,160 +1,43 @@
 /**
- * DashboardStatLeaders — six per-game/totals leaderboard cards in a 3×2 grid.
+ * DashboardStatLeaders — season-wide top three for the featured metric and six secondary Stats categories.
  *
  * Visual 2.0: each category has its own accent color, gradient top edge,
  * colored icon container, gold/silver/bronze medallions for the top three,
  * 24px team logos, and a proportional mini performance bar behind each value.
  * Per Game is the default. Player names link to profiles; logos link to teams.
  */
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
-import {
-  teamSlugForSeasonTeam,
-  type PlayerLeaderRow,
-} from "@/lib/league/publicStats";
-import { fmtNum, fmtPct } from "@/lib/league/publicStatsHelpers";
-import type { StatDisplayMode } from "@/lib/league/statDisplay";
-import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
+import { computePlayerLeaderboard, teamSlugForSeasonTeam } from "@/lib/league/publicStats";
+import { leaderboardValue, rankFeaturedPlayers } from "@/lib/league/featuredLeaderboardFilter";
+import { featuredMetric, secondaryCategories } from "@/lib/league/statsCategories";
+import { buildFeaturedEligibility, FEATURED_ELIGIBILITY_LABEL } from "@/lib/league/statsEligibility";
+import { formatLeaderboardValue, type StatDisplayMode } from "@/lib/league/statDisplay";
+import type { PublicSnapshot, SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 import { cn } from "@/lib/utils";
 
-export type LeaderCat =
-  "score" | "goals" | "assists" | "saves" | "shots" | "shootingPercentage";
-
 export interface DashboardStatLeadersProps {
-  leaders: PlayerLeaderRow[];
+  snapshot: PublicSnapshot;
   indexes: SnapshotIndexes;
   mode: StatDisplayMode;
   onModeChange: (m: StatDisplayMode) => void;
-  minGames: number;
 }
 
-type Accent = "blue" | "cyan" | "purple" | "blue2" | "magenta" | "gold";
-
-interface CatDef {
-  key: LeaderCat;
-  perGameLabel: string;
-  totalsLabel: string;
-  accent: Accent;
-  value: (l: PlayerLeaderRow, mode: StatDisplayMode) => string;
-  raw: (l: PlayerLeaderRow, mode: StatDisplayMode) => number;
-}
-
-const CATS: CatDef[] = [
-  {
-    key: "score",
-    perGameLabel: "Score / Game",
-    totalsLabel: "Total Score",
-    accent: "blue",
-    value: (l, m) =>
-      m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.totalScore / l.gamesPlayed : 0, 2)
-        : fmtNum(l.totalScore),
-    raw: (l, m) =>
-      m === "perGame"
-        ? l.gamesPlayed > 0
-          ? l.totalScore / l.gamesPlayed
-          : 0
-        : l.totalScore,
-  },
-  {
-    key: "goals",
-    perGameLabel: "Goals / Game",
-    totalsLabel: "Goals",
-    accent: "cyan",
-    value: (l, m) =>
-      m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.goals / l.gamesPlayed : 0, 2)
-        : fmtNum(l.goals),
-    raw: (l, m) =>
-      m === "perGame"
-        ? l.gamesPlayed > 0
-          ? l.goals / l.gamesPlayed
-          : 0
-        : l.goals,
-  },
-  {
-    key: "assists",
-    perGameLabel: "Assists / Game",
-    totalsLabel: "Assists",
-    accent: "purple",
-    value: (l, m) =>
-      m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.assists / l.gamesPlayed : 0, 2)
-        : fmtNum(l.assists),
-    raw: (l, m) =>
-      m === "perGame"
-        ? l.gamesPlayed > 0
-          ? l.assists / l.gamesPlayed
-          : 0
-        : l.assists,
-  },
-  {
-    key: "saves",
-    perGameLabel: "Saves / Game",
-    totalsLabel: "Saves",
-    accent: "blue2",
-    value: (l, m) =>
-      m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.saves / l.gamesPlayed : 0, 2)
-        : fmtNum(l.saves),
-    raw: (l, m) =>
-      m === "perGame"
-        ? l.gamesPlayed > 0
-          ? l.saves / l.gamesPlayed
-          : 0
-        : l.saves,
-  },
-  {
-    key: "shots",
-    perGameLabel: "Shots / Game",
-    totalsLabel: "Shots",
-    accent: "magenta",
-    value: (l, m) =>
-      m === "perGame"
-        ? fmtNum(l.gamesPlayed > 0 ? l.shots / l.gamesPlayed : 0, 2)
-        : fmtNum(l.shots),
-    raw: (l, m) =>
-      m === "perGame"
-        ? l.gamesPlayed > 0
-          ? l.shots / l.gamesPlayed
-          : 0
-        : l.shots,
-  },
-  {
-    key: "shootingPercentage",
-    perGameLabel: "Shooting Percentage",
-    totalsLabel: "Shooting Percentage",
-    accent: "gold",
-    value: (l) => fmtPct(l.shootingPercentage),
-    raw: (l) => l.shootingPercentage,
-  },
-];
-
-const ACCENT_EDGE: Record<Accent, string> = {
-  blue: "edge-accent-blue",
-  cyan: "edge-accent-cyan",
-  purple: "edge-accent-purple",
-  blue2: "edge-accent-blue",
-  magenta: "edge-accent-magenta",
-  gold: "edge-accent-gold",
+// Home uses its dashboard colors for the categories supplied by Stats.
+const scoreAccent = { edge: "edge-accent-blue", text: "text-electric-blue" };
+const assistAccent = { edge: "edge-accent-purple", text: "text-purple" };
+const saveAccent = { edge: "edge-accent-blue", text: "text-primary-2" };
+const shotAccent = { edge: "edge-accent-magenta", text: "text-magenta" };
+const metricAccents: Record<string, { edge: string; text: string }> = {
+  avgScore: scoreAccent, totalScore: scoreAccent,
+  avgAssists: assistAccent, assists: assistAccent,
+  avgSaves: saveAccent, saves: saveAccent,
+  avgShots: shotAccent, shots: shotAccent,
+  shootingPercentage: { edge: "edge-accent-gold", text: "text-gold" },
 };
-const ACCENT_ICON: Record<Accent, string> = {
-  blue: "text-electric-blue",
-  cyan: "text-primary",
-  purple: "text-purple",
-  blue2: "text-primary-2",
-  magenta: "text-magenta",
-  gold: "text-gold",
-};
-const ACCENT_VALUE: Record<Accent, string> = {
-  blue: "text-electric-blue",
-  cyan: "text-primary",
-  purple: "text-purple",
-  blue2: "text-primary-2",
-  magenta: "text-magenta",
-  gold: "text-gold",
-};
+const defaultAccent = { edge: "edge-accent-cyan", text: "text-primary" };
 
 function medalClass(i: number): string {
   if (i === 0) return "medallion medallion-gold";
@@ -164,54 +47,61 @@ function medalClass(i: number): string {
 }
 
 export function DashboardStatLeaders({
-  leaders,
+  snapshot,
   indexes,
   mode,
   onModeChange,
-  minGames,
 }: DashboardStatLeadersProps) {
-  const eligible = leaders.filter((l) => l.gamesPlayed >= minGames);
+  const leaders = useMemo(() => computePlayerLeaderboard(snapshot, indexes), [snapshot, indexes]);
+  const eligibility = useMemo(() => buildFeaturedEligibility(snapshot, indexes, "all"), [snapshot, indexes]);
+  const perGame = mode === "perGame";
+  const featured = featuredMetric(perGame);
+  const categories = [featured, ...secondaryCategories(perGame)];
 
   return (
     <section className="surface-card">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="text-display text-sm font-bold text-foreground">
-          Season Stat Leaders
-        </h2>
+        <div>
+          <h2 className="text-display text-sm font-bold text-foreground">Season Stat Leaders</h2>
+          <p className="text-xs text-muted">{FEATURED_ELIGIBILITY_LABEL}</p>
+        </div>
         <StatModeToggle value={mode} onChange={onModeChange} />
       </div>
       <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-        {CATS.map((cat) => {
-          const top = [...eligible]
-            .sort((a, b) => cat.raw(b, mode) - cat.raw(a, mode))
-            .slice(0, 3);
-          const max = top.length > 0 ? cat.raw(top[0], mode) : 0;
+        {categories.map((cat) => {
+          const isFeatured = cat === featured;
+          const isPct = "isPct" in cat && cat.isPct === true;
+          const top = rankFeaturedPlayers(leaders, eligibility, cat.key, perGame, isPct, 3);
+          const max = top.length ? leaderboardValue(top[0], cat.key) ?? 0 : 0;
+          const accent = metricAccents[cat.key] ?? defaultAccent;
           return (
             <div
               key={cat.key}
               className={cn(
                 "card-interactive relative overflow-hidden p-3",
-                ACCENT_EDGE[cat.accent],
+                accent.edge,
+                isFeatured && "sm:col-span-full",
               )}
             >
-              <p
+              <h3
                 className={cn(
                   "mb-2.5 text-[10px] font-bold uppercase tracking-wide",
-                  ACCENT_ICON[cat.accent],
+                  accent.text,
                 )}
               >
-                {mode === "perGame" ? cat.perGameLabel : cat.totalsLabel}
-              </p>
+                {cat.label}
+              </h3>
               {top.length === 0 ? (
                 <p className="py-2 text-center text-xs text-muted">
                   No eligible players
                 </p>
               ) : (
-                <ol className="space-y-2">
+                <ol className={isFeatured ? "grid gap-2 lg:grid-cols-3 lg:gap-5" : "space-y-2"}>
                   {top.map((l, i) => {
                     const tslug = teamSlugForSeasonTeam(l.teamId, indexes);
+                    const value = leaderboardValue(l, cat.key);
                     const pct =
-                      max > 0 ? Math.max(0, (cat.raw(l, mode) / max) * 100) : 0;
+                      max > 0 ? Math.max(0, ((value ?? 0) / max) * 100) : 0;
                     return (
                       <li
                         key={l.playerId}
@@ -244,12 +134,9 @@ export function DashboardStatLeaders({
                         </Link>
                         <div className="flex shrink-0 flex-col items-end gap-1">
                           <span
-                            className={cn(
-                              "text-sm font-bold tnum",
-                              ACCENT_VALUE[cat.accent],
-                            )}
+                            className={cn("text-sm font-bold tnum", accent.text)}
                           >
-                            {cat.value(l, mode)}
+                            {formatLeaderboardValue(value, perGame, isPct)}
                           </span>
                           <span className="mini-bar w-16">
                             <span

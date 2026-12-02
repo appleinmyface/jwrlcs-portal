@@ -31,22 +31,31 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("Season 8 Awards route", () => {
-  it("shows the eligible MVP recipient separately from the statistical leader, with actual component details and unrestricted All-Stars", () => {
+  it("backfills the MVP and specialist lists from the remaining contenders and keeps All-Stars league-wide", () => {
     mount();
     const mvp = within(
       screen.getByRole("region", { name: "Regular Season MVP" }),
     );
-    const rank = mvp.getByRole("list", { name: /statistical ranking/ });
-    expect(within(rank).getAllByRole("listitem")[0]).toHaveTextContent("A5-0");
-    expect(within(rank).getAllByRole("listitem")[0]).toHaveTextContent(
-      "Eliminated",
-    );
-    expect(
-      mvp.getByText("Projected recipient:").parentElement,
-    ).toHaveTextContent("A0-0");
-    fireEvent.click(
-      mvp.getByRole("button", { name: "Score breakdown for A5-0" }),
-    );
+    const list = mvp.getByRole("list", { name: /race standings/ });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("A0-0");
+    expect(within(list).getAllByRole("listitem")[0].querySelector(".award-rank")).toHaveTextContent(/^1$/);
+    expect(mvp.getByText("Projected recipient:").parentElement).toHaveTextContent("A0-0");
+    fireEvent.click(mvp.getByRole("button", { name: "Show all 24 contenders" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(24);
+    expect(mvp.queryByText("A5-0")).toBeNull();
+    expect(mvp.getByText("24 players in the race")).toBeVisible();
+    for (const title of ["Offensive Engine", "Iron Wall", "Playmaker"]) {
+      const card = within(screen.getByRole("region", { name: title }));
+      const standings = card.getByRole("list", { name: /race standings/ });
+      expect(within(standings).getAllByRole("listitem")).toHaveLength(3);
+      fireEvent.click(card.getByRole("button", { name: "Show all 23 contenders" }));
+      expect(within(standings).getAllByRole("listitem")).toHaveLength(23);
+      expect(card.queryByText("A0-0")).toBeNull();
+      expect(card.queryByText("A5-0")).toBeNull();
+    }
+    fireEvent.click(mvp.getByRole("button", { name: "Score breakdown for A0-0" }));
+    expect(mvp.getByText(/Statistical rank 2/)).toBeVisible();
     const table = mvp.getByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(8);
     expect(within(table).getByText("17.5%")).toBeVisible();
@@ -76,6 +85,7 @@ describe("Season 8 Awards route", () => {
     );
     expect(mvp.queryByText("Projected recipient:")).toBeNull();
     expect(mvp.getByRole("list")).toHaveTextContent("A5-0");
+    expect(mvp.getByRole("list")).toHaveTextContent("Playoff status unknown");
     expect(
       within(screen.getByRole("region", { name: "All-Star honors" })).getByRole(
         "heading",
