@@ -32,8 +32,6 @@ export function WinChanceBar({
       </section>
     );
   }
-  const narrowLeft = result.homePct < 12;
-  const narrowRight = result.awayPct < 12;
   return (
     <section className="rounded-xl border border-border bg-card-grad card-edge p-4">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -44,38 +42,13 @@ export function WinChanceBar({
           Model estimate — not calibrated odds
         </span>
       </div>
-      <div className="mb-1.5 flex items-center justify-between text-sm font-semibold">
-        <span className="min-w-0 truncate text-foreground">
-          {comparison.homeName}
-        </span>
-        <span className="min-w-0 truncate text-right text-foreground">
-          {comparison.awayName}
-        </span>
+      <div className="forecast-pair">
+        <p>{comparison.homeName}<strong>{result.homePct}%</strong></p>
+        <p>{comparison.awayName}<strong>{result.awayPct}%</strong></p>
       </div>
-      <div className="flex h-9 overflow-hidden rounded-md border border-border">
-        <div
-          className="flex items-center justify-center bg-primary/70 text-xs font-bold text-primary-foreground"
-          style={{ width: `${result.homePct}%` }}
-        >
-          {!narrowLeft && <span className="tnum">{result.homePct}%</span>}
-        </div>
-        <div
-          className="flex items-center justify-center bg-purple/60 text-xs font-bold text-purple-foreground"
-          style={{ width: `${result.awayPct}%` }}
-        >
-          {!narrowRight && <span className="tnum">{result.awayPct}%</span>}
-        </div>
+      <div aria-hidden="true" className="forecast-track">
+        <span style={{ width: `${result.homePct}%` }} />
       </div>
-      {(narrowLeft || narrowRight) && (
-        <div className="mt-1 flex items-center justify-between text-xs font-semibold tnum text-secondary">
-          <span>
-            {comparison.homeName} {result.homePct}%
-          </span>
-          <span>
-            {comparison.awayName} {result.awayPct}%
-          </span>
-        </div>
-      )}
       <p className="mt-2 text-[11px] text-muted">
         Based on {result.populationSize} eligible teams · {comparison.homeName}{" "}
         {result.homeGames} games, {comparison.awayName} {result.awayGames} games

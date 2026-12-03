@@ -160,9 +160,8 @@ function LoadedMatch({
     matchState = "in_progress";
 
   const comparison = useMemo(() => {
-    if (matchState === "completed") return null;
     return buildTeamComparison(match, snapshot, indexes, editions);
-  }, [matchState, match, snapshot, indexes, editions]);
+  }, [match, snapshot, indexes, editions]);
 
   const winChance = useMemo(() => {
     if (matchState !== "upcoming") return null;
@@ -170,7 +169,7 @@ function LoadedMatch({
   }, [matchState, match, snapshot, indexes, editions]);
 
   const matchupNotes = useMemo(
-    () => (comparison ? buildMatchupNotes(comparison) : []),
+    () => buildMatchupNotes(comparison),
     [comparison],
   );
 
@@ -199,7 +198,7 @@ function LoadedMatch({
   });
 
   return (
-    <div className="space-y-4">
+    <div className="match-desk space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <PublicBackLink fallback="/schedule" />
         {(match.phase ?? "").toLowerCase() === "playoff" && (
@@ -212,6 +211,7 @@ function LoadedMatch({
         )}
       </div>
 
+      <MatchHero comparison={comparison} indexes={indexes} meta={heroMeta} />
       {matchState === "completed" ? (
         <CompletedMatchContent
           games={games}
@@ -223,25 +223,20 @@ function LoadedMatch({
           awayWins={awayWins}
           winnerId={winnerId}
           indexes={indexes}
-          snapshot={snapshot}
           match={match}
-          editions={editions}
-          heroMeta={heroMeta}
+          comparison={comparison}
+          matchupNotes={matchupNotes}
         />
       ) : (
         <div className="space-y-4">
-          {comparison && (
-            <MatchComparisonView
-              comparison={comparison}
-              winChance={winChance}
-              matchupNotes={matchupNotes}
-              indexes={indexes}
-              matchState={matchState}
-              showWinChance={matchState === "upcoming"}
-              heroMeta={heroMeta}
-            />
-          )}
           {games.length > 0 && <ExistingGameStats games={games} indexes={indexes} />}
+          <MatchComparisonView
+            comparison={comparison}
+            winChance={winChance}
+            matchupNotes={matchupNotes}
+            indexes={indexes}
+            showWinChance={matchState === "upcoming"}
+          />
         </div>
       )}
     </div>
@@ -355,10 +350,9 @@ function CompletedMatchContent({
   awayWins,
   winnerId,
   indexes,
-  snapshot,
   match,
-  editions,
-  heroMeta,
+  comparison,
+  matchupNotes,
 }: {
   games: ResolvedMatchGame[];
   homeId: string;
@@ -369,10 +363,9 @@ function CompletedMatchContent({
   awayWins: number;
   winnerId: string | null;
   indexes: SnapshotIndexes;
-  snapshot: PublicSnapshot;
   match: PubMatch;
-  editions: PowerRankingEditionWithEntries[];
-  heroMeta: MatchHeroMeta;
+  comparison: ReturnType<typeof buildTeamComparison>;
+  matchupNotes: ReturnType<typeof buildMatchupNotes>;
 }) {
   const { choice, update } = usePageFilters();
   const tabOptions = ["recap", "season", ...games.map(game => "game-" + game.gameNumber)];
@@ -394,23 +387,10 @@ function CompletedMatchContent({
     [games, homeId, awayId],
   );
 
-  // Season comparison is a season-wide baseline (not a pre-match prediction),
-  // so it is explicitly labelled "Season Comparison" and never claims to be
-  // historical odds. Built from the full snapshot's team season totals.
-  const seasonComparison = useMemo(
-    () => buildTeamComparison(match, snapshot, indexes, editions),
-    [match, snapshot, indexes, editions],
-  );
-
   const coinFlip = isUnplayedCoinFlip(match, indexes);
   if (coinFlip || games.length === 0) {
     return (
       <section className="space-y-3">
-        <MatchHero
-          comparison={seasonComparison}
-          indexes={indexes}
-          meta={heroMeta}
-        />
         <p className="rounded-lg border border-border bg-card p-4 text-sm">
           {coinFlip
             ? "This series was decided by coin flip. The official result counts in the standings. No games were played."
@@ -443,15 +423,6 @@ function CompletedMatchContent({
       </div>
 
       <TabsContent value="recap" className="space-y-4">
-        <MatchComparisonView
-          comparison={seasonComparison}
-          winChance={null}
-          matchupNotes={buildMatchupNotes(seasonComparison)}
-          indexes={indexes}
-          matchState="completed"
-          showWinChance={false}
-          heroMeta={heroMeta}
-        />
         {recap}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SeriesScoreboardTable
@@ -474,13 +445,11 @@ function CompletedMatchContent({
 
       <TabsContent value="season">
         <MatchComparisonView
-          comparison={seasonComparison}
+          comparison={comparison}
           winChance={null}
-          matchupNotes={buildMatchupNotes(seasonComparison)}
+          matchupNotes={matchupNotes}
           indexes={indexes}
-          matchState="completed"
           showWinChance={false}
-          heroMeta={heroMeta}
         />
       </TabsContent>
 

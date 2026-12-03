@@ -35,7 +35,7 @@ export function MatchHero({
   );
   return (
     <section
-      className="relative overflow-hidden rounded-xl border border-border bg-hero-glow"
+      className="broadcast-scoreboard relative overflow-hidden rounded-xl border border-border"
       aria-label={`${comparison.homeName} versus ${comparison.awayName}`}
     >
       <span
@@ -107,8 +107,8 @@ function HeroTeam({
   return (
     <div
       className={cn(
-        "flex min-w-0 items-center gap-3 sm:gap-4",
-        align === "right" && "flex-row-reverse text-right",
+        "flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:gap-4 sm:text-left",
+        align === "right" && "sm:flex-row-reverse sm:text-right",
       )}
     >
       <TeamLogo
@@ -117,7 +117,7 @@ function HeroTeam({
         logoUrl={logoUrl}
         color={color}
         size="xl"
-        className="shrink-0"
+        className="h-12 w-12 shrink-0 sm:h-20 sm:w-20"
       />
       <span
         className={cn(
@@ -126,6 +126,7 @@ function HeroTeam({
         )}
       >
         {name}
+        {isWinner && <small className="block text-xs font-semibold text-primary">Series winner</small>}
       </span>
     </div>
   );

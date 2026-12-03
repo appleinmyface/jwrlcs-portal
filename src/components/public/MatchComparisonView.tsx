@@ -17,7 +17,6 @@
  * decorative panels. Mobile-safe: ≥12px gutters, no page-wide overflow,
  * keyboard/touch accessible (no hover-only info).
  */
-import { MatchHero } from "./match/MatchHero";
 import { WinChanceBar } from "./match/WinChanceBar";
 import { SeasonSnapshot } from "./match/SeasonSnapshot";
 import { StatComparison } from "./match/StatComparison";
@@ -33,17 +32,19 @@ export default function MatchComparisonView({
   matchupNotes,
   indexes,
   showWinChance,
-  heroMeta,
 }: MatchComparisonViewProps) {
   return (
     <div className="space-y-4">
-      <MatchHero comparison={comparison} indexes={indexes} meta={heroMeta} />
-      {showWinChance && winChance && (
-        <WinChanceBar result={winChance} comparison={comparison} />
-      )}
-      <SeasonSnapshot comparison={comparison} indexes={indexes} />
+      <div className="scouting-board">
+        <SeasonSnapshot comparison={comparison} indexes={indexes} />
+        {(showWinChance || matchupNotes.length > 0) && (
+          <div className="space-y-3">
+            {showWinChance && winChance && <WinChanceBar result={winChance} comparison={comparison} />}
+            {matchupNotes.length > 0 && <MatchupStorylines notes={matchupNotes} />}
+          </div>
+        )}
+      </div>
       <StatComparison comparison={comparison} indexes={indexes} />
-      {matchupNotes.length > 0 && <MatchupStorylines notes={matchupNotes} />}
     </div>
   );
 }
