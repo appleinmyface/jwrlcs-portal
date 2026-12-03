@@ -1,0 +1,35 @@
+.kickoff-loader {
+  width: min(14.5rem, 75vw);
+  text-align: center;
+}
+.kickoff-wordmark {
+  font-family: var(--font-display, system-ui), sans-serif;
+  font-size: .85rem;
+  font-weight: 800;
+  letter-spacing: .18em;
+  color: #ecf7ff;
+}
+.kickoff-loader svg { display: block; width: 100%; }
+.kickoff-shot { transform: translate(120px, 48px) rotate(-12deg); }
+.kickoff-goal { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .kickoff-shot { animation: kickoff-shot 2.8s linear infinite; }
+  .kickoff-panels { animation: kickoff-roll 1s linear infinite; }
+  .kickoff-goal { animation: kickoff-goal 2.8s ease-out infinite; }
+}
+
+@keyframes kickoff-shot {
+  0% { transform: translate(42px, 64px) rotate(-8deg); opacity: 0; }
+  12% { transform: translate(52px, 62px) rotate(-12deg); opacity: 1; }
+  38% { transform: translate(99px, 45px) rotate(-19deg); }
+  55% { transform: translate(147px, 34px) rotate(-5deg); }
+  69% { transform: translate(183px, 36px) rotate(11deg); }
+  82% { transform: translate(219px, 47px) rotate(18deg); opacity: 1; }
+  88%, 100% { transform: translate(224px, 49px) rotate(18deg); opacity: 0; }
+}
+@keyframes kickoff-roll { to { transform: rotate(360deg); } }
+@keyframes kickoff-goal {
+  0%, 78%, 100% { opacity: 0; }
+  86% { opacity: .9; }
+}
