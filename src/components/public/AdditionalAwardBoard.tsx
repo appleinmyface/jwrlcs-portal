@@ -1,4 +1,7 @@
-import { teamNameForSeasonTeam } from "@/lib/league/matchAndDisplay";
+import type { CSSProperties } from "react";
+import { Trophy } from "lucide-react";
+import { TeamLogoMark } from "./TeamLogoMark";
+import { teamColorForSeasonTeam, teamNameForSeasonTeam } from "@/lib/league/matchAndDisplay";
 import { useAdditionalAwards } from "@/lib/useAdditionalAwards";
 import {
   additionalKeys,
@@ -163,6 +166,37 @@ export function AdditionalAwardBoard({
               ? teamNameForSeasonTeam(archivedId, indexes)
               : (indexes.playersById.get(archivedId)?.display_name ??
                 archivedId));
+          if (k === "underdogTeam" && (decision || archived)) {
+            const teamId = decision?.recipients[0] ?? archivedId;
+            const name = decision?.names[0] ?? archived;
+            return (
+              <article
+                key={k}
+                data-honor={k}
+                className="award-feature underdog-winner min-w-0 overflow-hidden rounded-lg"
+                style={{ "--team-color": teamColorForSeasonTeam(teamId, indexes) } as CSSProperties}
+              >
+                <div className="award-identity">
+                  <h3 className="award-title text-display text-xl font-bold">
+                    <Trophy aria-hidden="true" />
+                    {awardNames[k]}
+                  </h3>
+                  <div className="award-recipient">
+                    <span className="award-label">Winner</span>
+                    <div className="underdog-team">
+                      <span aria-hidden="true">
+                        <TeamLogoMark key={teamId} seasonTeamId={teamId} indexes={indexes} className="h-14 w-14 sm:h-16 sm:w-16" />
+                      </span>
+                      <strong className="underdog-name">{name}</strong>
+                    </div>
+                  </div>
+                  {decision?.explanation && (
+                    <p className="mt-4 whitespace-pre-line text-sm leading-relaxed">{decision.explanation}</p>
+                  )}
+                </div>
+              </article>
+            );
+          }
           return (
             <article
               className="award-manual min-w-0 rounded-lg p-4"

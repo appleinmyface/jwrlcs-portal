@@ -9,6 +9,8 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import Awards from "@/pages/Awards";
 import { postseasonFixture } from "./postseasonFixture";
+import type { AwardDecision } from "@/lib/useAdditionalAwards";
+let decisions: AwardDecision[];
 let data: ReturnType<typeof postseasonFixture>, standingsError: string | null;
 vi.mock("@/lib/usePublicSnapshot", () => ({
   usePublicSnapshot: () => ({ snapshot: data.snap, indexes: data.ix }),
@@ -16,7 +18,7 @@ vi.mock("@/lib/usePublicSnapshot", () => ({
 vi.mock("@/lib/useAdditionalAwards", async () => {
   const {evaluateSeasonAwards}=await import("@/lib/league/seasonAwards");
   const {evaluateAdditional}=await import("@/lib/league/additionalAwards");
-  return {useAdditionalAwards:()=>({report:evaluateAdditional(data.snap,data.ix,evaluateSeasonAwards(data.snap,data.ix,data.standings),data.standings,null,[]),decisions:[]})};
+  return {useAdditionalAwards:()=>({report:evaluateAdditional(data.snap,data.ix,evaluateSeasonAwards(data.snap,data.ix,data.standings),data.standings,null,[]),decisions})};
 });
 vi.mock("@/lib/usePlayoffs", () => ({
   usePlayoffs: () => ({
@@ -31,6 +33,7 @@ const mount = () =>
     </MemoryRouter>,
   );
 beforeEach(() => {
+  decisions = [];
   data = postseasonFixture();
   standingsError = null;
 });
@@ -103,6 +106,25 @@ describe("Season 8 Awards route", () => {
     mount();
     expect(screen.getByText(/Final regular-season awards/)).toBeVisible();
     expect(screen.getByText("Pending championship result")).toBeVisible();
+  });
+
+  it("features the published Underdog recipient using its season team logo and color", () => {
+    const team = data.snap.teams[1];
+    team.primary_color = "#00AFFF";
+    team.logo_url = "/team-logo.png";
+    const seasonTeam = data.snap.seasonTeams.find((st) => st.team_id === team.id)!;
+    decisions = [{
+      season_id: seasonTeam.season_id, award: "underdogTeam", state: "published",
+      recipients: [seasonTeam.id], names: ["Catalyst"], explanation: "Finished first in Group A.",
+      revision: 3, snapshot: {},
+    }];
+    mount();
+    const card = screen.getByRole("heading", { name: "Underdog Team" }).closest("article")!;
+    expect(card.style.getPropertyValue("--team-color")).toBe(team.primary_color);
+    expect(card.querySelector("img")).toHaveAttribute("src", team.logo_url);
+    expect(within(card).getByText("Winner")).toBeVisible();
+    expect(within(card).getByText("Catalyst")).toBeVisible();
+    expect(within(card).getByText("Finished first in Group A.")).toBeVisible();
   });
 
   it("keeps incomplete schedules provisional and keeps unpublished selections private", () => {
