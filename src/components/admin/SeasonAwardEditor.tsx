@@ -5,6 +5,7 @@ import { AwardEvidenceForm } from "./AwardEvidenceForm";
 import {
   additionalKeys,
   awardNames,
+  isManualAward,
   additionalVersion,
   type AdditionalKey,
 } from "@/lib/league/additionalAwards";
@@ -65,7 +66,7 @@ export function SeasonAwardEditor({
         <p>Loading decisions…</p>
       ) : (
         <DecisionForm
-          key={award + "-" + (record?.revision ?? 0)}
+          key={snapshot.selectedSeasonId + "-" + award + "-" + (record?.revision ?? 0)}
           award={award}
           data={data}
           snapshot={snapshot}
@@ -88,12 +89,13 @@ function DecisionForm({
 }) {
   const { report, decisions, refresh } = data;
   const record = decisions.find((r) => r.award === award);
-  const [team, setTeam] = useState(record?.recipients[0] ?? ""),
-    [explanation, setExplanation] = useState(record?.explanation ?? "");
+  const legacyProjection = award === "mostImproved" && record?.snapshot.selection !== "manual";
+  const [choice, setChoice] = useState(legacyProjection ? "" : record?.recipients[0] ?? ""),
+    [explanation, setExplanation] = useState(legacyProjection ? "" : record?.explanation ?? "");
   const [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
-  const manual = award === "underdogTeam",
-    race = award !== "underdogTeam" ? report.races[award] : null;
+  const manual = isManualAward(award);
+  const race = isManualAward(award) ? null : report.races[award];
   const eligible = report.standingsRows
     .filter((r) => {
       const fixtures = snapshot.matches.filter(
@@ -131,20 +133,23 @@ function DecisionForm({
         teamNameForSeasonTeam(b.season_team_id, indexes),
       ),
     );
-  const ref = eligible.find((r) => r.season_team_id === team);
+  const ref = eligible.find((r) => r.season_team_id === choice);
+  const improvedPlayer = report.improvedPlayers.find((p) => p.id === choice);
   const recipients = manual
-    ? ref
-      ? [team]
+    ? (award === "underdogTeam" ? ref : improvedPlayer)
+      ? [choice]
       : []
     : race && !race.pending
       ? leaders(race.rows).map((c) => c.id)
       : [];
-  const snapshotData = manual
+  const snapshotData = award === "mostImproved"
+    ? { version: additionalVersion, selection: "manual" }
+    : award === "underdogTeam"
     ? {
         version: additionalVersion,
         standing: ref,
         preseason:
-          report.edition?.entries.find((e) => e.season_team_id === team)
+          report.edition?.entries.find((e) => e.season_team_id === choice)
             ?.rank ?? null,
       }
     : {
@@ -183,16 +188,17 @@ function DecisionForm({
         : value,
     );
   const current =
-    same && (manual || canonical(snapshotData) === canonical(record?.snapshot));
+    same && !legacyProjection && (manual || canonical(snapshotData) === canonical(record?.snapshot));
   const waitForMvp =
     (award === "clutchPlayer" || award === "draftSteal") && !report.mvpFinal;
+  const awaitSeason = award === "mostImproved" && !report.final;
   const ready =
     !!reason &&
     recipients.length > 0 &&
     (manual || report.final || award === "finalsMvp");
   async function write(state: "draft" | "approved" | "published") {
     const db = getSupabaseClient();
-    if (!db || busy || !ready) return;
+    if (!db || busy || !ready || (state !== "draft" && awaitSeason)) return;
     setBusy(true);
     setMessage("");
     try {
@@ -238,31 +244,37 @@ function DecisionForm({
       {manual ? (
         <>
           <p>
-            Consider preseason community predictions, Power Rankings, roster
-            strength, final standings and wins against stronger opponents.
+            {award === "underdogTeam"
+              ? "Consider preseason predictions, roster strength, final standings and wins against stronger opponents."
+              : "Consider the player’s development across the season, including opponent strength, role changes and consistency."}
           </p>
           <label>
-            Eligible team{" "}
-            <select value={team} onChange={(e) => setTeam(e.target.value)}>
-              <option value="">Select team</option>
-              {eligible.map((r) => (
-                <option key={r.season_team_id} value={r.season_team_id}>
-                  {teamNameForSeasonTeam(r.season_team_id, indexes)}
-                </option>
-              ))}
+            {award === "underdogTeam" ? "Eligible team" : "Eligible player"}{" "}
+            <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <option value="">{award === "underdogTeam" ? "Select team" : "Select player"}</option>
+              {award === "underdogTeam"
+                ? eligible.map((r) => (
+                    <option key={r.season_team_id} value={r.season_team_id}>
+                      {teamNameForSeasonTeam(r.season_team_id, indexes)}
+                    </option>
+                  ))
+                : report.improvedPlayers.map((p) => (
+                    <option key={p.id} value={p.id}>{p.display_name}</option>
+                  ))}
             </select>
           </label>
-          {ref && (
+          {award === "underdogTeam" && ref && (
             <p className="rounded bg-card-2 p-3">
               Group {ref.group_code} #{ref.group_rank} · Series{" "}
               {ref.series_wins}–{ref.series_losses} · Games {ref.game_wins}–
               {ref.game_losses} · Goal differential{" "}
               {ref.goal_differential > 0 ? "+" : ""}
               {ref.goal_differential} · Preseason rank{" "}
-              {report.edition?.entries.find((e) => e.season_team_id === team)
+              {report.edition?.entries.find((e) => e.season_team_id === choice)
                 ?.rank ?? "unavailable"}
             </p>
           )}
+          {awaitSeason && <p>Approval opens when group play is complete.</p>}
           <label>
             Selection explanation
             <textarea
@@ -312,6 +324,7 @@ function DecisionForm({
           disabled={
             busy ||
             !ready ||
+            awaitSeason ||
             waitForMvp ||
             !current ||
             record?.state !== "draft"
@@ -324,6 +337,7 @@ function DecisionForm({
           disabled={
             busy ||
             !ready ||
+            awaitSeason ||
             waitForMvp ||
             !current ||
             record?.state !== "approved"

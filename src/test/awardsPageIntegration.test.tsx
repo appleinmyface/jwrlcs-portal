@@ -110,6 +110,10 @@ describe("Season 8 Awards route", () => {
     data.snap.seasons[0].award_winners = { mostImproved: "A0-0" };
     mount();
     expect(screen.getByText(/Provisional award races/)).toBeVisible();
-    expect(screen.getByText("Pending Selection")).toBeVisible();
+    for (const award of ["Most Improved Player", "Underdog Team"]) {
+      const card = screen.getByRole("heading", { name: award }).closest("article")!;
+      expect(within(card).getByText("Pending Selection")).toBeVisible();
+      expect(within(card).queryByRole("list")).toBeNull();
+    }
   });
 });

@@ -158,14 +158,12 @@ The raw inputs, percentile, magnitude, weighted contribution and final rating fo
 
 ## Draft Steal revision
 
-Season 8 uses the highest full-league MVP score among officially drafted starters whose verified preseason MMR was strictly below 1600. The regular-season MVP and players whose teams missed playoffs cannot win. The published September 15 starter snapshot supplies these preliminary candidates. Staff can verify draft status or record a sourced correction. Approval requires the finalized MVP and verified draft eligibility.
+Season 8 uses the highest full-league MVP score among officially drafted starters whose verified preseason MMR was strictly below 1600. Season captains, the regular-season MVP and players whose teams missed playoffs are ineligible. The published September 15 starter snapshot supplies these preliminary candidates. Staff can verify draft status or record a sourced correction. Approval requires the finalized MVP and verified draft eligibility.
 
 | Eligible order | Preseason starter | Preseason MMR | MVP score |
 |---:|---|---:|---:|
 | 1 | Seth | 1375 | 50.19 |
 | 2 | tristanreynolds | 1525 | 47.28 |
 | 3 | yaboiiderp. | 1575 | 42.66 |
-| 4 | Alec | 1500 | 38.80 |
-| 5 | ForrestisTrees | 1325 | 38.45 |
-| 6 | J a c o b . | 1450 | 37.95 |
-| 7 | Jojobinks200 | 800 | 15.40 |
+| 4 | J a c o b . | 1450 | 37.95 |
+| 5 | Jojobinks200 | 800 | 15.40 |

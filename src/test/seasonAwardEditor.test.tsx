@@ -44,3 +44,20 @@ it("saves a private manual choice only with an eligible team and explanation", a
     }),
   );
 });
+
+it("saves a manually chosen Most Improved player with a written explanation", () => {
+  const { snap, ix, standings } = postseasonFixture();
+  const report = evaluateAdditional(snap, ix, evaluateSeasonAwards(snap, ix, standings), standings, null, []);
+  read.mockReturnValue({ report: { ...report, improvedPlayers: [snap.players[1]] }, decisions: [], refresh: vi.fn() });
+  insert.mockReturnValue({ select: () => ({ single: async () => ({ error: null }) }) });
+  render(<SeasonAwardEditor focusOnMount={false} snapshot={snap} indexes={ix} />);
+  fireEvent.change(screen.getByLabelText("Award"), { target: { value: "mostImproved" } });
+  fireEvent.change(screen.getByLabelText("Eligible player"), { target: { value: snap.players[1].id } });
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Selection explanation"), { target: { value: "Developed as a defender against stronger opponents." } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+    award: "mostImproved", recipients: [snap.players[1].id], state: "draft",
+    snapshot: { selection: "manual", version: "additional-v1" },
+  }));
+});

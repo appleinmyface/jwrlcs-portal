@@ -3,6 +3,7 @@ import { useAdditionalAwards } from "@/lib/useAdditionalAwards";
 import {
   additionalKeys,
   awardNames,
+  isManualAward,
   type Race,
 } from "@/lib/league/additionalAwards";
 import { leaders } from "@/lib/league/additionalScoring";
@@ -198,7 +199,7 @@ export function AdditionalAwardBoard({
                 </>
               ) : archived ? (
                 <p>Season recipient · {archived}</p>
-              ) : k === "underdogTeam" ? (
+              ) : isManualAward(k) ? (
                 <p className="text-secondary">
                   {loading
                     ? "Loading selection…"
