@@ -6,8 +6,8 @@ import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import { AwardRaceSection } from "@/components/public/AwardRaceSection";
 import { TeamAwardsSection } from "@/components/public/TeamAwardsSection";
 import "./awards.css";
-import { regularAwardsFinal, manualHonors } from "@/lib/league/seasonHonors";
-import { teamNameForSeasonTeam } from "@/lib/league/matchAndDisplay";
+import { regularAwardsFinal } from "@/lib/league/seasonHonors";
+import { AdditionalAwardBoard } from "@/components/public/AdditionalAwardBoard";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import PageLoader from "@/components/common/PageLoader";
@@ -48,7 +48,6 @@ export default function Awards() {
     return <EmptyState title="No award races available." />;
 
   const final = regularAwardsFinal(snapshot);
-  const winners = snapshot.seasons.find((s) => s.id === snapshot.selectedSeasonId)?.award_winners;
   const archive = readPublishedHonors(snapshot.selectedSeasonId);
   const view = seasonAwardView(
     snapshot.seasons.find((s) => s.id === snapshot.selectedSeasonId),
@@ -76,16 +75,7 @@ export default function Awards() {
       ) : (
         <AwardRaceSection snapshot={snapshot} indexes={indexes} />
       )}
-      <section aria-labelledby="additional-awards-title" className="rounded-xl border border-border p-5">
-        <h2 id="additional-awards-title" className="text-display font-bold">Additional Season Awards</h2>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {manualHonors.map(({id, name}) => {
-            const winner = winners?.[id];
-            const recipient = winner && (id === "underdogTeam" ? teamNameForSeasonTeam(winner, indexes) : indexes.playersById.get(winner)?.display_name);
-            return <div key={id} className="award-manual"><dt>{name}</dt><dd>{recipient ? <>{!final && id !== "finalsMvp" && "Provisional · "}{recipient}</> : id === "finalsMvp" ? "Pending finals selection" : "Awaiting selection"}</dd></div>;
-          })}
-        </dl>
-      </section>
+      <AdditionalAwardBoard key={snapshot.selectedSeasonId} snapshot={snapshot} indexes={indexes} />
       <TeamAwardsSection final={final} snapshot={snapshot} indexes={indexes} />
     </div>
   );

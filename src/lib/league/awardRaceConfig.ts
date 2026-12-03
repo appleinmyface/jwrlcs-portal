@@ -144,7 +144,7 @@ export type AwardId =
   | "clutchPlayer"
   | "underdogTeam"
   | "bestTeamCaptain"
-  | "fortitude"
+  | "draftSteal"
   | "bestSubstitute";
 
 export type AwardDef = ActiveAwardDef | InformationalAwardDef;
@@ -635,7 +635,7 @@ export const INFORMATIONAL_AWARDS: InformationalAwardDef[] = [
     name: "Most Improved Player",
     accent: "MIP",
     reason:
-      "Requires a defined comparison baseline and sufficient comparable games.",
+      "Compares early and late regular-season performance.",
   },
   {
     id: "clutchPlayer",
@@ -643,7 +643,7 @@ export const INFORMATIONAL_AWARDS: InformationalAwardDef[] = [
     name: "Clutch Player of the Season",
     accent: "CLUTCH",
     reason:
-      "Requires verified clutch-event data. Overtime and decisive-goal attribution are not yet available for this race.",
+      "Uses pressure-weighted performances in series-clinching situations.",
     guard:
       "Clutch goals are not inferred from final scores or replay duration.",
   },
@@ -653,7 +653,7 @@ export const INFORMATIONAL_AWARDS: InformationalAwardDef[] = [
     name: "Underdog Team",
     accent: "DOG",
     reason:
-      "Requires preserved preseason expectations and a defined results-comparison model.",
+      "Manually selected from playoff qualifiers after group play, with a published explanation.",
   },
   {
     id: "bestTeamCaptain",
@@ -664,11 +664,11 @@ export const INFORMATIONAL_AWARDS: InformationalAwardDef[] = [
     guard: "Captains are not ranked by team wins alone.",
   },
   {
-    id: "fortitude",
+    id: "draftSteal",
     status: "informational",
-    name: "Fortitude Award",
-    accent: "FORT",
-    reason: "Award criteria pending.",
+    name: "Draft Steal of the Season",
+    accent: "DRAFT",
+    reason: "Performance relative to verified preseason draft MMR.",
   },
 ];
 

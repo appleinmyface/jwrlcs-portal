@@ -11,6 +11,7 @@
  */
 
 export interface PubSeason {
+  award_settings?: { scheduled_series?: number; improvement_period?: "previous_season" } | null;
   award_winners?: Record<string, string> | null;
   roster_lock_at?: string | null;
   id: string;

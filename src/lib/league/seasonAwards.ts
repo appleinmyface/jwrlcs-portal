@@ -45,7 +45,11 @@ export function evaluateSeasonAwards(
   const team = (id: string) => evidence.teamIds.get(id) ?? null;
   const final = regularAwardsFinal(snap);
   const mode = final ? "final" : "provisional";
-  const rules = SEASON_8_AWARD_RULES;
+  const season = snap.seasons.find((s) => s.id === snap.selectedSeasonId);
+  const count = season?.award_settings?.scheduled_series;
+  const rules = (season?.season_number ?? 0) > 8 && Number.isInteger(count) && count! > 0
+    ? { ...SEASON_8_AWARD_RULES, scheduledSeries: count! }
+    : SEASON_8_AWARD_RULES;
   const mvp = evaluateMvp(snap, ix, rules, mode, outlook);
   const offensive = evaluateOffensive(snap, ix, rules, mode);
   const iron = evaluateIronWall(snap, ix, rules, mode);

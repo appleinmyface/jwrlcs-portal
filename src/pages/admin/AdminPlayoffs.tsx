@@ -102,7 +102,7 @@ export default function AdminPlayoffs() {
     matchesError,
     invalidate,
   } = usePlayoffs(seasonId || null);
-  const { snapshot, indexes, invalidate: refreshSnapshot } = usePublicSnapshot(seasonId || undefined);
+  const { snapshot, indexes } = usePublicSnapshot(seasonId || undefined);
   const { generate, isPending: generating } = useGenerateBracket();
 
   const preflightQuery = useQuery({
@@ -298,7 +298,7 @@ export default function AdminPlayoffs() {
           </Alert>
         )}
 
-        {snapshot && seasonId && snapshot.selectedSeasonId === seasonId && indexes && <SeasonAwardEditor key={seasonId} focusOnMount={params.get("panel") === "awards"} snapshot={snapshot} indexes={indexes} bracket={bracket} refresh={refreshSnapshot} />}
+        {snapshot && seasonId && snapshot.selectedSeasonId === seasonId && indexes && <SeasonAwardEditor key={seasonId} focusOnMount={params.get("panel") === "awards"} snapshot={snapshot} indexes={indexes} />}
         {preflight && <PlayoffSeriesTasks key={seasonId} check={preflight} />}
 
         {/* Readiness checklist */}
