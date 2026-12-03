@@ -1,11 +1,5 @@
-import { INFORMATIONAL_AWARDS } from "./awardRaceConfig";
 import { activeGroupMatch } from "./seasonReadiness";
 import type { PublicSnapshot } from "../supabase/publicSnapshotTypes";
-
-export const manualHonors = [
-  ...INFORMATIONAL_AWARDS.map(({ id, name }) => ({ id, name })),
-  { id: "finalsMvp", name: "Finals MVP" },
-];
 
 export function regularAwardsFinal(snapshot: PublicSnapshot) {
   const matches = snapshot.matches.filter((m) => m.season_id === snapshot.selectedSeasonId && activeGroupMatch(m));

@@ -13,6 +13,11 @@ let data: ReturnType<typeof postseasonFixture>, standingsError: string | null;
 vi.mock("@/lib/usePublicSnapshot", () => ({
   usePublicSnapshot: () => ({ snapshot: data.snap, indexes: data.ix }),
 }));
+vi.mock("@/lib/useAdditionalAwards", async () => {
+  const {evaluateSeasonAwards}=await import("@/lib/league/seasonAwards");
+  const {evaluateAdditional}=await import("@/lib/league/additionalAwards");
+  return {useAdditionalAwards:()=>({report:evaluateAdditional(data.snap,data.ix,evaluateSeasonAwards(data.snap,data.ix,data.standings),data.standings,null,[]),decisions:[]})};
+});
 vi.mock("@/lib/usePlayoffs", () => ({
   usePlayoffs: () => ({
     standings: standingsError ? null : data.standings,
@@ -97,14 +102,14 @@ describe("Season 8 Awards route", () => {
     data.snap.seasons[0].status = "completed";
     mount();
     expect(screen.getByText(/Final regular-season awards/)).toBeVisible();
-    expect(screen.getByText("Pending finals selection")).toBeVisible();
+    expect(screen.getByText("Pending championship result")).toBeVisible();
   });
 
-  it("keeps incomplete schedules provisional and displays season-specific manual picks", () => {
+  it("keeps incomplete schedules provisional and keeps unpublished selections private", () => {
     data.snap.matches.pop();
     data.snap.seasons[0].award_winners = { mostImproved: "A0-0" };
     mount();
     expect(screen.getByText(/Provisional award races/)).toBeVisible();
-    expect(screen.getByText("Provisional · A0-0")).toBeVisible();
+    expect(screen.getByText("Pending Selection")).toBeVisible();
   });
 });

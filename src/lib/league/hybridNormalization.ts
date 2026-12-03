@@ -82,10 +82,10 @@ export const HYBRID_UNAVAILABLE = null as unknown as number;
  * Genuine zero is valid. `null`/`undefined`/`NaN`/`Infinity`/negative are
  * invalid and are NOT silently coerced.
  */
-function validateMember(v: unknown): string | null {
+function validateMember(v: unknown, signed: boolean): string | null {
   if (v === null || v === undefined) return "missing value";
   if (typeof v !== "number" || !Number.isFinite(v)) return "non-finite value";
-  if (v < 0) return "negative value";
+  if (!signed && v < 0) return "negative value";
   return null;
 }
 
@@ -100,6 +100,7 @@ function validateMember(v: unknown): string | null {
 export function computeHybridNormalization(
   values: (number | null | undefined)[],
   direction: HybridDirection,
+  signed = false,
 ): HybridNormalizationResult {
   if (!Array.isArray(values)) {
     return { kind: "unavailable", reason: "values is not an array" };
@@ -111,7 +112,7 @@ export function computeHybridNormalization(
   // Validate every member. Any invalid member makes the whole result
   // unavailable — we never silently discard or coerce.
   for (let i = 0; i < values.length; i++) {
-    const reason = validateMember(values[i]);
+    const reason = validateMember(values[i], signed);
     if (reason !== null) {
       return {
         kind: "unavailable",
@@ -127,6 +128,7 @@ export function computeHybridNormalization(
   const sum = valid.reduce((acc, x) => acc + x, 0);
   const mean = sum / n;
 
+  const absoluteMean = signed ? valid.reduce((a, x) => a + Math.abs(x), 0) / n : 0;
   const members: HybridMemberResult[] = valid.map((value) => {
     // Tie-aware percentile (same formula as the existing helper, inlined to
     // avoid coupling to `awardRace.ts` and to keep this module standalone).
@@ -150,7 +152,10 @@ export function computeHybridNormalization(
 
     // Magnitude score.
     let magnitude: number;
-    if (direction === "higher") {
+    if (signed) {
+      const positive = absoluteMean === 0 ? 50 : 50 + 50 * value / (Math.abs(value) + absoluteMean);
+      magnitude = direction === "lower" ? 100 - positive : positive;
+    } else if (direction === "higher") {
       magnitude = 100 * (value / (value + mean));
     } else {
       magnitude = 100 * (mean / (value + mean));
@@ -162,6 +167,7 @@ export function computeHybridNormalization(
       magnitude = 50;
     }
 
+    if (signed && valid.every((x) => x === value)) magnitude = 50;
     const hybridScore = 0.25 * percentile + 0.75 * magnitude;
 
     return {

@@ -82,3 +82,14 @@
 .award-manual { background: #0a111b; border-left: 2px solid #407a89; padding: .75rem 1rem; }
 .award-manual dt { font-weight: 650; }
 .award-manual dd { color: #a9cad7; font-size: .85rem; margin-top: .25rem; }
+
+.awards-page section.additional-honors[aria-labelledby] { background: transparent; }
+.additional-honors .award-manual {
+  border: 1px solid #2c4359;
+  border-top: 2px solid var(--honors-accent);
+  background: linear-gradient(145deg, #16273a, #0a111b 75%);
+}
+.additional-honors [data-honor="mostImproved"] { --honors-accent: #90d7bf; }
+.additional-honors [data-honor="bestTeamCaptain"] { --honors-accent: #99b7ff; }
+.additional-honors [data-honor="finalsMvp"] { --honors-accent: #f4ce82; }
+.additional-honors summary { cursor: pointer; }
