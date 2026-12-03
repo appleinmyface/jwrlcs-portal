@@ -153,13 +153,7 @@ export default function PlayerProfile() {
 
       {/* 1. PLAYER IDENTITY HERO */}
       <section className="profile-masthead relative">
-        {hasTeam && (
-          <span
-            className="profile-team-accent"
-            style={{ backgroundColor: teamColorForSeasonTeam(teamId, indexes) }}
-            aria-hidden="true"
-          />
-        )}
+        {hasTeam && <span className="profile-team-accent" aria-hidden="true" />}
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             {showTeamLogo ? (

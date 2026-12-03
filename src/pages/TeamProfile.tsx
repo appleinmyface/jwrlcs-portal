@@ -225,11 +225,7 @@ export default function TeamProfile() {
 
       {/* HERO */}
       <section className="profile-masthead relative">
-        <span
-          className="profile-team-accent"
-          style={{ backgroundColor: team.primary_color ?? "#365B9C" }}
-          aria-hidden="true"
-        />
+        <span className="profile-team-accent" aria-hidden="true" />
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <TeamLogo
             name={team.name}

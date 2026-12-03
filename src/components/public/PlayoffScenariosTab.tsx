@@ -187,8 +187,7 @@ function ScenarioCard({
       )}
     >
       <span
-        className="absolute left-0 top-0 h-full w-1 rounded-l-lg"
-        style={{ backgroundColor: color }}
+        className="absolute left-0 top-0 h-full w-1 rounded-l-lg bg-border"
         aria-hidden="true"
       />
       <div>
@@ -267,7 +266,7 @@ function ScenarioCard({
 
         {/* 4. Essential uncertainty explanation (deduplicated) */}
         {teamOutlook?.positionUncertainty && !explanationIsDuplicate && (
-          <p className="mt-2 text-xs leading-relaxed text-amber-400/90 sm:text-sm">
+          <p className="mt-2 text-xs leading-relaxed text-warning sm:text-sm">
             {teamOutlook.positionUncertainty}
           </p>
         )}
@@ -388,7 +387,7 @@ function PositionPathsExplanation({
   if (!outlook.collapsedPaths || outlook.collapsedPaths.length === 0) {
     if (outlook.positionUncertainty) {
       return (
-        <p className="text-xs leading-relaxed text-amber-400/90 sm:text-sm">
+        <p className="text-xs leading-relaxed text-warning sm:text-sm">
           {outlook.positionUncertainty}
         </p>
       );
@@ -451,7 +450,7 @@ function PositionPathsExplanation({
                   {clauses.map((clause, idx) => (
                     <div key={idx} className="flex items-start gap-2 pl-2">
                       {idx > 0 && (
-                        <span className="font-bold text-amber-400">OR</span>
+                        <span className="font-bold text-warning">OR</span>
                       )}
                       <span className={idx === 0 ? "font-normal" : "flex-1"}>
                         {formatPositionPathExplanation(clause)}

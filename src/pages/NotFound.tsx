@@ -12,7 +12,7 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-app">
+    <div className="flex min-h-screen items-center justify-center">
       <div className="text-center">
         <h1 className="mb-4 text-display text-5xl font-bold text-foreground">
           404

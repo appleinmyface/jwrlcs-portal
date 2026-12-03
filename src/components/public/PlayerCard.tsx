@@ -160,15 +160,7 @@ export function PlayerCard({
         !hasTeam && "border-dashed",
       )}
     >
-      {hasTeam && (
-        <span
-          className="directory-stripe"
-          style={{
-            backgroundColor: teamColorForSeasonTeam(player.teamId, indexes),
-          }}
-          aria-hidden="true"
-        />
-      )}
+      {hasTeam && <span className="directory-stripe" aria-hidden="true" />}
 
       {/* Row 1: identity + captain + MMR */}
       <div className="flex items-start gap-3 p-4">

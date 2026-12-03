@@ -342,12 +342,7 @@ function StandingRow({
           inTopFour && "bg-primary/[0.05]",
         )}
       >
-        {/* Team-color row accent — a left border on the rank cell, NOT an
-            extra <td>, so header/body column counts stay aligned. */}
-        <td
-          className="relative px-3 py-2.5 text-center"
-          style={{ boxShadow: `inset 2px 0 0 0 ${color}` }}
-        >
+        <td className="relative border-l-2 border-border px-3 py-2.5 text-center">
           <span className={rankMedalClass(rank - 1)}>{rank}</span>
         </td>
         <td className="px-3 py-2.5">

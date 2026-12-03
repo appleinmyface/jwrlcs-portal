@@ -2,8 +2,7 @@
  * MatchHero — the matchup hero for the match-detail page.
  *
  * Larger logos + full team names, center VS (upcoming) or actual series score
- * (completed/partial), compact metadata + status/date line. Subtle
- * team-color side accents on the dark navy hero. Winner name accent for
+ * (completed/partial), compact metadata + status/date line. Winner name accent for
  * completed matches. Mobile-safe: names wrap, both teams visible.
  */
 import TeamLogo from "@/components/common/TeamLogo";
@@ -41,13 +40,11 @@ export function MatchHero({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-1.5"
-        style={{ background: `${homeColor}66` }}
+        className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-border"
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 w-1.5"
-        style={{ background: `${awayColor}66` }}
+        className="pointer-events-none absolute inset-y-0 right-0 w-1 bg-border"
       />
       <div className="px-4 py-5 sm:px-6">
         <div className="mb-4 flex flex-col items-center gap-1 text-center">

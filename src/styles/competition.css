@@ -1,32 +1,88 @@
-/* The public scorebook. Keep team colors, standings statuses and honors as
-   the sources of color. Desktop and mobile use the same reading order. */
+@font-face {
+  font-family: "Orbitron";
+  src: url("/fonts/orbitron-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+/* Set the public colors at the root so menus portaled to body share them. */
+:root:has(.public-portal) {
+  --background: 217 57% 8%;
+  --background-2: 218 54% 10%;
+  --card: 216 45% 13%;
+  --card-2: 215 38% 18%;
+  --elevated: 216 43% 16%;
+  --border: 215 27% 27%;
+  --border-strong: 215 24% 43%;
+  --foreground: 214 45% 98%;
+  --text-secondary: 214 28% 83%;
+  --text-muted: 215 21% 72%;
+  --muted: 216 32% 21%;
+  --muted-foreground: var(--text-muted);
+  --primary: 216 33% 96%;
+  --primary-foreground: var(--background);
+  --primary-2: 215 32% 74%;
+  --secondary: 217 40% 30%;
+  --accent: 215 31% 87%;
+  --accent-foreground: var(--background);
+  --ring: var(--foreground);
+  --input: var(--border);
+  --popover: var(--card);
+  --sidebar-background: var(--background-2);
+  --sidebar-foreground: var(--text-secondary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--card-2);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --success: var(--foreground);
+  --warning: var(--text-secondary);
+  --destructive: var(--text-muted);
+  --destructive-foreground: var(--background);
+  --gold: var(--primary);
+  --purple: var(--primary-2);
+  --purple-foreground: var(--background);
+  --magenta: var(--text-secondary);
+  --electric-blue: var(--primary-2);
+  --cyan-bright: var(--foreground);
+  --gradient-primary: linear-gradient(110deg, hsl(var(--primary)), hsl(var(--primary-2)));
+  --gradient-text: var(--gradient-primary);
+  --gradient-gold: var(--gradient-primary);
+  --shadow-glow: 0 0 0 1px hsl(var(--foreground) / .12);
+  color-scheme: dark;
+}
+
 .public-portal {
-  --background: 218 20% 8%;
-  --background-2: 216 19% 10%;
-  --card: 216 18% 12%;
-  --card-2: 215 16% 16%;
-  --elevated: 215 17% 14%;
-  --border: 214 13% 23%;
-  --border-strong: 215 15% 34%;
-  --foreground: 205 20% 96%;
-  --text-secondary: 212 13% 81%;
-  --text-muted: 213 12% 68%;
-  --muted: 215 16% 19%;
-  --primary: 171 62% 64%;
-  --primary-foreground: 185 34% 9%;
-  --cyan-bright: 171 62% 72%;
-  --ring: 171 72% 65%;
-  --primary-2: 211 57% 73%;
-  --sidebar-background: 219 21% 7%;
-  --sidebar-foreground: 214 13% 75%;
-  --sidebar-accent: 215 18% 15%;
-  --sidebar-border: 217 13% 21%;
   --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
   --radius-card: .55rem;
   --sidebar-pad: 0px;
-  background: hsl(var(--background));
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse 85rem 42rem at 78% -12rem, hsl(216 51% 20%), transparent), hsl(var(--background));
   color: hsl(var(--foreground));
-  color-scheme: dark;
+}
+.public-portal::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0 0 auto;
+  height: min(48rem, 100vh);
+  background: linear-gradient(123deg, transparent 46%, hsl(216 45% 50% / .065) 46.1%, transparent 59%,
+    transparent 75%, hsl(214 40% 82% / .07) 75.1%, transparent 75.25%);
+  mask-image: linear-gradient(to bottom, black, transparent);
+}
+@keyframes portal-light-drift {
+  from { transform: translateY(-1.25rem); opacity: .55; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .public-portal::before { animation: portal-light-drift 16s ease-in-out infinite alternate; }
+}
+.public-portal main :is(h1, h2, h3, h4, h5, h6) {
+  --font-display: "Orbitron", var(--font-body);
+  font-family: var(--font-display);
 }
 @media (min-width: 1280px) {
   .public-portal { --sidebar-pad: var(--desktop-rail); }
@@ -40,6 +96,15 @@
   box-shadow: none;
 }
 .public-portal .card-edge::before { content: none; }
+.public-portal .medallion-gold { background: hsl(var(--foreground)); color: hsl(var(--background)); box-shadow: none; }
+.public-portal .medallion-silver { background: hsl(var(--primary-2)); color: hsl(var(--background)); }
+.public-portal .medallion-bronze { background: hsl(var(--border)); color: hsl(var(--foreground)); }
+.public-portal :is(.light-cyan, .light-purple, .light-gold, .light-danger, .bg-hero-glow) {
+  background-image: radial-gradient(ellipse at 10% 0%, hsl(var(--primary-2) / .1), transparent 68%);
+}
+.public-portal :is(.edge-accent-cyan, .edge-accent-blue, .edge-accent-purple, .edge-accent-magenta, .edge-accent-gold, .edge-accent-green)::before {
+  background: linear-gradient(90deg, transparent, hsl(var(--primary-2) / .55), transparent);
+}
 .public-portal :is(.hover-lift:hover, .card-interactive:hover) { transform: none; }
 .public-portal :is(a, button, summary, select, input):focus-visible {
   outline: 2px solid hsl(var(--ring));
@@ -72,8 +137,8 @@
   border-bottom: 1px solid hsl(var(--border));
 }
 .public-portal .page-heading h1, .season-intro h1 {
-  font: 720 clamp(2.2rem, 3.6vw, 3.65rem)/1.05 var(--font-display);
-  letter-spacing: -.052em; overflow-wrap: anywhere; text-wrap: balance;
+  font: 750 clamp(1.95rem, 3.4vw, 3.5rem)/1.12 var(--font-display);
+  letter-spacing: -.028em; overflow-wrap: anywhere; text-wrap: balance;
 }
 .page-description { margin-top: .55rem; color: hsl(var(--text-muted)); line-height: 1.5; }
 .page-heading-actions, .season-links, .section-jumps { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
@@ -84,7 +149,7 @@
 }
 .public-back:hover, .section-heading a:hover, .scorebook-metric a:hover, .group-scorebook a:hover { color: hsl(var(--primary)); text-decoration: underline; }
 .section-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: .95rem; }
-.section-heading h2 { font-size: clamp(1.45rem, 2vw, 1.95rem); line-height: 1.18; font-weight: 680; letter-spacing: -.04em; }
+.section-heading h2 { font-size: clamp(1.25rem, 1.8vw, 1.8rem); line-height: 1.25; font-weight: 690; letter-spacing: -.018em; }
 .section-heading > a { color: hsl(var(--primary)); font-size: .88rem; font-weight: 600; }
 .section-heading p { margin-top: .25rem; }
 .section-jumps { gap: .35rem 1.25rem; border-block: 1px solid hsl(var(--border)); }
@@ -94,7 +159,7 @@
 .home-edition { display: grid; gap: clamp(1.6rem, 3vw, 2.8rem); }
 .season-spread { display: grid; align-items: center; gap: 1.5rem 3rem; padding-top: .25rem; }
 .season-intro { min-width: 0; }
-.season-intro h1 { font-size: clamp(2.8rem, 4.8vw, 5.6rem); }
+.season-intro h1 { font-size: clamp(2.4rem, 4.1vw, 4.85rem); }
 .season-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .85rem; margin: .9rem 0 1.5rem; color: hsl(var(--text-muted)); font-size: .93rem; }
 .season-facts strong { color: hsl(var(--foreground)); font-weight: 600; }
 .season-facts strong::first-letter { text-transform: uppercase; }
@@ -105,20 +170,53 @@
 .season-links a:first-child { background: hsl(var(--primary)); border-color: transparent; color: hsl(var(--primary-foreground)); }
 .season-links a:hover { border-color: hsl(var(--primary)); text-decoration: underline; }
 .match-report {
-  padding: clamp(1.05rem, 2vw, 1.6rem); border-radius: .55rem; color: #14242d; background: #e3ebe9;
-  border-top: .24rem solid #6ecbb9; color-scheme: light;
+  --crest-size: clamp(2.65rem, 3.6vw, 3.45rem);
+  min-width: 0;
+  border: 1px solid hsl(var(--border-strong) / .75);
+  border-radius: .75rem;
+  padding: 1rem clamp(.95rem, 2vw, 1.55rem);
+  background: linear-gradient(115deg, hsl(216 43% 19%), hsl(var(--card)) 70%);
+  box-shadow: inset 0 1px hsl(var(--foreground) / .06);
 }
 .match-report header, .match-report footer, .group-scorebook header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .8rem; }
-.match-report header { padding-bottom: .7rem; border-bottom: 1px solid #b7c5c4; }
-.match-report h2 { font-size: .8rem; font-weight: 750; text-transform: uppercase; letter-spacing: .075em; }
-.match-report header > span { color: #36534f; font-size: .83rem; font-weight: 600; }
-.match-report li { display: grid; grid-template-columns: auto 1fr auto; gap: .8rem; align-items: center; padding-top: .7rem; }
-.match-report li > a, .match-report li > span { font-size: clamp(1rem, 1.6vw, 1.3rem); font-weight: 630; overflow-wrap: anywhere; letter-spacing: -.025em; }
-.match-report li strong { font: 650 clamp(1.6rem, 2.4vw, 2.25rem)/1 var(--font-display); color: #647273; }
-.match-report li[data-winner] strong { color: #103e38; }
-.match-report footer { margin-top: .85rem; border-top: 1px solid #b7c5c4; padding-top: .7rem; font-size: .83rem; color: #3b5356; }
-.match-report footer a { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
-.match-report a:hover { text-decoration: underline; }
+.match-report header { border-bottom: 1px solid hsl(var(--border)); padding-bottom: .75rem; }
+.match-report h2 { font-size: clamp(.94rem, 1.3vw, 1.15rem); font-weight: 720; letter-spacing: .015em; }
+.match-report-status {
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: 2rem;
+  padding: .16rem .65rem;
+  color: hsl(var(--text-secondary));
+  font-size: .8rem;
+  font-weight: 600;
+}
+.match-report-board { position: relative; margin-block: 1.1rem; }
+.match-report-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }
+.match-report-teams li { display: grid; grid-template: "club score" auto / minmax(0, 1fr) auto; align-items: start; gap: .45rem; }
+.match-report-teams li:last-child { grid-template: "score club" auto / auto minmax(0, 1fr); }
+.match-report-club {
+  grid-area: club; justify-self: start; display: inline-flex; flex-direction: column; align-items: start; gap: .45rem;
+  max-width: 100%; min-width: 0; font-size: clamp(.9rem, 1.3vw, 1.08rem); font-weight: 650; line-height: 1.25; overflow-wrap: anywhere;
+}
+.match-report-teams li:last-child .match-report-club { justify-self: end; align-items: end; text-align: right; }
+.match-report .match-report-crest { width: var(--crest-size); height: var(--crest-size); border-color: hsl(var(--border-strong) / .55); }
+.match-report-divider, .match-report-score strong { display: block; line-height: var(--crest-size); }
+.match-report-divider { position: absolute; inset: 0 auto auto 50%; transform: translateX(-50%); color: hsl(var(--text-muted)); font-weight: 600; }
+.match-report-score { grid-area: score; text-align: center; color: hsl(var(--text-muted)); font-variant-numeric: tabular-nums; }
+.match-report-score strong { font-size: clamp(2rem, 3.2vw, 3.1rem); font-weight: 550; letter-spacing: -.05em; }
+.match-report-score[data-winner] { color: hsl(var(--foreground)); }
+.match-report-score[data-winner] strong { font-weight: 750; }
+.match-report-winner { display: block; font-size: .75rem; font-weight: 650; }
+.match-report footer { border-top: 1px solid hsl(var(--border)); padding-top: .65rem; font-size: .85rem; color: hsl(var(--text-secondary)); }
+.match-report footer a { font-weight: 650; color: hsl(var(--foreground)); text-decoration: underline; text-underline-offset: .2em; text-decoration-color: hsl(var(--border-strong)); }
+.match-report a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .2em; text-decoration-color: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .match-report { transition: border-color .2s ease; }
+  .match-report a { transition: text-decoration-color .2s ease; }
+}
+.match-report:focus-within { border-color: hsl(var(--primary-2)); }
+@media (hover: hover) {
+  .match-report:hover { border-color: hsl(var(--primary-2)); }
+}
 .season-record { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border-block: 1px solid hsl(var(--border-strong)); padding-block: 1rem; }
 .season-record div { display: flex; flex-wrap: wrap-reverse; align-items: baseline; justify-content: start; gap: .15rem .9rem; padding-inline: clamp(.65rem, 2vw, 1.75rem); border-left: 1px solid hsl(var(--border)); }
 .season-record div:first-child { padding-left: 0; border: 0; }
@@ -149,7 +247,7 @@
   border-radius: .5rem; transition: border-color .15s;
 }
 .directory-card:hover, .directory-card:focus-within { border-color: hsl(var(--border-strong)); }
-.directory-stripe { position: absolute; height: .18rem; inset: 0 .9rem auto; border-radius: 0 0 .15rem .15rem; }
+.directory-stripe { position: absolute; height: .18rem; inset: 0 .9rem auto; border-radius: 0 0 .15rem .15rem; background: hsl(var(--border-strong)); }
 .directory-name { font-size: 1.1rem; font-weight: 680; line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .directory-profile::after, .fixture-link { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: .5rem; }
 .directory-card :is(a:not(.directory-profile), button), .bracket-fixture a:not(.fixture-link) { position: relative; z-index: 2; }
@@ -189,7 +287,7 @@
 }
 
 .profile-masthead { padding: 1.25rem 0 1.6rem; border-block: 1px solid hsl(var(--border)); }
-.profile-team-accent { position: absolute; inset: -1px auto auto 0; width: 3.5rem; height: 3px; }
+.profile-team-accent { position: absolute; inset: -1px auto auto 0; width: 3.5rem; height: 3px; background: hsl(var(--primary-2)); }
 .profile-masthead h1 { font-size: clamp(2rem, 3.8vw, 3.4rem); line-height: 1.06; overflow-wrap: anywhere; }
 
 @media (max-width: 365px) {

@@ -68,8 +68,7 @@ export default function MobileStandingCard({
   return (
     <div className={cn("relative px-3 py-3", inTopFour && "bg-primary/[0.05]")}>
       <span
-        className="absolute left-0 top-0 h-full w-0.5"
-        style={{ backgroundColor: color }}
+        className="absolute left-0 top-0 h-full w-0.5 bg-border"
         aria-hidden="true"
       />
       <div className="flex items-center gap-3">
