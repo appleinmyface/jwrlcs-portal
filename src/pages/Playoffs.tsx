@@ -8,7 +8,7 @@ import { teamNameForSeasonTeam } from "@/lib/league/matchAndDisplay";
 import { PlayoffBracket } from "@/components/public/playoffs/PlayoffBracket";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 
 export default function Playoffs() {
@@ -48,7 +48,7 @@ export default function Playoffs() {
         message="Live playoff data is unavailable."
       />
     );
-  if (snapshotLoading || isLoading) return <LoadingSkeleton rows={6} />;
+  if (snapshotLoading || isLoading) return <PageLoader />;
   if (isError || matchesError)
     return (
       <ErrorState

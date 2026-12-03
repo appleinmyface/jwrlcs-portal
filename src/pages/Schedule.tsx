@@ -39,7 +39,7 @@ import {
 import type { PubMatch } from "@/lib/supabase/publicSnapshotTypes";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import SegmentedToggle from "@/components/common/SegmentedToggle";
 import ScheduleWeekSelector from "@/components/public/schedule/ScheduleWeekSelector";
@@ -110,7 +110,7 @@ export default function Schedule() {
         message="Live data will appear once the database is connected."
       />
     );
-  if (isLoading) return <LoadingSkeleton rows={5} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return (
       <ErrorState

@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import TeamLogo from "@/components/common/TeamLogo";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import PreseasonWorkflow from "@/components/admin/PreseasonWorkflow";
 import {
@@ -187,7 +187,7 @@ export default function AdminPowerRankings() {
     setRecalcError(null);
   }, [selectedEditionId]);
 
-  if (snapLoading || isLoading) return <LoadingSkeleton rows={6} />;
+  if (snapLoading || isLoading) return <PageLoader />;
   if (isError)
     return (
       <AdminLayout title="Power Rankings">

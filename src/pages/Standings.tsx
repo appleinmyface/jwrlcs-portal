@@ -29,7 +29,7 @@ import StandingsRulesDisclosure from "@/components/public/StandingsRulesDisclosu
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import { Swords } from "lucide-react";
 import { useMemo } from "react";
@@ -75,7 +75,7 @@ export default function Standings() {
         message="Live data will appear once the database is connected."
       />
     );
-  if (snapshotLoading || isLoading) return <LoadingSkeleton rows={8} />;
+  if (snapshotLoading || isLoading) return <PageLoader />;
   if (isError) return <ErrorState message={error ?? "Unable to load the season."} onRetry={invalidate} />;
   if (isStandingsError)
     return (

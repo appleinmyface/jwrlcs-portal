@@ -43,7 +43,7 @@ import { OverallBadge, OverallPanel } from "@/components/public/OverallBadge";
 import { useOverallRatings } from "@/lib/league/useOverallRatings";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import TeamLogo from "@/components/common/TeamLogo";
 import { Badge } from "@/components/ui/badge";
@@ -89,7 +89,7 @@ export default function PlayerProfile() {
   const { getOverall } = useOverallRatings(snapshot, indexes);
 
   if (usingCsv) return <Navigate to="/players" replace />;
-  if (isLoading) return <LoadingSkeleton rows={8} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return <ErrorState message={error ?? "Unable to load player data."} />;
   if (!snapshot || !indexes) return <EmptyState title="Player not found" />;

@@ -1,3 +1,4 @@
+import PageLoader from "@/components/common/PageLoader";
 import { useCallback, useEffect, useState } from "react";
 
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -48,9 +49,7 @@ export default function AdminAccount() {
   if (loading) {
     return (
       <AdminLayout title="Account">
-        <div className="flex items-center justify-center py-20 text-muted">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading account…
-        </div>
+        <PageLoader label="Loading account…" />
       </AdminLayout>
     );
   }

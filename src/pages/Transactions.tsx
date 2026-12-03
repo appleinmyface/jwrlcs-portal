@@ -13,7 +13,7 @@ import { Link } from "react-router-dom";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -366,7 +366,7 @@ export default function Transactions() {
       </div>
     );
   }
-  if (isLoading) return <LoadingSkeleton rows={6} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return <ErrorState message={error ?? "Unable to load transaction data."} />;
 

@@ -7,7 +7,7 @@ import type {
   SnapshotIndexes,
 } from "@/lib/supabase/publicSnapshotTypes";
 import type { GroupStandingsResponse } from "@/lib/supabase/playoffTypes";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import { usePlayoffs } from "@/lib/usePlayoffs";
 import {
   evaluateSeasonAwards,
@@ -457,7 +457,7 @@ export function SeasonAwardBoard({
   const { standings, standingsError, isLoading } = usePlayoffs(
     snapshot.selectedSeasonId,
   );
-  if (isLoading && !standings) return <LoadingSkeleton rows={6} />;
+  if (isLoading && !standings) return <PageLoader />;
   return (
     <EvaluatedBoard
       snapshot={snapshot}

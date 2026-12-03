@@ -1,3 +1,4 @@
+import PageLoader from "@/components/common/PageLoader";
 /**
  * AdminLayout — redesigned admin shell.
  *
@@ -202,9 +203,7 @@ export default function AdminLayout({
           </div>
 
           {status === "loading" ? (
-            <div className="flex items-center justify-center py-20 text-muted">
-              Loading…
-            </div>
+            <PageLoader />
           ) : (
             children
           )}

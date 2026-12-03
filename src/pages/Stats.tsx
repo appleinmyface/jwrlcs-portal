@@ -59,7 +59,7 @@ import {
 import { RatingLeaderboards } from "@/components/public/RatingLeaderboards";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import { Button } from "@/components/ui/button";
 import {
@@ -211,7 +211,7 @@ export default function Stats() {
         />
       </div>
     );
-  if (isLoading) return <LoadingSkeleton rows={8} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return (
       <ErrorState

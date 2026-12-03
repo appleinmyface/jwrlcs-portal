@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -56,7 +56,7 @@ const App = () => (
         <Sonner />
         <BrowserRouter>
           <ProjectCrossingGuard />
-          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+          <Suspense fallback={<PageLoader fullScreen />}>
             <Routes>
               {/* Admin account routes — rendered outside the public Layout */}
               <Route path="/admin/login" element={<AdminLogin />} />
@@ -191,7 +191,7 @@ const App = () => (
                 element={
                   <SeasonProvider>
                     <Layout>
-                      <Suspense fallback={<LoadingSkeleton rows={5} />}>
+                      <Suspense fallback={<PageLoader />}>
                         <Routes>
                           <Route path="/" element={<Home />} />
                           <Route

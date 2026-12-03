@@ -24,7 +24,7 @@ import type {
 } from "@/lib/supabase/publicSnapshotTypes";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import { TeamCard } from "@/components/public/TeamCard";
 import { useArchetypes } from "@/lib/league/useArchetypes";
@@ -155,7 +155,7 @@ export default function Teams() {
         message="Live data will appear once the database is connected."
       />
     );
-  if (isLoading) return <LoadingSkeleton rows={6} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return (
       <ErrorState

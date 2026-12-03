@@ -40,7 +40,7 @@ import { MatchHero } from "@/components/public/match/MatchHero";
 import { matchWeekNumber } from "@/lib/league/scheduleWeeks";
 import { formatMatchDate } from "@/lib/league/scheduleSelectors";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import MatchComparisonView from "@/components/public/MatchComparisonView";
 import type { MatchHeroMeta } from "@/components/public/MatchComparisonView";
@@ -93,7 +93,7 @@ export default function MatchDetails() {
         />
       </div>
     );
-  if (isLoading) return <LoadingSkeleton rows={6} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return (
       <ErrorState
