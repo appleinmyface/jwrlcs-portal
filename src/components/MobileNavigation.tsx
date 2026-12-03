@@ -37,7 +37,7 @@ export default function MobileNavigation({
         opacity: 1,
         isolation: "isolate",
         mixBlendMode: "normal",
-        backgroundColor: "#05080f",
+        backgroundColor: "hsl(var(--background))",
         backdropFilter: "none",
         WebkitBackdropFilter: "none",
         overflowY: "auto",
@@ -145,7 +145,7 @@ function MobileLink({
             "flex w-full items-center gap-3 rounded-md px-3 text-[15px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
             "min-h-[52px]",
             isActive
-              ? "bg-sidebar-accent text-foreground glow-cyan"
+              ? "bg-sidebar-accent text-foreground"
               : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-foreground",
           )
         }

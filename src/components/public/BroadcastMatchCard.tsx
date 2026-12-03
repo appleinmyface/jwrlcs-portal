@@ -12,30 +12,51 @@ export interface BroadcastMatchCardProps {
 export function BroadcastMatchCard({ match, indexes }: BroadcastMatchCardProps) {
   const final = isCompletedMatch(match);
   const time = final ? match.completed_at : match.scheduled_at;
+  const status = isUnplayedCoinFlip(match, indexes) ? "Coin flip" : final ? "Final" : "Scheduled";
   const teams = [
-    { id: match.home_season_team_id, score: match.home_series_wins },
-    { id: match.away_season_team_id, score: match.away_series_wins },
+    { side: "home", id: match.home_season_team_id, score: match.home_series_wins },
+    { side: "away", id: match.away_season_team_id, score: match.away_series_wins },
   ];
 
   return (
     <section className="match-report">
       <header>
         <h2>{final ? "Latest result" : "Next series"}</h2>
-        <span>{isUnplayedCoinFlip(match, indexes) ? "Coin flip" : final ? "Final" : "Scheduled"}</span>
+        <span className="match-report-status">{status}</span>
       </header>
-      <ol>
-        {teams.map(({ id, score }, side) => {
-          const slug = teamSlugForSeasonTeam(id, indexes);
-          const name = teamNameForSeasonTeam(id, indexes);
-          return (
-            <li key={side} data-winner={final && id === match.winner_season_team_id || undefined}>
-              <TeamLogoMark seasonTeamId={id} indexes={indexes} className="h-10 w-10" />
-              {slug ? <Link to={`/teams/${slug}`}>{name}</Link> : <span>{name}</span>}
-              {final && <strong>{score ?? "–"}</strong>}
-            </li>
-          );
-        })}
-      </ol>
+      <div className="match-report-board">
+        <span className="match-report-divider" aria-hidden="true">{final ? "–" : "vs"}</span>
+        <ol className="match-report-teams">
+          {teams.map(({ side, id, score }) => {
+            const slug = teamSlugForSeasonTeam(id, indexes);
+            const winner = final && id != null && id === match.winner_season_team_id;
+            const club = (
+              <>
+                <span aria-hidden="true">
+                  <TeamLogoMark seasonTeamId={id} indexes={indexes} className="match-report-crest" />
+                </span>
+                <span>{teamNameForSeasonTeam(id, indexes)}</span>
+              </>
+            );
+
+            return (
+              <li key={side}>
+                {slug ? (
+                  <Link className="match-report-club" to={`/teams/${slug}`}>{club}</Link>
+                ) : (
+                  <span className="match-report-club">{club}</span>
+                )}
+                {final && (
+                  <div className="match-report-score" data-winner={winner || undefined}>
+                    <strong><span className="sr-only">Series wins: </span>{score ?? "–"}</strong>
+                    {winner && <span className="match-report-winner">Winner</span>}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
       <footer>
         <span>
           {time && <time dateTime={time}>{new Date(time).toLocaleString(undefined, {

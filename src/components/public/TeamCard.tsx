@@ -69,13 +69,7 @@ export function TeamCard({
         !hasSeason && "border-dashed",
       )}
     >
-      {hasSeason && (
-        <span
-          className="directory-stripe"
-          style={{ backgroundColor: team.primary_color ?? "#365B9C" }}
-          aria-hidden="true"
-        />
-      )}
+      {hasSeason && <span className="directory-stripe" aria-hidden="true" />}
 
       {/* Identity */}
       <div className="flex items-center gap-3 p-4">
