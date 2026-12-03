@@ -14,6 +14,7 @@ import { postseasonFixture } from "./postseasonFixture";
 import { inspectBracketInputs } from "@/lib/supabase/bracketPreflight";
 const stubs = vi.hoisted(() => ({
   verify: vi.fn(),
+  matches: vi.fn(),
   generate: vi.fn(),
   standings: vi.fn(),
 }));
@@ -27,6 +28,7 @@ vi.mock("@/components/admin/AdminLayout", () => ({
   ),
 }));
 vi.mock("@/lib/supabase/schedule", () => ({
+  fetchMatches: stubs.matches,
   fetchSeasonsForSchedule: async () => ({
     seasons: [{ id: "s1", status: "playoffs", season_number: 8, name: "S8" }],
     error: null,
@@ -78,6 +80,7 @@ const name = "Generate Official Playoff Bracket";
 beforeEach(() => {
   vi.resetAllMocks();
   scenario = postseasonFixture();
+  stubs.matches.mockResolvedValue({ matches: [], error: null });
   stubs.standings.mockResolvedValue({
     standings: scenario.standings,
     error: null,
@@ -122,4 +125,19 @@ it("revalidates after confirmation and prevents generating twice or from an out-
     await screen.findAllByText("An active bracket already exists."),
   ).not.toHaveLength(0);
   expect(stubs.generate).not.toHaveBeenCalled();
+});
+
+it("opens replay import for the exact official series and leaves postponed series schedulable", async () => {
+  stubs.verify.mockResolvedValue({ ...check(), hasBracket: true });
+  const match = {
+    id: "quarterfinal", phase: "playoff", status: "scheduled", match_code: "QF1",
+    home_season_team_id: "h", away_season_team_id: "a", publication_state: "published",
+    home_team: { team: { name: "Home" } }, away_team: { team: { name: "Away" } },
+  };
+  stubs.matches.mockResolvedValue({ matches: [match, { ...match, id: "paused", status: "postponed" }], error: null });
+  mount();
+  const tasks = within(await screen.findByRole("region", { name: "Playoff tasks" }));
+  expect(await tasks.findByRole("link", { name: "Enter replays" }, { timeout: 4000 })).toHaveAttribute("href", "/admin/replay-import?matchId=quarterfinal&from=playoffs");
+  expect(screen.getAllByRole("button", { name: "Schedule series" })).toHaveLength(2);
+  expect(screen.queryByRole("button", { name })).toBeNull();
 });

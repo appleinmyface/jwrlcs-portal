@@ -15,7 +15,7 @@
  * shown. On error the reviewed data is preserved.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -571,6 +571,10 @@ export default function AdminReplayImport() {
             and import the reviewed games and statistics.
           </p>
         </div>
+
+        {params.get("from") === "playoffs" && selectedMatch && (
+          <Link className="inline-flex text-sm font-semibold text-primary underline" to={`/admin/playoffs?season=${encodeURIComponent(selectedMatch.season_id)}`}>Back to playoff management</Link>
+        )}
 
         {matchError && (
           <Alert variant="destructive">
