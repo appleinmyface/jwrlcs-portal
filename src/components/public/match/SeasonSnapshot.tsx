@@ -28,38 +28,15 @@ export function SeasonSnapshot({
       <h3 className="mb-3 text-section-title text-foreground">
         Season Snapshot
       </h3>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <SnapshotPair
-          label="Series Record"
-          left={`${comparison.homeSeriesWins}-${comparison.homeSeriesLosses}`}
-          right={`${comparison.awaySeriesWins}-${comparison.awaySeriesLosses}`}
-          sub={`${comparison.homeSeries} series · ${comparison.awaySeries} series`}
-        />
-        <SnapshotPair
-          label="Game Record"
-          left={`${comparison.homeGameWins}-${comparison.homeGameLosses}`}
-          right={`${comparison.awayGameWins}-${comparison.awayGameLosses}`}
-          sub={`${comparison.homeGames} games · ${comparison.awayGames} games`}
-        />
-        <SnapshotPair
-          label="Power Rank"
-          left={
-            comparison.homePowerRank != null
-              ? `#${comparison.homePowerRank}`
-              : "—"
-          }
-          right={
-            comparison.awayPowerRank != null
-              ? `#${comparison.awayPowerRank}`
-              : "—"
-          }
-          sub={
-            comparison.powerRankingEditionLabel
-              ? `${comparison.powerRankingEditionLabel}`
-              : "no published ranking"
-          }
-        />
-      </div>
+      <table className="scouting-records">
+        <thead><tr><th scope="col">Season</th><th scope="col">{comparison.homeName}</th><th scope="col">{comparison.awayName}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Series W–L</th><td>{comparison.homeSeriesWins}–{comparison.homeSeriesLosses}</td><td>{comparison.awaySeriesWins}–{comparison.awaySeriesLosses}</td></tr>
+          <tr><th scope="row">Games W–L</th><td>{comparison.homeGameWins}–{comparison.homeGameLosses}</td><td>{comparison.awayGameWins}–{comparison.awayGameLosses}</td></tr>
+          <tr><th scope="row">Power rank</th><td>{comparison.homePowerRank ?? "—"}</td><td>{comparison.awayPowerRank ?? "—"}</td></tr>
+        </tbody>
+      </table>
+      {comparison.powerRankingEditionLabel && <p className="mt-2 text-xs text-muted">Rankings · {comparison.powerRankingEditionLabel}</p>}
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormList
           name={comparison.homeName}
@@ -73,33 +50,6 @@ export function SeasonSnapshot({
         />
       </div>
     </section>
-  );
-}
-
-function SnapshotPair({
-  label,
-  left,
-  right,
-  sub,
-}: {
-  label: string;
-  left: string;
-  right: string;
-  sub: string;
-}) {
-  return (
-    <div className="rounded-lg border border-border/60 bg-card-2/40 p-3">
-      <p className="mb-2 text-center text-micro text-muted">{label}</p>
-      <div className="grid grid-cols-2 gap-2">
-        <p className="text-center text-display text-xl font-bold tnum text-foreground">
-          {left}
-        </p>
-        <p className="text-center text-display text-xl font-bold tnum text-foreground">
-          {right}
-        </p>
-      </div>
-      <p className="mt-1.5 text-center text-[10px] text-muted">{sub}</p>
-    </div>
   );
 }
 

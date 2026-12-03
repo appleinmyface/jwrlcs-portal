@@ -28,9 +28,7 @@ export interface MatchComparisonViewProps {
   winChance: WinChanceResult | null;
   matchupNotes: MatchupNote[];
   indexes: SnapshotIndexes;
-  matchState: MatchState;
   showWinChance: boolean;
-  heroMeta: MatchHeroMeta;
 }
 
 export type {
