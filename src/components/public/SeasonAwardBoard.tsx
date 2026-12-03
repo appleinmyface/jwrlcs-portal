@@ -26,7 +26,7 @@ import {
 import { computeTeamImpactShare } from "@/lib/league/teamImpactShare";
 import { computeAdjustedDemolitions } from "@/lib/league/adjustedDemolitions";
 import { computeAdjustedShooting } from "@/lib/league/adjustedShooting";
-import { AdditionalAwards } from "./AwardRaceSection";
+
 
 type Context = {
   snapshot: PublicSnapshot;
@@ -319,12 +319,12 @@ function RaceCard({
               <p className="text-secondary">{message}</p>
             ) : s.kind === "selected" ? (
               <p className="award-recipient">
-                <span className="award-label">Projected recipient: </span>
+                <span className="award-label">{a.final ? "Winner" : "Projected recipient:"} </span>
                 <Player id={s.playerId} ix={ix} />
               </p>
             ) : s.kind === "tie" ? (
               <p>
-                Projection tied:{" "}
+                {a.final ? "Tied leaders:" : "Projection tied:"}{" "}
                 {s.tiedPlayerIds
                   .map((id) => ix.playersById.get(id)?.display_name ?? id)
                   .join(", ")}
@@ -494,7 +494,7 @@ function EvaluatedBoard({
     <div className="space-y-5">
       <section className={panel + " award-coverage"} aria-label="Season coverage">
         <p className="font-semibold text-foreground">
-          Provisional award races · {r.completed.length} of {r.matches.length}{" "}
+          {awards.final ? "Final regular-season awards" : "Provisional award races"} · {r.completed.length} of {r.matches.length}{" "}
           published group series complete
         </p>
         {r.matches.length > 0 && <progress aria-label="Completed group series" value={r.completed.length} max={r.matches.length} />}
@@ -535,7 +535,7 @@ function EvaluatedBoard({
           </p>
           <p className="mt-2">
             Individual races show players still in contention. Eliminated teams’ players
-            drop out, and the projected MVP leaves the Offensive Engine, Iron Wall,
+            drop out, and the MVP leaves the Offensive Engine, Iron Wall,
             and Playmaker races. Race positions use full-precision scores and share
             ties. All-Star honors use the league-wide statistical ranking.
           </p>
@@ -600,13 +600,13 @@ function EvaluatedBoard({
           <RaceCard race={races.allStar} ctx={ctx} />
         </details>
       </section>
-      <h2 className="award-section-title">Individual award races</h2>
+      <h2 className="award-section-title">{awards.final ? "Individual awards" : "Individual award races"}</h2>
       <div className="award-specialists">
         {races.specialists.map((r) => (
           <RaceCard key={r.key} race={r} ctx={ctx} />
         ))}
       </div>
-      <AdditionalAwards />
+
     </div>
   );
 }

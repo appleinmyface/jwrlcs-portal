@@ -10,6 +10,7 @@
  * the frontend checklist is informational. No direct table inserts.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SeasonAwardEditor } from "@/components/admin/SeasonAwardEditor";
 import { PlayoffSeriesTasks } from "@/components/admin/PlayoffSeriesTasks";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,7 @@ export default function AdminPlayoffs() {
     matchesError,
     invalidate,
   } = usePlayoffs(seasonId || null);
-  const { snapshot, indexes } = usePublicSnapshot(seasonId || undefined);
+  const { snapshot, indexes, invalidate: refreshSnapshot } = usePublicSnapshot(seasonId || undefined);
   const { generate, isPending: generating } = useGenerateBracket();
 
   const preflightQuery = useQuery({
@@ -296,6 +297,7 @@ export default function AdminPlayoffs() {
           </Alert>
         )}
 
+        {snapshot && seasonId && snapshot.selectedSeasonId === seasonId && indexes && <SeasonAwardEditor key={seasonId} focusOnMount={params.get("panel") === "awards"} snapshot={snapshot} indexes={indexes} bracket={bracket} refresh={refreshSnapshot} />}
         {preflight && <PlayoffSeriesTasks key={seasonId} check={preflight} />}
 
         {/* Readiness checklist */}

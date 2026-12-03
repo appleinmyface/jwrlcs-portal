@@ -122,7 +122,7 @@ export function SeasonFormDialog({
     }
     setSubmitting(true);
     const res = season
-      ? await updateSeason(season.id, v)
+      ? await updateSeason(season.id, v, season.updated_at)
       : await createSeason(v);
     setSubmitting(false);
     if (res.error) {

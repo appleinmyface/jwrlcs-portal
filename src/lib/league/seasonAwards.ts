@@ -5,6 +5,7 @@ import type {
 } from "../supabase/publicSnapshotTypes";
 import type { GroupStandingsResponse } from "../supabase/playoffTypes";
 import { seasonAwardEvidence } from "./awardEvidence";
+import { regularAwardsFinal } from "./seasonHonors";
 import { seasonReadiness } from "./seasonReadiness";
 import { evaluateMvp } from "./mvpEvaluation";
 import { evaluateOffensive } from "./offensiveEvaluation";
@@ -42,15 +43,8 @@ export function evaluateSeasonAwards(
   const { outlook } = readiness;
   const evidence = seasonAwardEvidence(snap, ix);
   const team = (id: string) => evidence.teamIds.get(id) ?? null;
-  // Outstanding data issues mean even postseason estimates must stay provisional.
-  const mode =
-    snap.seasons.find((s) => s.id === snap.selectedSeasonId)?.status ===
-      "playoffs" &&
-    readiness.completed.length > 0 &&
-    !readiness.remaining.length &&
-    !readiness.coverage.length
-      ? "final"
-      : "provisional";
+  const final = regularAwardsFinal(snap);
+  const mode = final ? "final" : "provisional";
   const rules = SEASON_8_AWARD_RULES;
   const mvp = evaluateMvp(snap, ix, rules, mode, outlook);
   const offensive = evaluateOffensive(snap, ix, rules, mode);
@@ -117,6 +111,7 @@ export function evaluateSeasonAwards(
             })),
           );
   return {
+    final,
     readiness,
     evidence,
     mvp,

@@ -305,6 +305,7 @@ export async function createSeason(
 export async function updateSeason(
   id: string,
   values: SeasonFormValues,
+  revision: string,
 ): Promise<{ error: string | null; season: AdminSeason | null }> {
   if (!isSupabaseConfigured)
     return { error: "Database is not configured.", season: null };
@@ -317,6 +318,7 @@ export async function updateSeason(
   const { data, error } = await supabase
     .from("seasons")
     .update(buildSeasonRow(values))
+    .eq("updated_at", revision)
     .eq("id", id)
     .select()
     .single();

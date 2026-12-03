@@ -12,7 +12,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+
 import {
   Trophy,
   Users,
@@ -20,7 +20,8 @@ import {
   CalendarClock,
   CheckCircle2,
   History,
-  RefreshCw,
+  Medal,
+  FileUp,
   Plus,
   ListPlus,
   ArrowRight,
@@ -55,11 +56,6 @@ export default function AdminDashboard() {
   }, [refresh]);
 
   const stats = [
-    {
-      icon: Trophy,
-      label: "Active Season",
-      value: counts.activeSeason ?? "No active season configured",
-    },
     {
       icon: Users,
       label: "Total Teams",
@@ -97,7 +93,7 @@ export default function AdminDashboard() {
       to: "/admin/seasons",
       label: "Manage Seasons",
       icon: Trophy,
-      desc: "Create Season 8 and manage league seasons",
+      desc: "Season settings and publication",
     },
     {
       to: "/admin/teams",
@@ -117,24 +113,12 @@ export default function AdminDashboard() {
       icon: ClipboardList,
       desc: "Season teams, rosters, and captains",
     },
-    {
-      to: "/admin/schedule",
-      label: "Manage Schedule",
-      icon: CalendarClock,
-      desc: "Create and edit matches",
-    },
-    {
-      to: "/admin/account",
-      label: "Account & Security",
-      icon: ListPlus,
-      desc: "Password and administrator invitations",
-    },
   ];
 
   return (
     <AdminLayout
       title="Dashboard"
-      subtitle="League operations overview for the selected environment and season."
+
       onRefresh={refresh}
     >
       <div className="space-y-6">
@@ -145,8 +129,14 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        <section className="admin-season-banner" aria-label="Active Season">
+          <div><p className="text-sm font-medium text-primary">Active season</p>
+            <h2 className="text-display text-3xl font-bold">{loading ? "Loading…" : counts.activeSeason ?? "No active season configured"}</h2>
+          </div>
+          <Link to="/admin/playoffs" className="admin-bracket-link">Manage playoffs <ArrowRight size={16} /></Link>
+        </section>
         {/* Stat grid */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
           {stats.map((s) => {
             const Icon = s.icon;
             return (
@@ -154,8 +144,8 @@ export default function AdminDashboard() {
                 key={s.label}
                 className="border-border bg-card-grad card-edge"
               >
-                <CardContent className="flex items-center gap-4 p-5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10">
+                <CardContent className="flex h-full flex-col items-start gap-2 p-3 sm:p-4">
+                  <div className="mb-1 flex items-center justify-center">
                     <Icon className="h-5 w-5 text-primary" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
@@ -163,7 +153,7 @@ export default function AdminDashboard() {
                       {s.label}
                     </p>
                     <p className="truncate text-display text-lg font-bold text-foreground">
-                      {s.value}
+                      {loading ? "—" : s.value}
                     </p>
                   </div>
                 </CardContent>
@@ -172,13 +162,19 @@ export default function AdminDashboard() {
           })}
         </div>
 
+        <section aria-label="Match day" className="space-y-3">
+          <h2 className="text-display text-xl font-bold">Match day</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <DashboardShortcut to="/admin/schedule" icon={CalendarClock} label="Schedule matches" desc="Set or update match times" />
+            <DashboardShortcut to="/admin/replay-import" icon={FileUp} label="Import replays" desc="Review and record games" />
+            <DashboardShortcut to="/admin/results" icon={Trophy} label="Enter match result" desc="Record scores and finalize a series" />
+            <DashboardShortcut to="/admin/playoffs?panel=awards" icon={Medal} label="Season awards" desc="Choose award recipients" />
+          </div>
+        </section>
         {/* Shortcuts */}
         <Card className="border-border bg-card-grad card-edge">
           <CardHeader>
-            <CardTitle className="text-base">Quick Actions</CardTitle>
-            <CardDescription>
-              Jump to the most common management tasks.
-            </CardDescription>
+            <CardTitle className="text-lg">League management</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -195,7 +191,7 @@ export default function AdminDashboard() {
                       <p className="text-sm font-semibold text-foreground">
                         {sc.label}
                       </p>
-                      <p className="truncate text-xs text-muted">{sc.desc}</p>
+                      <p className="text-xs text-muted">{sc.desc}</p>
                     </div>
                     <ArrowRight
                       className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5"
@@ -207,16 +203,16 @@ export default function AdminDashboard() {
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <DashboardShortcut
-                to="/admin/results"
-                icon={Trophy}
-                label="Enter Match Result"
-                desc="Record game scores and finalize series"
-              />
-              <DashboardShortcut
                 to="/admin/statistics"
                 icon={ListPlus}
                 label="Game Statistics"
                 desc="Per-player stats for each game"
+              />
+              <DashboardShortcut
+                to="/admin/account"
+                icon={UserCheck}
+                label="Account & Security"
+                desc="Password and administrator invitations"
               />
               <DashboardShortcut
                 to="/admin/audit"
@@ -291,7 +287,7 @@ function DashboardShortcut({
       <Icon className="h-5 w-5 text-primary" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-foreground">{label}</p>
-        <p className="truncate text-xs text-muted">{desc}</p>
+        <p className="text-xs text-muted">{desc}</p>
       </div>
       <ArrowRight
         className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5"

@@ -207,7 +207,7 @@ export async function loadPublicSnapshotForSeasons(): Promise<{
 
 async function readPublishedSeasons(supabase: SupaClient) {
   const result = await readPublicPages((start, end) => supabase.from("seasons")
-    .select("id, name, season_number, status, roster_lock_at", { count: "exact" })
+    .select("id, name, season_number, status, roster_lock_at, award_winners:rules->award_winners", { count: "exact" })
     .eq("publication_state", "published")
     .order("season_number", { ascending: false, nullsFirst: false }).order("id").range(start, end));
   return { seasons: result.data as PubSeason[], error: result.error?.message ?? null };

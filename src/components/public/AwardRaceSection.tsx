@@ -30,17 +30,10 @@ import {
 import {
   FEATURED_AWARD_ID,
   ACTIVE_AWARDS,
-  INFORMATIONAL_AWARDS,
 } from "@/lib/league/awardRaceConfig";
 import { AwardRaceCard } from "@/components/public/AwardRaceCard";
 import { SubstituteRaceCard } from "@/components/public/SubstituteRaceCard";
 import { AllStarPanel } from "@/components/public/AllStarPanel";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from "@/components/ui/accordion";
 import { Info, Trophy } from "lucide-react";
 
 export interface AwardRaceSectionProps {
@@ -146,7 +139,7 @@ export function AwardRaceSection({ snapshot, indexes }: AwardRaceSectionProps) {
 
       {/* Additional Season Awards — clearly separated, compact accordion rows
           (no fabricated top-three lists). */}
-      <AdditionalAwards />
+
     </div>
   );
 }
@@ -252,71 +245,4 @@ function QualificationDisclosure() {
       </div>
     </details>
   );
-}
-
-/* ── additional season awards (informational, accordion rows) ── */
-
-export function AdditionalAwards() {
-  return (
-    <section
-      aria-labelledby="additional-awards-title"
-      className="rounded-xl border border-border bg-card-2/30 p-4 sm:p-5"
-    >
-      <div className="mb-3 flex items-center gap-2">
-        <h2
-          id="additional-awards-title"
-          className="text-display text-base font-bold text-foreground"
-        >
-          Additional Season Awards
-        </h2>
-      </div>
-      <p className="mb-3 text-xs text-muted">
-        These awards are not ranked automatically in this release. Selection is
-        administrator-led or awaits the data noted below.
-      </p>
-      <Accordion type="single" collapsible className="w-full">
-        {INFORMATIONAL_AWARDS.map((award) => (
-          <AccordionItem
-            key={award.id}
-            value={award.id}
-            className="border-border/60"
-          >
-            <AccordionTrigger className="hover:no-underline">
-              <span className="flex items-center gap-2 text-left">
-                <span className="inline-flex items-center rounded bg-card-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
-                  {award.accent}
-                </span>
-                <span className="text-sm font-semibold text-foreground">
-                  {award.name}
-                </span>
-                <span className="text-[11px] font-normal text-muted">
-                  — {shortStatus(award.reason)}
-                </span>
-              </span>
-            </AccordionTrigger>
-            <AccordionContent className="text-[11px] leading-relaxed text-muted">
-              <p>{award.reason}</p>
-              {award.guard && (
-                <p className="mt-1.5 text-foreground/70">{award.guard}</p>
-              )}
-              <p className="mt-1.5">
-                No automated ranking is presented for this award in this
-                release.
-              </p>
-            </AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
-    </section>
-  );
-}
-
-/** Derive a short, truthful status label from the informational reason. */
-function shortStatus(reason: string): string {
-  const r = reason.toLowerCase();
-  if (r.includes("administrator")) return "Administrator-selected";
-  if (r.includes("pending")) return "Criteria pending";
-  if (r.includes("requires") || r.includes("not yet available"))
-    return "Data required";
-  return "Not ranked";
 }

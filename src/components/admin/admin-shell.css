@@ -1,0 +1,22 @@
+.admin-shell {
+  --primary: 185 76% 63%;
+  --ring: 185 76% 63%;
+  --card: 215 42% 12%;
+  --card-2: 215 37% 15%;
+  --border: 215 28% 24%;
+  background: linear-gradient(150deg, #101d2d, #090f19 55%);
+}
+.admin-shell header.sticky { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); background-color: #0b1421f5; }
+.admin-shell :is(a, button, select, input, textarea):focus-visible { outline: 2px solid #75dfed; outline-offset: 2px; }
+.admin-shell main { scroll-margin-top: 6rem; }
+.admin-shell #admin-awards-heading { scroll-margin-block-start: 8rem; }
+.admin-shell .surface-card, .admin-shell .card-edge { border-radius: .8rem; }
+.admin-shell main tbody tr:hover { background-color: rgb(108 205 224 / 5%); }
+.admin-shell main thead th { color: #b8c9dc; }
+.admin-skip { position: fixed; z-index: 60; left: 1rem; top: -6rem; padding: .75rem; border-radius: .4rem; background: #0b1829; }
+.admin-skip:focus { top: 1rem; }
+.admin-season-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; border: 1px solid #305266; border-left: 3px solid #68d9e5; border-radius: .8rem; padding: clamp(1.1rem, 2vw, 2rem); background: linear-gradient(115deg,#162e42,#0d1624 80%); }
+.admin-season-banner h2 { margin-top: .35rem; }
+.admin-bracket-link { display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1rem; color: #07131e; background: #86e0e9; border-radius: .45rem; font-weight: 650; }
+.admin-bracket-link:hover { background: #b8f5f7; }
+@media (min-width: 1024px) { .admin-shell header.sticky { padding-inline: 2rem; } }
