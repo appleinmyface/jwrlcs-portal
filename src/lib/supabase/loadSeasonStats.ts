@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readPublicChildren, readPublicPages } from "./publicReads";
 import type { PubStat } from "./publicSnapshotTypes";
 
 const BASE =
@@ -12,41 +13,21 @@ export async function loadSeasonStats(
   client: SupabaseClient,
   gameIds: string[],
 ): Promise<PubStat[]> {
-  const ids = [...new Set(gameIds)];
-  const stats: PubStat[] = [];
   let columns = WITH_DEMOS;
-  for (let pos = 0; pos < ids.length; pos += 75) {
-    const batch = ids.slice(pos, pos + 75);
-    for (let offset = 0; ; ) {
-      const read = () =>
-        client
-          .from("player_game_statistics")
-          .select(columns, { count: "exact" })
-          .in("game_id", batch)
-          .order("id")
-          .range(offset, offset + 499);
-      let page = await read();
-      if (
-        page.error &&
-        columns === WITH_DEMOS &&
-        /42703|demolitions_(inflicted|taken)/i.test(
-          page.error.code + " " + page.error.message,
-        )
-      ) {
+  const result = await readPublicChildren(gameIds, batch =>
+    readPublicPages(async (start, end) => {
+      const read = () => client.from("player_game_statistics")
+        .select(columns, { count: "exact" }).in("game_id", batch)
+        .order("id").range(start, end);
+      const page = await read();
+      if (columns === WITH_DEMOS && page.error &&
+          /42703|demolitions_(inflicted|taken)/i.test(page.error.code + " " + page.error.message)) {
         columns = BASE;
-        page = await read();
+        return await read();
       }
-      if (page.error) throw new Error(page.error.message);
-      const rows = (page.data ?? []) as unknown as PubStat[];
-      stats.push(...rows);
-      offset += rows.length;
-      if (page.count !== null && offset >= page.count) break;
-      if (rows.length === 0) {
-        if (page.count !== null)
-          throw new Error("Incomplete player statistics page.");
-        break;
-      }
-    }
-  }
-  return stats;
+      return page;
+    }),
+  );
+  if (result.error) throw new Error(result.error.message);
+  return result.data as unknown as PubStat[];
 }

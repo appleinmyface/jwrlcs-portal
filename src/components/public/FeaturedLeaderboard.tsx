@@ -86,20 +86,11 @@ export function FeaturedLeaderboard({
   );
 
   return (
-    <section className="overflow-hidden rounded-xl border border-primary/25 bg-card-grad card-edge">
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-4 py-3 sm:px-5">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary/30 bg-primary/15 text-primary">
-            <span className="text-display text-sm font-black">#1</span>
-          </span>
-          <div>
-            <h3 className="text-display text-base font-black tracking-tight text-foreground sm:text-lg">
-              {title}
-            </h3>
-            <p className="text-[11px] text-muted">{metricLabel}</p>
-          </div>
-        </div>
-      </div>
+    <section className="surface-card">
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
+        <h3 className="text-display text-lg font-semibold text-foreground">{title}</h3>
+        <p className="text-xs text-muted">{metricLabel}</p>
+      </header>
       {top.length === 0 ? (
         <div className="px-4 py-6 text-center">
           <p className="text-sm font-medium text-foreground">

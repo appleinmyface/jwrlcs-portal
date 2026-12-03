@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils";
 
 export interface GroupStandingsTableProps {
   groupCode: "A" | "B";
+  compact?: boolean;
   standings: GroupStanding[];
   indexes: SnapshotIndexes;
   /** True when an official playoff bracket exists. */
@@ -70,6 +71,7 @@ export function GroupStandingsTable({
   standings,
   indexes,
   hasOfficialBracket,
+  compact = false,
   matches = [],
   outlook,
 }: GroupStandingsTableProps) {
@@ -149,42 +151,50 @@ export function GroupStandingsTable({
                 >
                   Series W–L
                 </th>
-                <th
-                  scope="col"
-                  className="px-3 py-2.5 text-center font-semibold"
-                >
-                  Series Win %
-                </th>
+                {!compact && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2.5 text-center font-semibold"
+                  >
+                    Series Win %
+                  </th>
+                )}
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-center font-semibold"
                 >
                   Games W–L
                 </th>
-                <th
-                  scope="col"
-                  className="px-3 py-2.5 text-center font-semibold"
-                >
-                  Game Win %
-                </th>
+                {!compact && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2.5 text-center font-semibold"
+                  >
+                    Game Win %
+                  </th>
+                )}
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-right font-semibold"
                 >
                   Game Diff
                 </th>
-                <th
-                  scope="col"
-                  className="px-3 py-2.5 text-right font-semibold"
-                >
-                  <span title="Goals For">GF</span>
-                </th>
-                <th
-                  scope="col"
-                  className="px-3 py-2.5 text-right font-semibold"
-                >
-                  <span title="Goals Against">GA</span>
-                </th>
+                {!compact && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2.5 text-right font-semibold"
+                  >
+                    <span title="Goals For">GF</span>
+                  </th>
+                )}
+                {!compact && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2.5 text-right font-semibold"
+                  >
+                    <span title="Goals Against">GA</span>
+                  </th>
+                )}
                 <th
                   scope="col"
                   className="px-3 py-2.5 text-right font-semibold"
@@ -230,6 +240,7 @@ export function GroupStandingsTable({
                   <StandingRow
                     key={s.season_team_id}
                     standing={s}
+                    compact={compact}
                     rank={rank}
                     name={name}
                     abbrev={abbrev}
@@ -250,8 +261,8 @@ export function GroupStandingsTable({
         </div>
       )}
 
-      {/* Compact legend explaining abbreviations and the two differentials. */}
-      {!isMobile && (
+      {/* Expanded columns use abbreviated metric names. */}
+      {!isMobile && !compact && (
         <div className="border-t border-border/50 px-4 py-2 text-[10px] text-muted">
           <span className="font-semibold text-secondary">GF</span> Goals For ·{" "}
           <span className="font-semibold text-secondary">GA</span> Goals Against
@@ -294,6 +305,7 @@ export function GroupStandingsTable({
 
 function StandingRow({
   standing,
+  compact,
   rank,
   name,
   abbrev,
@@ -308,6 +320,7 @@ function StandingRow({
   outlookReason,
 }: {
   standing: GroupStanding;
+  compact: boolean;
   rank: number;
   name: string;
   abbrev: string;
@@ -349,24 +362,32 @@ function StandingRow({
         <td className="px-3 py-2.5 text-center tnum text-foreground">
           {standing.series_wins}-{standing.series_losses}
         </td>
-        <td className="px-3 py-2.5 text-center tnum text-secondary">
-          {fmtStandingsPct(standing.series_win_percentage)}
-        </td>
+        {!compact && (
+          <td className="px-3 py-2.5 text-center tnum text-secondary">
+            {fmtStandingsPct(standing.series_win_percentage)}
+          </td>
+        )}
         <td className="px-3 py-2.5 text-center tnum text-secondary">
           {standing.game_wins}-{standing.game_losses}
         </td>
-        <td className="px-3 py-2.5 text-center tnum text-secondary">
-          {fmtStandingsPct(standing.game_win_percentage)}
-        </td>
+        {!compact && (
+          <td className="px-3 py-2.5 text-center tnum text-secondary">
+            {fmtStandingsPct(standing.game_win_percentage)}
+          </td>
+        )}
         <td className="px-3 py-2.5 text-right tnum text-secondary">
           {fmtSigned(standing.game_differential)}
         </td>
-        <td className="px-3 py-2.5 text-right tnum text-secondary">
-          {standing.goals_for}
-        </td>
-        <td className="px-3 py-2.5 text-right tnum text-secondary">
-          {standing.goals_against}
-        </td>
+        {!compact && (
+          <td className="px-3 py-2.5 text-right tnum text-secondary">
+            {standing.goals_for}
+          </td>
+        )}
+        {!compact && (
+          <td className="px-3 py-2.5 text-right tnum text-secondary">
+            {standing.goals_against}
+          </td>
+        )}
         <td className="px-3 py-2.5 text-right tnum text-secondary">
           {fmtSigned(standing.goal_differential)}
         </td>
@@ -383,7 +404,7 @@ function StandingRow({
       </tr>
       {showCutoff && (
         <tr className="sm:table-row">
-          <td colSpan={12} className="p-0">
+          <td colSpan={compact ? 8 : 12} className="p-0">
             <CutoffDivider />
           </td>
         </tr>

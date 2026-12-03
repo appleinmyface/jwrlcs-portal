@@ -1,3 +1,4 @@
+import { usePageFilters } from "@/hooks/usePageFilters";
 /**
  * Players — public players directory using the normalized Supabase snapshot.
  *
@@ -10,7 +11,7 @@
  * the comparison population, so the badge stays stable regardless of the
  * filtered subset. Statistics filters never alter award rankings.
  */
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   computePlayerLeaderboard,
@@ -23,7 +24,6 @@ import {
   PLAYER_STATUS_OPTIONS,
   matchesPlayerStatus,
   resolvePlayerRosterStatus,
-  type PlayerStatus,
 } from "@/lib/league/playerStatusFilter";
 import { StatModeToggle } from "@/components/public/StatModeToggle";
 import { SegmentedToggle } from "@/components/common/SegmentedToggle";
@@ -86,13 +86,12 @@ type ViewMode = "cards" | "table";
 export default function Players() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv } =
     usePublicSnapshot();
-  const [mode, setMode] = useState<StatDisplayMode>("perGame");
-  const [view, setView] = useState<ViewMode>("cards");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("overall");
-  const [platform, setPlatform] = useState("all");
-  const [team, setTeam] = useState("all");
-  const [status, setStatus] = useState<PlayerStatus>(DEFAULT_PLAYER_STATUS);
+  const { params, choice, update } = usePageFilters();
+  const mode = choice<StatDisplayMode>("mode", ["perGame", "totals"], "perGame");
+  const view = choice<ViewMode>("view", ["cards", "table"], "cards");
+  const query = params.get("q") ?? "";
+  const sort = choice<SortKey>("sort", ["overall", "name", "mmr", "score", "goals", "assists", "saves", "shots", "pct"], "overall");
+  const status = choice("status", PLAYER_STATUS_OPTIONS.map(option => option.value), DEFAULT_PLAYER_STATUS);
 
   const leaders = useMemo(
     () =>
@@ -123,6 +122,9 @@ export default function Players() {
       a.name.localeCompare(b.name),
     );
   }, [leaders, indexes]);
+
+  const platform = platforms.find(p => p === params.get("platform")) ?? "all";
+  const team = teams.find(t => t.id === params.get("team"))?.id ?? "all";
 
   const mmrByPlayer = useMemo(() => {
     const map = new Map<string, number | null>();
@@ -235,12 +237,7 @@ export default function Players() {
     (team !== "all" ? 1 : 0) +
     (status !== DEFAULT_PLAYER_STATUS ? 1 : 0) +
     (query ? 1 : 0);
-  const clearFilters = () => {
-    setQuery("");
-    setPlatform("all");
-    setTeam("all");
-    setStatus(DEFAULT_PLAYER_STATUS);
-  };
+  const clearFilters = () => update({ q: null, platform: null, team: null, status: null });
 
   if (usingCsv)
     return (
@@ -256,7 +253,7 @@ export default function Players() {
     return <EmptyState title="No players available." />;
 
   const sortSelect = (
-    <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
+    <Select value={sort} onValueChange={sort => update({ sort })}>
       <SelectTrigger className="h-9 w-full sm:w-44" aria-label="Sort players">
         <ArrowUpDown className="mr-1 h-3.5 w-3.5 text-muted" />
         <SelectValue />
@@ -286,7 +283,7 @@ export default function Players() {
   );
 
   const statusSelect = (
-    <Select value={status} onValueChange={(v) => setStatus(v as PlayerStatus)}>
+    <Select value={status} onValueChange={status => update({ status })}>
       <SelectTrigger
         className="h-9 w-full sm:w-[180px]"
         aria-label="Filter by player status"
@@ -304,7 +301,7 @@ export default function Players() {
   );
 
   const platformSelect = (
-    <Select value={platform} onValueChange={setPlatform}>
+    <Select value={platform} onValueChange={platform => update({ platform })}>
       <SelectTrigger
         className="h-9 w-full sm:w-36"
         aria-label="Filter by platform"
@@ -323,7 +320,7 @@ export default function Players() {
   );
 
   const teamSelect = (
-    <Select value={team} onValueChange={setTeam}>
+    <Select value={team} onValueChange={team => update({ team })}>
       <SelectTrigger className="h-9 w-full sm:w-44" aria-label="Filter by team">
         <SelectValue placeholder="All Teams" />
       </SelectTrigger>
@@ -342,13 +339,13 @@ export default function Players() {
     <div>
       <PageHeader
         title="Players"
-        description={`${filtered.length} player${filtered.length === 1 ? "" : "s"} visible`}
+        description={`${filtered.length} of ${leaders.length} players`}
         actions={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <StatModeToggle value={mode} onChange={setMode} />
+            <StatModeToggle value={mode} onChange={mode => update({ mode })} />
             <SegmentedToggle
               value={view}
-              onChange={(v) => setView(v as ViewMode)}
+              onChange={view => update({ view })}
               label="View"
               options={[
                 { value: "cards", label: "Cards" },
@@ -360,7 +357,7 @@ export default function Players() {
       />
 
       {/* Compact toolbar */}
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="directory-toolbar mb-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative w-full sm:max-w-xs sm:flex-1">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
@@ -368,7 +365,7 @@ export default function Players() {
           />
           <Input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={e => update({ q: e.target.value })}
             placeholder="Search name or gamer tag…"
             className="h-9 w-full pl-8"
             aria-label="Search players by name or gamer tag"
@@ -469,7 +466,7 @@ export default function Players() {
           rows={filtered}
           mode={mode}
           sort={sort}
-          onSort={setSort}
+          onSort={sort => update({ sort })}
           indexes={indexes}
           mmrByPlayer={mmrByPlayer}
           getOverall={getOverall}

@@ -29,6 +29,7 @@
  * A query error is surfaced (never silently converted to an empty success
  * list). A successful query returning zero rows is a valid empty result.
  */
+import { readPublicPages, readPublicChildren } from "./publicReads";
 import { loadSeasonStats } from "./loadSeasonStats";
 import { getSupabaseClient } from "./client";
 import { isSupabaseConfigured } from "./config";
@@ -39,11 +40,9 @@ import type {
   PubTeam,
   PubSeasonTeam,
   PubPlayer,
-  PubAccount,
   PubMembership,
   PubMatch,
   PubGame,
-  PubTransaction,
 } from "./publicSnapshotTypes";
 
 type SupaClient = NonNullable<ReturnType<typeof getSupabaseClient>>;
@@ -78,13 +77,8 @@ export async function loadPublicSnapshot(
 
   try {
     // 1. Published seasons.
-    const { data: sData, error: sErr } = await supabase
-      .from("seasons")
-      .select("id, name, season_number, status, roster_lock_at")
-      .eq("publication_state", "published")
-      .order("season_number", { ascending: false, nullsFirst: false });
-    if (sErr) return { snapshot: null, error: sErr.message, usingCsv: false };
-    const seasons = (sData ?? []) as PubSeason[];
+    const { seasons, error: seasonError } = await readPublishedSeasons(supabase);
+    if (seasonError) return { snapshot: null, error: seasonError, usingCsv: false };
     const selectedSeasonId = pickSelectedSeason(seasons, seasonId, useLatestForMissing);
     if (!selectedSeasonId) {
       if (seasonId && !useLatestForMissing)
@@ -96,176 +90,80 @@ export async function loadPublicSnapshot(
       };
     }
 
-    // 2. Published teams + players (independent, concurrent).
-    const [teamsRes, playersRes] = await Promise.all([
-      supabase
-        .from("teams")
-        .select(
-          "id, name, slug, abbreviation, logo_url, primary_color, secondary_color",
-        )
-        .eq("is_active", true)
-        .eq("publication_state", "published")
-        .order("name", { ascending: true }),
-      supabase
-        .from("players")
-        .select(
-          "id, display_name, slug, discord_username, official_jwrl_rating, country_code, updated_at",
-        )
-        .eq("is_active", true)
-        .eq("publication_state", "published")
-        .order("display_name", { ascending: true }),
+    const [teamsRes, playersRes, stRes, memRes, matchesRes] = await Promise.all([
+      readPublicPages((start, end) => supabase.from("teams")
+        .select("id, name, slug, abbreviation, logo_url, primary_color, secondary_color", { count: "exact" })
+        .eq("is_active", true).eq("publication_state", "published")
+        .order("name").order("id").range(start, end)),
+      readPublicPages((start, end) => supabase.from("players")
+        .select("id, display_name, slug, discord_username, official_jwrl_rating, country_code, updated_at", { count: "exact" })
+        .eq("is_active", true).eq("publication_state", "published")
+        .order("display_name").order("id").range(start, end)),
+      readPublicPages((start, end) => supabase.from("season_teams")
+        .select("id, season_id, team_id, group_code, group_seed, playoff_seed", { count: "exact" })
+        .eq("season_id", selectedSeasonId).eq("publication_state", "published")
+        .order("id").range(start, end)),
+      readPublicPages((start, end) => supabase.from("roster_memberships")
+        .select("id, season_id, season_team_id, player_id, membership_role, membership_status, is_captain, joined_at, ended_at, updated_at", { count: "exact" })
+        .eq("season_id", selectedSeasonId).eq("publication_state", "published")
+        .order("id").range(start, end)),
+      readPublicPages((start, end) => supabase.from("matches")
+        .select("id, season_id, match_code, phase, group_code, round_number, round_name, bracket_side, bracket_position, home_season_team_id, away_season_team_id, home_source_match_id, away_source_match_id, home_source_outcome, away_source_outcome, is_bracket_reset, best_of, scheduled_at, status, home_series_wins, away_series_wins, winner_season_team_id, completed_at, publication_state, notes", { count: "exact" })
+        .eq("season_id", selectedSeasonId).eq("publication_state", "published")
+        .order("scheduled_at", { ascending: true, nullsFirst: false }).order("id").range(start, end)),
     ]);
-    if (teamsRes.error)
-      return { snapshot: null, error: teamsRes.error.message, usingCsv: false };
-    if (playersRes.error)
-      return {
-        snapshot: null,
-        error: playersRes.error.message,
-        usingCsv: false,
-      };
-    const teams = (teamsRes.data ?? []) as PubTeam[];
-    const players = (playersRes.data ?? []) as PubPlayer[];
-
-    // 3 & 4. season_teams + roster_memberships for the selected season.
-    const [stRes, memRes] = await Promise.all([
-      supabase
-        .from("season_teams")
-        .select("id, season_id, team_id, group_code, group_seed, playoff_seed")
-        .eq("season_id", selectedSeasonId)
-        .eq("publication_state", "published"),
-      supabase
-        .from("roster_memberships")
-        .select(
-          "id, season_id, season_team_id, player_id, membership_role, membership_status, is_captain, joined_at, ended_at, updated_at",
-        )
-        .eq("season_id", selectedSeasonId)
-        .eq("publication_state", "published"),
-    ]);
-    if (stRes.error)
-      return { snapshot: null, error: stRes.error.message, usingCsv: false };
-    if (memRes.error)
-      return { snapshot: null, error: memRes.error.message, usingCsv: false };
-    const seasonTeams = (stRes.data ?? []) as PubSeasonTeam[];
-    const memberships = (memRes.data ?? []) as PubMembership[];
-
-    // 5. Matches for the selected season.
-    const { data: mData, error: mErr } = await supabase
-      .from("matches")
-      .select(
-        "id, season_id, match_code, phase, group_code, round_number, round_name, bracket_side, bracket_position, home_season_team_id, away_season_team_id, home_source_match_id, away_source_match_id, home_source_outcome, away_source_outcome, is_bracket_reset, best_of, scheduled_at, status, home_series_wins, away_series_wins, winner_season_team_id, completed_at, publication_state, notes",
-      )
-      .eq("season_id", selectedSeasonId)
-      .eq("publication_state", "published")
-      .order("scheduled_at", { ascending: true, nullsFirst: false });
-    if (mErr) return { snapshot: null, error: mErr.message, usingCsv: false };
-    const matches = (mData ?? []) as PubMatch[];
+    const coreError = teamsRes.error ?? playersRes.error ?? stRes.error ?? memRes.error ?? matchesRes.error;
+    if (coreError) return { snapshot: null, error: coreError.message, usingCsv: false };
+    const teams: PubTeam[] = teamsRes.data;
+    const players: PubPlayer[] = playersRes.data;
+    const seasonTeams: PubSeasonTeam[] = stRes.data;
+    const memberships: PubMembership[] = memRes.data;
+    const matches: PubMatch[] = matchesRes.data;
 
     // 6. Games whose match_id belongs to those matches.
-    const matchIds = matches.map((m) => m.id);
-    let games: PubGame[] = [];
-    if (matchIds.length > 0) {
-      const { data: gData, error: gErr } = await supabase
-        .from("games")
-        .select(
-          "id, match_id, game_number, blue_season_team_id, orange_season_team_id, blue_score, orange_score, winner_season_team_id, status, played_at, duration_seconds, overtime_seconds, publication_state, result_source",
-        )
-        .in("match_id", matchIds)
-        .eq("publication_state", "published")
-        .order("game_number", { ascending: true });
-      if (gErr) {
-        // result_source (migration 20261021173607) may be absent on a
-        // not-yet-migrated project. Retry the select without it so the core
-        // snapshot still loads; provenance labels fall back to "Recorded".
-        const msg = gErr.message ?? "";
-        if (/result_source|42703/i.test(msg)) {
-          const { data: gData2, error: gErr2 } = await supabase
-            .from("games")
-            .select(
-              "id, match_id, game_number, blue_season_team_id, orange_season_team_id, blue_score, orange_score, winner_season_team_id, status, played_at, duration_seconds, overtime_seconds, publication_state",
-            )
-            .in("match_id", matchIds)
-            .eq("publication_state", "published")
-            .order("game_number", { ascending: true });
-          if (gErr2)
-            return { snapshot: null, error: gErr2.message, usingCsv: false };
-          games = (gData2 ?? []) as PubGame[];
-        } else {
-          return { snapshot: null, error: gErr.message, usingCsv: false };
+    const gameColumns = "id, match_id, game_number, blue_season_team_id, orange_season_team_id, blue_score, orange_score, winner_season_team_id, status, played_at, duration_seconds, overtime_seconds, publication_state";
+    let includeResultSource = true;
+    const gamesRes = await readPublicChildren(matches.map(m => m.id), batch =>
+      readPublicPages(async (start, end) => {
+        const read = () => supabase.from("games")
+          .select(includeResultSource ? gameColumns + ", result_source" : gameColumns, { count: "exact" })
+          .in("match_id", batch).eq("publication_state", "published")
+          .order("game_number").order("id").range(start, end).returns<PubGame[]>();
+        const page = await read();
+        if (includeResultSource && page.error && /result_source/i.test(page.error.message)) {
+          includeResultSource = false;
+          return await read();
         }
-      } else {
-        games = (gData ?? []) as PubGame[];
-      }
-    }
+        return page;
+      }),
+    );
+    if (gamesRes.error) return { snapshot: null, error: gamesRes.error.message, usingCsv: false };
+    const games = gamesRes.data.sort((a, b) => a.game_number - b.game_number || a.id.localeCompare(b.id));
 
     const stats = await loadSeasonStats(
       supabase,
       games.map((g) => g.id),
     );
 
-    // Required core snapshot is complete. Build it now so an optional
-    // supplemental-query failure can never blank the public portal.
-    const coreSnapshot: PublicSnapshot = {
-      seasons,
-      selectedSeasonId,
-      teams,
-      seasonTeams,
-      players,
-      accounts: [],
-      memberships,
-      matches,
-      games,
-      stats,
-      transactions: [],
-    };
-
-    // 8. Public active player_game_accounts (optional). A failure here must
-    //    not break the core snapshot — accounts are display-only. The error
-    //    is surfaced separately via supplementalError.
-    const playerIds = players.map((p) => p.id);
-    let accounts: PubAccount[] = [];
-    let supplementalError: string | null = null;
-    if (playerIds.length > 0) {
-      const { data: aData, error: aErr } = await supabase
-        .from("player_game_accounts")
-        .select(
-          "id, player_id, platform, current_username, tracker_url, is_primary, verified_at",
-        )
-        .in("player_id", playerIds)
-        .eq("is_active", true)
-        .eq("is_public", true);
-      if (aErr) {
-        supplementalError = aErr.message;
-      } else {
-        accounts = (aData ?? []) as PubAccount[];
-      }
-    }
-
-    // 9. Published transactions for the selected season (optional). The live
-    //    columns are effective_at, from_season_team_id, to_season_team_id
-    //    (season_teams.id values, NOT global team ids), publication_state,
-    //    summary, details. A signing has from_season_team_id = null and must
-    //    NOT be discarded. A failure here must not break the core snapshot —
-    //    roster swap receipts also supply the previous revision for award history.
-    const { data: tData, error: tErr } = await supabase
-      .from("transactions")
-      .select(
-        "id, season_id, transaction_batch_id, transaction_type, player_id, from_season_team_id, to_season_team_id, roster_membership_id, occurred_at, effective_at, summary, details, publication_state, published_at, created_at",
-      )
-      .eq("season_id", selectedSeasonId)
-      .eq("publication_state", "published")
-      .not("published_at", "is", null)
-      .order("effective_at", { ascending: false, nullsFirst: false });
-    let transactions: PubTransaction[] = [];
-    if (tErr) {
-      supplementalError = supplementalError ?? tErr.message;
-    } else {
-      transactions = (tData ?? []) as PubTransaction[];
-    }
-
+    // Accounts and transactions are supplemental. Discard an incomplete set
+    // but preserve the rest of the snapshot and its existing error notice.
+    const [accountsRes, transactionsRes] = await Promise.all([
+      readPublicChildren(players.map(p => p.id), batch =>
+        readPublicPages((start, end) => supabase.from("player_game_accounts")
+          .select("id, player_id, platform, current_username, tracker_url, is_primary, verified_at", { count: "exact" })
+          .in("player_id", batch).eq("is_active", true).eq("is_public", true)
+          .order("id").range(start, end))),
+      readPublicPages((start, end) => supabase.from("transactions")
+        .select("id, season_id, transaction_batch_id, transaction_type, player_id, from_season_team_id, to_season_team_id, roster_membership_id, occurred_at, effective_at, summary, details, publication_state, published_at, created_at", { count: "exact" })
+        .eq("season_id", selectedSeasonId).eq("publication_state", "published")
+        .not("published_at", "is", null)
+        .order("effective_at", { ascending: false, nullsFirst: false }).order("id").range(start, end)),
+    ]);
+    const supplementalError = accountsRes.error?.message ?? transactionsRes.error?.message ?? null;
     const snapshot: PublicSnapshot = {
-      ...coreSnapshot,
-      accounts,
-      transactions,
+      seasons, selectedSeasonId, teams, seasonTeams, players, memberships, matches, games, stats,
+      accounts: accountsRes.data,
+      transactions: transactionsRes.data,
     };
     // A supplemental failure is surfaced as an error so callers can show a
     // targeted "temporarily unavailable" notice, but the core snapshot is
@@ -304,13 +202,15 @@ export async function loadPublicSnapshotForSeasons(): Promise<{
   if (!isSupabaseConfigured) return { seasons: [], error: null };
   const supabase = getSupabaseClient();
   if (!supabase) return { seasons: [], error: null };
-  const { data, error } = await supabase
-    .from("seasons")
-    .select("id, name, season_number, status, roster_lock_at")
+  return readPublishedSeasons(supabase);
+}
+
+async function readPublishedSeasons(supabase: SupaClient) {
+  const result = await readPublicPages((start, end) => supabase.from("seasons")
+    .select("id, name, season_number, status, roster_lock_at", { count: "exact" })
     .eq("publication_state", "published")
-    .order("season_number", { ascending: false, nullsFirst: false });
-  if (error) return { seasons: [], error: error.message };
-  return { seasons: (data ?? []) as PubSeason[], error: null };
+    .order("season_number", { ascending: false, nullsFirst: false }).order("id").range(start, end));
+  return { seasons: result.data as PubSeason[], error: result.error?.message ?? null };
 }
 
 export { pickSelectedSeason };

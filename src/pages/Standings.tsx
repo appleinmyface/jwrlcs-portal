@@ -1,3 +1,4 @@
+import { usePageFilters } from "@/hooks/usePageFilters";
 /**
  * Standings — public standings page split into Group A and Group B.
  *
@@ -35,6 +36,9 @@ import { useMemo } from "react";
 
 export default function Standings() {
   const { snapshot, indexes, usingCsv, isLoading: snapshotLoading, isError, error, invalidate } = usePublicSnapshot();
+  const { choice, update } = usePageFilters();
+  const currentTab = choice("tab", ["standings", "scenarios"], "standings");
+  const compact = choice("columns", ["summary", "full"], "summary") === "summary";
   const seasonId = snapshot?.selectedSeasonId ?? null;
   const { standings, isLoading, isStandingsError, standingsError, matches, invalidate: retryStandings } =
     usePlayoffs(seasonId);
@@ -103,11 +107,23 @@ export default function Standings() {
           message="Group standings will populate once completed group-stage results are recorded."
         />
       ) : (
-        <Tabs defaultValue="standings">
+        <Tabs value={currentTab} onValueChange={tab => update({ tab })}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
           <TabsList aria-label="Standings views">
             <TabsTrigger value="standings">Standings</TabsTrigger>
             <TabsTrigger value="scenarios">Playoff Scenarios</TabsTrigger>
           </TabsList>
+          {currentTab === "standings" && (
+            <button
+              type="button"
+              aria-pressed={!compact}
+              className="hidden rounded-md border border-border px-3 py-2 text-sm font-medium text-secondary hover:text-foreground md:inline-flex"
+              onClick={() => update({ columns: compact ? "full" : null })}
+            >
+              {compact ? "Show all columns" : "Show summary"}
+            </button>
+          )}
+          </div>
 
           {/* Standings tab — existing tables + mobile cards. */}
           <TabsContent value="standings">
@@ -115,6 +131,7 @@ export default function Standings() {
               {/* Group A — full width, stacked above Group B. */}
               <GroupStandingsTable
                 groupCode="A"
+                compact={compact}
                 standings={groupA}
                 indexes={indexes}
                 hasOfficialBracket={hasOfficialBracket}
@@ -124,6 +141,7 @@ export default function Standings() {
               {/* Group B — full width, stacked below Group A. */}
               <GroupStandingsTable
                 groupCode="B"
+                compact={compact}
                 standings={groupB}
                 indexes={indexes}
                 hasOfficialBracket={hasOfficialBracket}

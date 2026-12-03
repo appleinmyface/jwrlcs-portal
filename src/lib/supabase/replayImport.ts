@@ -17,6 +17,7 @@
  * mapping, reviewed statistics, warning acknowledgments). Nothing is fabricated:
  * edited statistics already begin with the parser values; goals may exceed shots.
  */
+import { mergeOrderedGames } from "@/lib/replay/mixedSeriesPayload";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
@@ -639,12 +640,8 @@ export async function buildReplayImportPayload(
     exclusions,
   };
 
-  // Merge the ordered games: replay games (already renumbered) followed by the
-  // manual payloads (each carrying its final display number). The backend
-  // re-orders by game_number. Manual games intentionally omit the replay-only
-  // keys of ImportGamePayload, so the mixed array is typed as unknown[].
-  const allGames: unknown[] =
-    manualPayloads.length > 0 ? [...games, ...manualPayloads] : games;
+  // Submit the reviewed order for replay, manual and mixed series alike.
+  const allGames = mergeOrderedGames(games, manualPayloads);
 
   return {
     match_id: matchId,

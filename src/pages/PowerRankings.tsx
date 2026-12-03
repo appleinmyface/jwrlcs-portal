@@ -23,7 +23,8 @@
  * Power-ranking query failure is supplemental and never blanks the rest of
  * the portal (handled at the hook level).
  */
-import { useMemo, useState } from "react";
+import { usePageFilters } from "@/hooks/usePageFilters";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
@@ -182,7 +183,8 @@ export default function PowerRankings() {
   const { editions, isLoading, isError, error, isEmpty } = usePowerRankings(
     snapshot?.selectedSeasonId ?? null,
   );
-  const [selectedEditionId, setSelectedEditionId] = useState<string>("");
+  const { params, update } = usePageFilters();
+  const selectedEditionId = params.get("edition");
 
   const resolved = useMemo(() => {
     if (!indexes || editions.length === 0) return null;
@@ -262,7 +264,7 @@ export default function PowerRankings() {
         description={description}
         actions={
           editions.length > 1 ? (
-            <Select value={edition.id} onValueChange={setSelectedEditionId}>
+            <Select value={edition.id} onValueChange={edition => update({ edition })}>
               <SelectTrigger
                 className="h-9 w-full sm:w-56"
                 aria-label="Select power ranking edition"

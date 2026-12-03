@@ -55,7 +55,6 @@ import {
   buildReplayImportPayload,
   type ReplayImportResultData,
 } from "@/lib/supabase/replayImport";
-import { mergeOrderedGames } from "@/lib/replay/mixedSeriesPayload";
 import {
   freezeSubmission,
   submitWithRetry,
@@ -95,6 +94,8 @@ export default function AdminReplayImport() {
   const [players, setPlayers] = useState<AdminPlayer[]>([]);
   const [accounts, setAccounts] = useState<ReplayAccountHint[]>([]);
   const [contextError, setContextError] = useState<string | null>(null);
+
+  const [rosterError, setRosterError] = useState<string | null>(null);
 
   const [phase, setPhase] = useState<Phase>(matchIdParam ? "upload" : "select");
   const [files, setFiles] = useState<ReplayFileEntry[]>([]);
@@ -158,7 +159,6 @@ export default function AdminReplayImport() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importResult, setImportResult] =
     useState<ReplayImportResultData | null>(null);
-  const frozenRef = useRef<FrozenSubmission | null>(null);
 
   // Load all matches for the selector.
   useEffect(() => {
@@ -184,15 +184,13 @@ export default function AdminReplayImport() {
         fetchReplayAccountHints(),
       ]);
       if (!active) return;
-      if (p.error) setContextError(p.error);
-      if (a.error && !contextError) setContextError(a.error);
+      setContextError(p.error ?? a.error);
       setPlayers(p.players);
       setAccounts(a.accounts);
     })();
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectedMatch = useMemo(
@@ -200,26 +198,26 @@ export default function AdminReplayImport() {
     [matches, selectedMatchId],
   );
 
-  const loadTeamOptions = useCallback(async (match: ReplayMatchOption) => {
-    const { options, error } = await fetchMatchTeamOptions(match);
-    if (error) setContextError(error);
-    setTeamOptions(options);
-    // Load eligible roster players for the two match teams so the manual-game
-    // form can offer active roster members. Independent of the replay parse.
-    const teamIds = [match.home_season_team_id, match.away_season_team_id]
-      .filter(Boolean)
-      .filter((id): id is string => typeof id === "string");
-    if (teamIds.length > 0) {
-      const { players } = await fetchEligiblePlayersForTeams(teamIds);
-      setEligiblePlayers(players);
-    } else {
-      setEligiblePlayers([]);
-    }
-  }, []);
-
   useEffect(() => {
-    if (selectedMatch) loadTeamOptions(selectedMatch);
-  }, [selectedMatch, loadTeamOptions]);
+    let active = true;
+    setTeamOptions([]);
+    setEligiblePlayers([]);
+    setRosterError(null);
+    if (!selectedMatch) return;
+    const teamIds = [selectedMatch.home_season_team_id, selectedMatch.away_season_team_id]
+      .filter((id): id is string => Boolean(id));
+    Promise.all([fetchMatchTeamOptions(selectedMatch), fetchEligiblePlayersForTeams(teamIds)])
+      .then(([teams, roster]) => {
+        if (!active) return;
+        setTeamOptions(teams.options);
+        setEligiblePlayers(roster.players);
+        setRosterError(teams.error ?? roster.error);
+      })
+      .catch(() => { if (active) setRosterError("The match roster could not be loaded."); });
+    return () => { active = false; };
+  }, [selectedMatch]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const home = useMemo(
     () =>
@@ -236,7 +234,25 @@ export default function AdminReplayImport() {
     [selectedMatch, teamOptions],
   );
 
+  const reviewInput = useMemo(() => {
+    if (!response || !selectedMatch) return null;
+    return {
+      matchId: selectedMatch.id,
+      response,
+      gameStates,
+      files,
+      seriesWarnings,
+      contractVersion: response.contract_version,
+      demoOverrides: Object.keys(demoOverrides).length ? demoOverrides : undefined,
+      series: series ?? undefined,
+    };
+  }, [response, selectedMatch, gameStates, files, seriesWarnings, demoOverrides, series]);
+  const frozenRef = useRef<{ input: typeof reviewInput; submission: FrozenSubmission } | null>(null);
+  const submitting = useRef(false);
+
   const chooseMatch = (m: ReplayMatchOption) => {
+    abortRef.current?.abort();
+    frozenRef.current = null;
     setSelectedMatchId(m.id);
     const next = new URLSearchParams(params);
     next.set("matchId", m.id);
@@ -311,6 +327,7 @@ export default function AdminReplayImport() {
       files: readyFiles.map((f) => f.file),
       signal: controller.signal,
     });
+    if (controller.signal.aborted) return;
     if (error) {
       setParseError(error.message);
       setPhase("upload");
@@ -430,90 +447,35 @@ export default function AdminReplayImport() {
   // sending; after a timeout the IDENTICAL request is retried with the same
   // UUID. A deliberate input change rebuilds a fresh submission (new UUID).
   const runImport = useCallback(async () => {
-    if (!response || !selectedMatch || isImporting) return;
+    if (!reviewInput || submitting.current) return;
+    submitting.current = true;
     setIsImporting(true);
     setImportError(null);
-    let payload;
     try {
-      payload = await buildReplayImportPayload({
-        matchId: selectedMatch.id,
-        response,
-        gameStates,
-        files,
-        seriesWarnings,
-        contractVersion: response.contract_version,
-        demoOverrides:
-          demoOverrides && Object.keys(demoOverrides).length > 0
-            ? demoOverrides
-            : undefined,
-        series: series ?? undefined,
-      });
-    } catch (err) {
-      setIsImporting(false);
-      setImportError(
-        err instanceof Error
-          ? err.message
-          : "The import payload could not be built.",
-      );
-      setConfirmOpen(false);
-      return;
-    }
-    // The deployed contract requires games array position + 1 === game_number.
-    // buildReplayImportPayload renumbers replay games and serializes manual
-    // games each with their final display number, but historically appended
-    // all manual games at the end. Re-merge here into ONE array sorted by
-    // game_number so the body order matches the reviewed order exactly
-    // (replay and manual games interleaved). This is a pure, non-mutating
-    // reorder of the already-built payload.games; raw evidence, hashes,
-    // mappings, exclusions, and edits are preserved verbatim. Manual games
-    // omit the replay-only keys, so the merged array is typed as unknown[].
-    const replayGames = payload.games.filter(
-      (g): g is (typeof payload.games)[number] =>
-        "parser_result" in (g as Record<string, unknown>),
-    );
-    const manualGames = payload.games.filter(
-      (g) => !("parser_result" in (g as Record<string, unknown>)),
-    ) as Array<{ game_number: number }>;
-    if (manualGames.length > 0) {
-      payload = {
-        ...payload,
-        games: mergeOrderedGames(
-          replayGames as Array<{ game_number: number }>,
-          manualGames,
-        ) as typeof payload.games,
-      };
-    }
-    // Freeze the complete body + a fresh request_id before sending. The frozen
-    // submission is retained so retries reuse the identical UUID/body; a
-    // deliberate change rebuilds from scratch (new UUID) on the next attempt.
-    const frozen = freezeSubmission(payload);
-    frozenRef.current = frozen;
-    const { data, error } = await submitWithRetry(frozen);
-    setIsImporting(false);
-    if (error) {
-      setImportError(error);
-      setConfirmOpen(false);
-      return;
-    }
-    if (data) {
+      // A manual retry may follow a timeout after the server already committed.
+      // Keep the exact UUID, evidence and timestamps until the review changes.
+      if (frozenRef.current?.input !== reviewInput) {
+        const payload = await buildReplayImportPayload(reviewInput);
+        const submission = freezeSubmission(payload);
+        frozenRef.current = { input: reviewInput, submission };
+      }
+      const { data, error } = await submitWithRetry(frozenRef.current.submission);
+      if (error || !data) {
+        setImportError(error ?? "The server returned no import confirmation. Retry this review.");
+        return;
+      }
       setImportResult(data);
-      setConfirmOpen(false);
       setPhase("imported");
       frozenRef.current = null;
-      // Refresh match, schedule, results, statistics, standings, dashboard.
       queryClient.invalidateQueries();
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "The import could not be completed.");
+    } finally {
+      submitting.current = false;
+      setIsImporting(false);
+      setConfirmOpen(false);
     }
-  }, [
-    response,
-    selectedMatch,
-    isImporting,
-    gameStates,
-    files,
-    seriesWarnings,
-    demoOverrides,
-    series,
-    queryClient,
-  ]);
+  }, [reviewInput, queryClient]);
 
   const openConfirm = () => {
     if (!importReadiness.canImport) return;
@@ -581,9 +543,9 @@ export default function AdminReplayImport() {
             <AlertDescription>{matchError}</AlertDescription>
           </Alert>
         )}
-        {contextError && (
+        {(contextError || rosterError) && (
           <Alert variant="destructive">
-            <AlertDescription>{contextError}</AlertDescription>
+            <AlertDescription>{[contextError, rosterError].filter(Boolean).join(" ")}</AlertDescription>
           </Alert>
         )}
 
@@ -621,7 +583,11 @@ export default function AdminReplayImport() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setPhase("select")}
+                disabled={isImporting}
+                onClick={() => {
+                  abortRef.current?.abort();
+                  setPhase("select");
+                }}
                 className="touch-target"
               >
                 Change match

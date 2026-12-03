@@ -124,30 +124,20 @@ async function raceCall(
   error: string | null | "timeout";
 }> {
   return new Promise((resolve) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      resolve({ data: null, error: "timeout" as const });
-    }, timeoutMs);
-    call.then((res) => {
-      if (settled) return;
-      settled = true;
+    type Result = Awaited<typeof call>;
+    const finish = (result: Result) => {
       clearTimeout(timer);
-      resolve(res);
-    });
-    if (signal) {
-      signal.addEventListener(
-        "abort",
-        () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve({ data: null, error: "Submission cancelled." });
-        },
-        { once: true },
-      );
-    }
+      signal?.removeEventListener("abort", cancel);
+      resolve(result);
+    };
+    const cancel = () => finish({ data: null, error: "Submission cancelled." });
+    const timer = setTimeout(() => finish({ data: null, error: "timeout" }), timeoutMs);
+    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) cancel();
+    call.then(finish, (error: unknown) => finish({
+      data: null,
+      error: error instanceof Error ? error.message : "The import connection was interrupted.",
+    }));
   });
 }
 

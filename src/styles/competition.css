@@ -1,0 +1,198 @@
+/* The public scorebook. Keep team colors, standings statuses and honors as
+   the sources of color. Desktop and mobile use the same reading order. */
+.public-portal {
+  --background: 218 20% 8%;
+  --background-2: 216 19% 10%;
+  --card: 216 18% 12%;
+  --card-2: 215 16% 16%;
+  --elevated: 215 17% 14%;
+  --border: 214 13% 23%;
+  --border-strong: 215 15% 34%;
+  --foreground: 205 20% 96%;
+  --text-secondary: 212 13% 81%;
+  --text-muted: 213 12% 68%;
+  --muted: 215 16% 19%;
+  --primary: 171 62% 64%;
+  --primary-foreground: 185 34% 9%;
+  --cyan-bright: 171 62% 72%;
+  --ring: 171 72% 65%;
+  --primary-2: 211 57% 73%;
+  --sidebar-background: 219 21% 7%;
+  --sidebar-foreground: 214 13% 75%;
+  --sidebar-accent: 215 18% 15%;
+  --sidebar-border: 217 13% 21%;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: .55rem;
+  --sidebar-pad: 0px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  color-scheme: dark;
+}
+@media (min-width: 1280px) {
+  .public-portal { --sidebar-pad: var(--desktop-rail); }
+}
+.public-portal .public-gutters {
+  padding-inline: max(clamp(1rem, 3.1vw, 3.75rem), env(safe-area-inset-left), env(safe-area-inset-right));
+}
+.public-portal :is(.surface-card, .card-interactive, .bg-card-grad) {
+  background-color: hsl(var(--card));
+  background-image: none;
+  box-shadow: none;
+}
+.public-portal .card-edge::before { content: none; }
+.public-portal :is(.hover-lift:hover, .card-interactive:hover) { transform: none; }
+.public-portal :is(a, button, summary, select, input):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.public-portal main:focus { outline: none; }
+.public-portal .text-micro { font-size: .75rem; text-transform: none; letter-spacing: 0; }
+.public-portal .section-label { color: hsl(var(--text-muted)); letter-spacing: .075em; }
+.public-portal .text-display { letter-spacing: -.025em; }
+.public-portal main table { font-variant-numeric: tabular-nums; }
+.public-portal main thead { background-color: hsl(var(--card-2)); }
+.public-portal main tbody tr:hover { background-color: hsl(var(--card-2) / .8); }
+.public-portal main [id] { scroll-margin-top: 5.5rem; }
+.public-nav-current { box-shadow: inset 3px 0 hsl(var(--primary)); }
+.public-portal aside > a:first-child { padding-block: 1.35rem; }
+.public-portal aside nav a { padding-block: .65rem; }
+.public-portal aside nav a svg { width: 1.1rem; height: 1.1rem; }
+.public-portal aside nav a[aria-current] svg { color: hsl(var(--primary)); }
+.skip-content {
+  position: fixed; z-index: 100; inset: .5rem auto auto .5rem;
+  padding: .7rem 1rem; border-radius: .3rem; transform: translateY(-160%);
+  background: hsl(var(--foreground)); color: hsl(var(--background));
+}
+.skip-content:focus { transform: none; }
+
+.page-heading {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end;
+  gap: 1rem 2rem; margin-bottom: clamp(1.25rem, 2vw, 2rem);
+  padding-block: .35rem clamp(1.1rem, 2vw, 1.8rem);
+  border-bottom: 1px solid hsl(var(--border));
+}
+.public-portal .page-heading h1, .season-intro h1 {
+  font: 720 clamp(2.2rem, 3.6vw, 3.65rem)/1.05 var(--font-display);
+  letter-spacing: -.052em; overflow-wrap: anywhere; text-wrap: balance;
+}
+.page-description { margin-top: .55rem; color: hsl(var(--text-muted)); line-height: 1.5; }
+.page-heading-actions, .season-links, .section-jumps { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.page-kicker { margin-bottom: .6rem; color: hsl(var(--primary)); font-size: .78rem; font-weight: 650; letter-spacing: .085em; text-transform: uppercase; }
+.public-back {
+  display: inline-flex; min-height: 2.5rem; align-items: center; gap: .3rem;
+  font-size: .88rem; font-weight: 600; color: hsl(var(--text-secondary));
+}
+.public-back:hover, .section-heading a:hover, .scorebook-metric a:hover, .group-scorebook a:hover { color: hsl(var(--primary)); text-decoration: underline; }
+.section-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: .95rem; }
+.section-heading h2 { font-size: clamp(1.45rem, 2vw, 1.95rem); line-height: 1.18; font-weight: 680; letter-spacing: -.04em; }
+.section-heading > a { color: hsl(var(--primary)); font-size: .88rem; font-weight: 600; }
+.section-heading p { margin-top: .25rem; }
+.section-jumps { gap: .35rem 1.25rem; border-block: 1px solid hsl(var(--border)); }
+.section-jumps a { padding: .8rem 0; font-size: .88rem; font-weight: 600; color: hsl(var(--text-secondary)); }
+.section-jumps a:hover { color: hsl(var(--primary)); text-decoration: underline; }
+
+.home-edition { display: grid; gap: clamp(1.6rem, 3vw, 2.8rem); }
+.season-spread { display: grid; align-items: center; gap: 1.5rem 3rem; padding-top: .25rem; }
+.season-intro { min-width: 0; }
+.season-intro h1 { font-size: clamp(2.8rem, 4.8vw, 5.6rem); }
+.season-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .85rem; margin: .9rem 0 1.5rem; color: hsl(var(--text-muted)); font-size: .93rem; }
+.season-facts strong { color: hsl(var(--foreground)); font-weight: 600; }
+.season-facts strong::first-letter { text-transform: uppercase; }
+.season-links a {
+  display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 600;
+  min-height: 2.65rem; padding: .45rem .85rem; border: 1px solid hsl(var(--border-strong)); border-radius: .35rem;
+}
+.season-links a:first-child { background: hsl(var(--primary)); border-color: transparent; color: hsl(var(--primary-foreground)); }
+.season-links a:hover { border-color: hsl(var(--primary)); text-decoration: underline; }
+.match-report {
+  padding: clamp(1.05rem, 2vw, 1.6rem); border-radius: .55rem; color: #14242d; background: #e3ebe9;
+  border-top: .24rem solid #6ecbb9; color-scheme: light;
+}
+.match-report header, .match-report footer, .group-scorebook header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .8rem; }
+.match-report header { padding-bottom: .7rem; border-bottom: 1px solid #b7c5c4; }
+.match-report h2 { font-size: .8rem; font-weight: 750; text-transform: uppercase; letter-spacing: .075em; }
+.match-report header > span { color: #36534f; font-size: .83rem; font-weight: 600; }
+.match-report li { display: grid; grid-template-columns: auto 1fr auto; gap: .8rem; align-items: center; padding-top: .7rem; }
+.match-report li > a, .match-report li > span { font-size: clamp(1rem, 1.6vw, 1.3rem); font-weight: 630; overflow-wrap: anywhere; letter-spacing: -.025em; }
+.match-report li strong { font: 650 clamp(1.6rem, 2.4vw, 2.25rem)/1 var(--font-display); color: #647273; }
+.match-report li[data-winner] strong { color: #103e38; }
+.match-report footer { margin-top: .85rem; border-top: 1px solid #b7c5c4; padding-top: .7rem; font-size: .83rem; color: #3b5356; }
+.match-report footer a { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.match-report a:hover { text-decoration: underline; }
+.season-record { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border-block: 1px solid hsl(var(--border-strong)); padding-block: 1rem; }
+.season-record div { display: flex; flex-wrap: wrap-reverse; align-items: baseline; justify-content: start; gap: .15rem .9rem; padding-inline: clamp(.65rem, 2vw, 1.75rem); border-left: 1px solid hsl(var(--border)); }
+.season-record div:first-child { padding-left: 0; border: 0; }
+.season-record a { text-decoration: underline; text-underline-offset: .18em; }
+.season-record dt { color: hsl(var(--text-muted)); font-size: .85rem; }
+.season-record dd { order: -1; font-size: clamp(1.65rem, 2.4vw, 2.25rem); letter-spacing: -.05em; font-weight: 650; line-height: 1.1; }
+.home-groups, .home-leaders { display: grid; gap: .9rem; }
+.group-scorebook, .scorebook-metric { min-width: 0; padding: .95rem 1.15rem; border: 1px solid hsl(var(--border)); border-radius: .5rem; background: hsl(var(--card)); }
+.group-scorebook h3, .scorebook-metric h3 { font-size: 1rem; font-weight: 650; letter-spacing: -.02em; }
+.group-scorebook header { padding-bottom: .65rem; }
+.group-scorebook header > span, .scorebook-rank { font-size: .78rem; color: hsl(var(--text-muted)); font-variant-numeric: tabular-nums; }
+.group-scorebook li, .scorebook-metric li {
+  display: grid; grid-template-columns: 1.3rem auto minmax(0,1fr) auto; align-items: center; gap: .65rem; padding-block: .55rem;
+  border-top: 1px solid hsl(var(--border) / .8); font-size: .9rem; font-weight: 550;
+}
+.scorebook-metric h3 { padding-bottom: .65rem; }
+.scorebook-metric li strong { font-variant-numeric: tabular-nums; }
+.scorebook-name { overflow-wrap: anywhere; }
+.scorebook-metric h3 a { text-decoration: underline; text-decoration-color: hsl(var(--border-strong)); text-underline-offset: .24em; }
+.stats-controls {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem 2rem;
+  margin-bottom: 1rem; padding: 1rem; border-radius: .5rem; border: 1px solid hsl(var(--border)); background: hsl(var(--card));
+}
+.stats-controls > div:first-child { gap: 1.25rem; }
+.directory-toolbar { padding-block: .15rem .5rem; }
+.directory-card {
+  isolation: isolate; min-width: 0; padding-bottom: .75rem; background: hsl(var(--card)); border: 1px solid hsl(var(--border));
+  border-radius: .5rem; transition: border-color .15s;
+}
+.directory-card:hover, .directory-card:focus-within { border-color: hsl(var(--border-strong)); }
+.directory-stripe { position: absolute; height: .18rem; inset: 0 .9rem auto; border-radius: 0 0 .15rem .15rem; }
+.directory-name { font-size: 1.1rem; font-weight: 680; line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.directory-profile::after, .fixture-link { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: .5rem; }
+.directory-card :is(a:not(.directory-profile), button), .bracket-fixture a:not(.fixture-link) { position: relative; z-index: 2; }
+.directory-card .directory-performance { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .15rem 1rem; }
+.directory-performance > div { padding: .55rem 0; border: 0; border-top: 1px solid hsl(var(--border)); border-radius: 0; background: none; }
+.directory-performance .text-display { font-size: 1.16rem; }
+.schedule-group { padding-block: .7rem .35rem; border-top: 1px solid hsl(var(--border)); }
+.fixture-card { display: flex; flex-direction: column; }
+.fixture-card > p:last-child { margin-top: auto; padding-top: .7rem; }
+.bracket-fixture { isolation: isolate; position: relative; }
+.bracket-rounds { display: grid; gap: 1.25rem; }
+.bracket-round { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: .75rem; }
+.round-title { padding-bottom: .55rem; border-bottom: 1px solid hsl(var(--border)); color: hsl(var(--text-secondary)); font-size: .85rem; font-weight: 600; }
+.bracket-block { padding: clamp(1rem, 2vw, 1.5rem); background: hsl(var(--card)); border-color: hsl(var(--border)); }
+.bracket-block h3 { font-size: 1.25rem; }
+@media (min-width: 640px) {
+  .home-groups, .home-leaders { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .bracket-rounds { display: flex; overflow-x: auto; padding: .35rem .15rem .6rem; }
+  .bracket-round { min-width: 12.5rem; }
+}
+@media (min-width: 900px) {
+  .season-spread:has(.match-report) { grid-template-columns: minmax(0,1.25fr) minmax(19rem,.85fr); }
+  .home-leaders { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .home-leaders .scorebook-metric:first-child { grid-column: 1 / -1; }
+  .home-leaders .scorebook-metric:first-child ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.1rem; }
+}
+@media (max-width: 639px) {
+  .season-record { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: .9rem; }
+  .season-record div:nth-child(odd) { padding-left: 0; border: 0; }
+  .season-record div { display: flex; flex-direction: column; align-items: start; gap: .35rem; }
+  .season-links a { gap: .35rem; padding-inline: .57rem; font-size: .82rem; }
+  .stats-controls [aria-pressed] { white-space: nowrap; padding-inline: .55rem; }
+  .stats-controls, .stats-controls > div { align-items: start; width: 100%; }
+  .stats-controls > div:first-child { flex-direction: row; gap: .6rem; justify-content: space-between; }
+  .stats-controls > div:last-child { justify-content: space-between; }
+  .page-heading-actions { width: 100%; }
+}
+
+.profile-masthead { padding: 1.25rem 0 1.6rem; border-block: 1px solid hsl(var(--border)); }
+.profile-team-accent { position: absolute; inset: -1px auto auto 0; width: 3.5rem; height: 3px; }
+.profile-masthead h1 { font-size: clamp(2rem, 3.8vw, 3.4rem); line-height: 1.06; overflow-wrap: anywhere; }
+
+@media (max-width: 365px) {
+  .public-menu-button { padding-inline: .65rem; }
+  .public-menu-button > span { display: none; }
+}

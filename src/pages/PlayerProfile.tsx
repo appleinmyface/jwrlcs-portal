@@ -1,3 +1,4 @@
+import { PublicBackLink } from "@/components/PublicNavigation";
 /**
  * PlayerProfile — public player profile page at /players/:slug.
  *
@@ -12,6 +13,7 @@
  */
 import { useParams, Link, Navigate } from "react-router-dom";
 import { useState, useEffect } from "react";
+import { usePageFilters } from "@/hooks/usePageFilters";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   computePlayerSeasonView,
@@ -55,7 +57,6 @@ import {
   ExternalLink,
   Gamepad2,
   Flag,
-  ArrowLeft,
 } from "lucide-react";
 
 export default function PlayerProfile() {
@@ -63,7 +64,9 @@ export default function PlayerProfile() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv } =
     usePublicSnapshot();
 
-  const [mode, setMode] = useState<StatDisplayMode>("perGame");
+  const { choice, update } = usePageFilters();
+  const mode = choice<StatDisplayMode>("mode", ["perGame", "totals"], "perGame");
+  const setMode = (value: StatDisplayMode) => update({ mode: value === "perGame" ? null : value });
   const [logoFailed, setLogoFailed] = useState(false);
 
   // Reset the logo-failure flag whenever the player changes. Kept above the
@@ -101,12 +104,7 @@ export default function PlayerProfile() {
           message="The player may have been removed or is not yet public."
         />
         <div className="mt-4">
-          <Link
-            to="/players"
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            ← Back to all players
-          </Link>
+          <PublicBackLink fallback="/players" />
         </div>
       </div>
     );
@@ -150,19 +148,14 @@ export default function PlayerProfile() {
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          to="/players"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" /> All players
-        </Link>
+        <PublicBackLink fallback="/players" />
       </div>
 
       {/* 1. PLAYER IDENTITY HERO */}
-      <section className="relative overflow-hidden rounded-xl border border-border bg-card-grad card-edge p-5 sm:p-6">
+      <section className="profile-masthead relative">
         {hasTeam && (
           <span
-            className="absolute left-0 top-0 h-full w-1.5"
+            className="profile-team-accent"
             style={{ backgroundColor: teamColorForSeasonTeam(teamId, indexes) }}
             aria-hidden="true"
           />
@@ -175,7 +168,7 @@ export default function PlayerProfile() {
                 src={teamLogoUrl}
                 alt={teamName}
                 onError={() => setLogoFailed(true)}
-                className="h-20 w-20 shrink-0 rounded-full border border-border bg-muted/20 object-contain p-1.5"
+                className="h-20 w-20 shrink-0 rounded-md border border-border bg-muted/20 object-contain p-1.5"
               />
             ) : (
               <div

@@ -272,13 +272,11 @@ export function PlayoffMatchCard({
     const homeName = participantName(slot.home, indexes);
     const awayName = participantName(slot.away, indexes);
     return (
-      <Link
-        to={`/matches/${match.id}`}
-        className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`${slot.code}: ${homeName} vs ${awayName}`}
-      >
+      <div className="bracket-fixture">
         {card}
-      </Link>
+        <Link to={`/matches/${match.id}`} className="fixture-link"
+          aria-label={`${slot.code}: ${homeName} vs ${awayName}`} />
+      </div>
     );
   }
   return card;

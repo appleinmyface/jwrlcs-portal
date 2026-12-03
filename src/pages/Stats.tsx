@@ -1,3 +1,5 @@
+import { SectionLink } from "@/components/PublicNavigation";
+import { usePageFilters } from "@/hooks/usePageFilters";
 /**
  * Stats — public statistics page built on the normalized Supabase snapshot.
  *
@@ -27,7 +29,7 @@
  *
  * Fully keyboard accessible, responsive, dark theme. No NaN/Infinity.
  */
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   teamNameForSeasonTeam,
@@ -45,7 +47,7 @@ import { cn } from "@/lib/utils";
 import {
   playerMatchesQuery,
   teamMatchesQuery,
-  resetPagination,
+  STATS_PAGE_SIZES,
   statsTableColumns,
   type PaginationState,
 } from "@/lib/league/statsTableFilters";
@@ -95,25 +97,27 @@ export default function Stats() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv, invalidate } =
     usePublicSnapshot();
 
-  const [mode, setMode] = useState<StatDisplayMode>("perGame");
-  const [entity, setEntity] = useState<Entity>("players");
-  const [tableQuery, setTableQuery] = useState("");
-  const [teamFilter, setTeamFilter] = useState("all");
-  const [minGames, setMinGames] = useState("any");
-  const [sortMetric, setSortKey] = useState("goals");
+  const { params, choice, update } = usePageFilters();
+  const mode = choice<StatDisplayMode>("mode", ["perGame", "totals"], "perGame");
+  const entity = choice<Entity>("view", ["players", "teams"], "players");
+  const tableQuery = params.get("q") ?? "";
+  const requestedTeam = params.get("team");
+  const teamFilter = snapshot?.seasonTeams.some(t => t.id === requestedTeam) ? requestedTeam! : "all";
+  const minGames = choice("min", ["1","2","3","5","10","15","20","any"], "any");
+  const sortDir = choice("dir", ["asc", "desc"], "desc");
+  const sortMetric = params.get("sort") ?? "goals";
   const perGame = mode === "perGame";
   const cols = statsTableColumns(entity, perGame);
-  const sortKey = cols.find((c) => c.total === sortMetric || c.rate === sortMetric)?.key
+  const sortKey = cols.find(c => c.total === sortMetric || c.rate === sortMetric)?.key
     ?? featuredMetric(perGame).key;
-  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [pagination, setPagination] = useState<PaginationState>({
-    page: 0,
-    pageSize: 25,
-  });
-  // Competition-week scope. "all" = All Weeks (season-wide). Derived from the
-  // selected season's regular-season matches' authoritative round_number.
-  const [weekValue, setWeekValue] = useState("all");
+  const pageNumber = Number(params.get("page"));
+  const pagination: PaginationState = {
+    page: Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber - 1 : 0,
+    pageSize: STATS_PAGE_SIZES.find(size => String(size) === params.get("size")) ?? 25,
+  };
+  const setPagination = ({ page, pageSize }: PaginationState) =>
+    update({ page: page ? page + 1 : null, size: pageSize === 25 ? null : pageSize });
 
   // Week options come from the season's regular-season matches only (playoff
   // round_number is a bracket round, not a regular-season week).
@@ -122,15 +126,7 @@ export default function Stats() {
     [snapshot],
   );
 
-  // Reset to All Weeks whenever the season changes, and clamp an invalid
-  // selection (e.g. a week that no longer exists) back to "all".
-  useEffect(() => {
-    setWeekValue((v) => resolveWeekValue(v, weekOptions));
-  }, [weekOptions]);
-  useEffect(() => {
-    setWeekValue("all");
-    setTeamFilter("all");
-  }, [snapshot?.selectedSeasonId]);
+  const weekValue = resolveWeekValue(params.get("week") ?? "all", weekOptions);
 
   const {
     scoped,
@@ -160,12 +156,6 @@ export default function Stats() {
     if (!snapshot || !indexes) return null;
     return scopeSnapshotThroughWeek(snapshot, indexes, weekValue);
   }, [snapshot, indexes, weekValue]);
-
-  // Clear table search when entity or season changes.
-  useEffect(() => {
-    setTableQuery("");
-    setPagination({ page: 0, pageSize: 25 });
-  }, [entity, snapshot?.selectedSeasonId]);
 
   const teamOptions = useMemo(() => {
     if (!snapshot || !indexes) return [];
@@ -207,11 +197,6 @@ export default function Stats() {
       }),
     );
   }, [filteredTeams, tableQuery]);
-
-  // Reset pagination when search, filters, or sort change.
-  useEffect(() => {
-    setPagination((p) => resetPagination(p));
-  }, [tableQuery, teamFilter, minGames, sortKey, sortDir, entity, weekValue]);
 
   if (usingCsv)
     return (
@@ -262,21 +247,9 @@ export default function Stats() {
     (sortKey !== featured.key ? 1 : 0) +
     (sortDir !== "desc" ? 1 : 0);
 
-  const clearAll = () => {
-    setTableQuery("");
-    setTeamFilter("all");
-    setMinGames("any");
-    setSortKey("goals");
-    setSortDir("desc");
-  };
-
-  const handleSort = (k: string) => {
-    if (k === sortKey) setSortDir((d) => (d === "desc" ? "asc" : "desc"));
-    else {
-      setSortKey(k);
-      setSortDir("desc");
-    }
-  };
+  const clearAll = () => update({ q: null, team: null, min: null, sort: null, dir: null, page: null });
+  const handleSort = (key: string) =>
+    update({ sort: key, dir: key === sortKey && sortDir === "desc" ? "asc" : null, page: null });
 
   const tableTotal =
     entity === "players" ? tablePlayers.length : tableTeams.length;
@@ -296,19 +269,19 @@ export default function Stats() {
     <div>
       <PageHeader
         title={`${seasonName} Statistics`}
-        description="Explore player and team leaders, totals, and per-game performance."
+        description="Player and team performance by competition week."
       />
 
       {/* Control panel. The Per Game / Totals mode, minimum-games,
           sort-direction, and week controls apply to the player and team
           statistic views. (Awards Race now lives on the dedicated /awards
           route.) */}
-      <div className="mb-5 rounded-lg border border-border bg-card-grad card-edge p-4">
+      <div className="stats-controls">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <StatModeToggle value={mode} onChange={setMode} />
+          <StatModeToggle value={mode} onChange={value => update({ mode: value, page: null })} />
           <SegmentedEntityControl
             value={entity}
-            onChange={(v) => setEntity(v)}
+            onChange={value => update({ view: value, q: null, page: null })}
             label="View"
             options={[
               { value: "players", label: "Players" },
@@ -319,7 +292,7 @@ export default function Stats() {
 
         {/* Active scope + competition-week filter. The week control applies
             to the Players/Teams statistic views. */}
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2 text-xs font-medium text-muted">
             <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="tnum">{scopeLabel}</span>
@@ -327,7 +300,7 @@ export default function Stats() {
           <FilterField label="Week">
             <Select
               value={weekValue}
-              onValueChange={setWeekValue}
+              onValueChange={week => update({ week, page: null })}
               disabled={weekOptions.length <= 1}
             >
               <SelectTrigger
@@ -384,7 +357,7 @@ export default function Stats() {
         >
           {entity === "players" && (
             <FilterField label="Team">
-              <Select value={teamFilter} onValueChange={setTeamFilter}>
+              <Select value={teamFilter} onValueChange={team => update({ team, page: null })}>
                 <SelectTrigger
                   className="h-11 w-full text-base md:text-sm"
                   aria-label="Filter by team"
@@ -404,7 +377,7 @@ export default function Stats() {
           )}
 
           <FilterField label="Min Games">
-            <Select value={minGames} onValueChange={setMinGames}>
+            <Select value={minGames} onValueChange={min => update({ min, page: null })}>
               <SelectTrigger
                 className="h-11 w-full text-base md:text-sm"
                 aria-label="Minimum games played"
@@ -425,7 +398,7 @@ export default function Stats() {
           <FilterField label="Sort Direction">
             <Select
               value={sortDir}
-              onValueChange={(v) => setSortDir(v as "desc" | "asc")}
+              onValueChange={dir => update({ dir, page: null })}
             >
               <SelectTrigger
                 className="h-11 w-full text-base md:text-sm"
@@ -474,6 +447,12 @@ export default function Stats() {
               that week) by passing the week-scoped snapshot; ratings are
               scores out of 100 and are unaffected by the Per Game / Totals
               toggle. Placed above the statistical leaderboards. */}
+          <nav className="section-jumps" aria-label="Statistics sections">
+            <SectionLink id="ratings">Ratings</SectionLink>
+            <SectionLink id="league-leaders">Leaderboards</SectionLink>
+            <SectionLink id="all-statistics">Full statistics table</SectionLink>
+          </nav>
+          <section id="ratings">
           <RatingLeaderboards
             entity={entity}
             snapshot={ratingScoped!.snapshot}
@@ -485,13 +464,15 @@ export default function Stats() {
             }
           />
 
+          </section>
+
           {/* Featured Goals leaderboard — full-width first row, one vertical
               list of up to 10 eligible entries. Goals / Game in Per Game mode,
               Total Goals in Totals mode. Same metric key/label for players and
               teams (shared config); teams use authoritative goal totals.
               Players view applies the 10-game season-to-date eligibility gate
               before ranking and before the limit. */}
-          <div>
+          <div id="league-leaders">
             <div className="mb-3 flex items-center gap-2">
               <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
               <h3 className="text-display text-base font-bold text-foreground">
@@ -504,6 +485,7 @@ export default function Stats() {
                 {eligibilityNote}
               </p>
             )}
+            <div id={`metric-${featured.key}`}>
             <FeaturedLeaderboard
               title={featured.label}
               metricKey={featured.key}
@@ -519,6 +501,7 @@ export default function Stats() {
               eligibility={featuredEligibility}
               limit={10}
             />
+            </div>
           </div>
 
           {/* Six secondary leaderboard cards — 3 columns × 2 rows on desktop,
@@ -540,8 +523,8 @@ export default function Stats() {
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {categories.map((cat) => (
+                <div key={cat.key} id={`metric-${cat.key}`}>
                 <LeaderboardCardView
-                  key={cat.key}
                   category={cat}
                   rows={leaderboardRows}
                   perGame={perGame}
@@ -554,13 +537,14 @@ export default function Stats() {
                       : undefined
                   }
                 />
+                </div>
               ))}
             </div>
           </div>
 
           {/* Full stats table with search + pagination. Players with fewer
               than 10 games remain visible here and on their profiles. */}
-          <div>
+          <div id="all-statistics">
             <div className="mb-3 flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
               <h3 className="text-display text-base font-bold text-foreground">
@@ -570,7 +554,7 @@ export default function Stats() {
 
             <AllStatsSearch
               value={tableQuery}
-              onChange={setTableQuery}
+              onChange={q => update({ q, page: null })}
               resultCount={tableTotal}
               totalCount={
                 entity === "players"

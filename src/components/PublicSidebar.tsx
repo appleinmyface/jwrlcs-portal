@@ -10,7 +10,7 @@
  * selector, Admin Dashboard (verified admins only) / Login (logged-out), and a
  * collapse toggle. Tooltips provide full labels in collapsed mode.
  */
-import { NavLink, useLocation, Link } from "react-router-dom";
+import { NavLink, Link } from "react-router-dom";
 import { LEAGUE_CONFIG } from "@/lib/leagueConfig";
 import { usePublishedSeasons } from "@/lib/usePublicSnapshot";
 import { useSelectedSeason } from "@/lib/SeasonContext";
@@ -19,15 +19,6 @@ import { cn } from "@/lib/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Trophy,
-  CalendarDays,
-  ListOrdered,
-  Swords,
-  Users,
-  Home as HomeIcon,
-  Info,
-  ArrowRightLeft,
-  BarChart3,
-  Activity,
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
@@ -36,22 +27,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 
-const PRIMARY_NAV = [
-  { to: "/", label: "Home", icon: HomeIcon },
-  { to: "/schedule", label: "Schedule", icon: CalendarDays },
-  { to: "/standings", label: "Standings", icon: ListOrdered },
-  { to: "/stats", label: "Stats", icon: Activity },
-  { to: "/awards", label: "Awards", icon: Trophy },
-  { to: "/playoffs", label: "Playoffs", icon: Swords },
-];
-
-const SECONDARY_NAV = [
-  { to: "/teams", label: "Teams", icon: Users },
-  { to: "/players", label: "Players", icon: Trophy },
-  { to: "/power-rankings", label: "Power Rankings", icon: BarChart3 },
-  { to: "/transactions", label: "Transactions", icon: ArrowRightLeft },
-  { to: "/league-info", label: "League Info", icon: Info },
-];
+import { PRIMARY_NAV, SECONDARY_NAV } from "@/lib/publicNav";
 
 export const COLLAPSE_KEY = "jwrlcs-sidebar-collapsed";
 export const EXPANDED_W = 248;
@@ -93,7 +69,7 @@ function SeasonSelector({ collapsed }: { collapsed: boolean }) {
   }, [seasons, selectedSeasonId, setSelectedSeasonId]);
 
   const current = seasons.find((s) => s.id === selectedSeasonId);
-  const label = current?.name ?? LEAGUE_CONFIG.currentSeason;
+  const label = current?.name ?? seasons[0]?.name ?? LEAGUE_CONFIG.currentSeason;
 
   // Close on outside click / Escape; restore focus.
   useEffect(() => {
@@ -168,7 +144,7 @@ function SeasonSelector({ collapsed }: { collapsed: boolean }) {
           <div className="absolute bottom-0 left-full z-50 ml-2 w-56 rounded-lg border border-border bg-popover p-1.5 shadow-elevated">
             <SeasonList
               seasons={seasons}
-              selectedId={selectedSeasonId ?? ""}
+              selectedId={current?.id ?? seasons[0]?.id ?? ""}
               listRef={listRef}
               onKey={onListKey}
               onChoose={choose}
@@ -182,7 +158,7 @@ function SeasonSelector({ collapsed }: { collapsed: boolean }) {
 
   return (
     <div className="w-full">
-      <p className="section-label mb-1.5 px-1 text-[11px] uppercase tracking-wider text-muted">
+      <p className="section-label mb-1.5 px-1 text-[11px] tracking-wide text-muted">
         Season
       </p>
       <button
@@ -209,7 +185,7 @@ function SeasonSelector({ collapsed }: { collapsed: boolean }) {
             <div className="max-h-64 overflow-y-auto">
               <SeasonList
                 seasons={seasons}
-                selectedId={selectedSeasonId ?? ""}
+                selectedId={current?.id ?? seasons[0]?.id ?? ""}
                 listRef={listRef}
                 onKey={onListKey}
                 onChoose={choose}
@@ -292,14 +268,15 @@ function SidebarLink({
     <div className="relative group/item">
       <NavLink
         to={to}
+        aria-label={label}
         end={end}
         className={({ isActive }) =>
           cn(
             "flex items-center gap-3 rounded-md px-3 py-3 text-[15px] font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring touch-target",
             collapsed && "justify-center px-0",
             isActive
-              ? "bg-sidebar-accent text-foreground glow-cyan border-l-2 border-primary"
-              : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-foreground hover:translate-x-0.5",
+              ? "bg-sidebar-accent text-foreground public-nav-current"
+              : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-foreground",
           )
         }
       >
@@ -318,10 +295,10 @@ function SidebarLink({
   );
 }
 
-export default function PublicSidebar() {
+export default function PublicSidebar({ onCollapseChange }: { onCollapseChange?: (value: boolean) => void }) {
   const { collapsed, setCollapsed } = useCollapsed();
   const { status } = useAuth();
-  const location = useLocation();
+
   const isAdmin = status === "admin";
 
   return (
@@ -343,10 +320,6 @@ export default function PublicSidebar() {
         )}
       >
         <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-primary/30 bg-elevated">
-          <div
-            className="absolute inset-0 animate-light-sweep bg-gradient-to-r from-transparent via-primary/25 to-transparent"
-            aria-hidden="true"
-          />
           <img
             src={LEAGUE_CONFIG.logoPath}
             alt={`${LEAGUE_CONFIG.leagueName} logo`}
@@ -355,11 +328,11 @@ export default function PublicSidebar() {
         </div>
         {!collapsed && (
           <div className="min-w-0">
-            <p className="text-display text-lg font-bold leading-tight text-gradient-primary">
+            <p className="text-display text-lg font-bold leading-tight text-foreground">
               {LEAGUE_CONFIG.abbreviation}
             </p>
             <p className="truncate text-xs text-muted">
-              {LEAGUE_CONFIG.currentSeason}
+              Championship Series
             </p>
           </div>
         )}
@@ -371,7 +344,7 @@ export default function PublicSidebar() {
         aria-label="Main"
       >
         {!collapsed && (
-          <p className="section-label mb-2 px-3 text-[11px] uppercase tracking-wider text-muted">
+          <p className="section-label mb-2 px-3 text-[11px] tracking-wide text-muted">
             Main
           </p>
         )}
@@ -387,7 +360,7 @@ export default function PublicSidebar() {
           ))}
         </ul>
         {!collapsed && (
-          <p className="section-label mb-2 mt-5 px-3 text-[11px] uppercase tracking-wider text-muted">
+          <p className="section-label mb-2 mt-5 px-3 text-[11px] tracking-wide text-muted">
             More
           </p>
         )}
@@ -452,7 +425,10 @@ export default function PublicSidebar() {
 
         <button
           type="button"
-          onClick={() => setCollapsed((v) => !v)}
+          onClick={() => {
+            setCollapsed(!collapsed);
+            onCollapseChange?.(!collapsed);
+          }}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}
           className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-transparent px-3 py-2 text-xs font-medium text-muted transition-colors hover:border-primary/40 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring touch-target"
@@ -467,10 +443,4 @@ export default function PublicSidebar() {
       </div>
     </aside>
   );
-}
-
-/** The left margin to apply to public content at desktop widths. */
-export function useSidebarOffset() {
-  const { collapsed } = useCollapsed();
-  return collapsed ? `xl:ml-[${COLLAPSED_W}px]` : `xl:ml-[${EXPANDED_W}px]`;
 }

@@ -7,7 +7,8 @@
  * displayed — unresolvable entities become "Unknown player" / "Unknown team".
  * Dates use the site's localized formatter. No Published badge or raw type.
  */
-import { useMemo, useState } from "react";
+import { usePageFilters } from "@/hooks/usePageFilters";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import PageHeader from "@/components/common/PageHeader";
@@ -251,10 +252,8 @@ function TransactionBatchCard({ batch }: { batch: TransactionBatchDisplay }) {
 export default function Transactions() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv } =
     usePublicSnapshot();
-  const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [teamFilter, setTeamFilter] = useState("all");
-  const [playerFilter, setPlayerFilter] = useState("all");
+  const { params, choice, update } = usePageFilters();
+  const query = params.get("q") ?? "";
 
   const transactions = snapshot?.transactions;
 
@@ -311,6 +310,9 @@ export default function Transactions() {
     );
   }, [batches]);
 
+  const typeFilter = choice("type", batches.map(batch => batch.rawType), "all");
+  const teamFilter = choice("team", teamOptions.map(team => team.id), "all");
+  const playerFilter = choice("player", playerOptions.map(player => player.id), "all");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return batches.filter((b) => {
@@ -347,10 +349,7 @@ export default function Transactions() {
     playerFilter !== "all";
 
   const clearFilters = () => {
-    setQuery("");
-    setTypeFilter("all");
-    setTeamFilter("all");
-    setPlayerFilter("all");
+    update({ q: null, type: null, team: null, player: null });
   };
 
   if (usingCsv) {
@@ -401,14 +400,14 @@ export default function Transactions() {
             />
             <Input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={e => update({ q: e.target.value })}
               placeholder="Search player, team…"
               className="w-full pl-8"
               aria-label="Search transactions"
             />
           </div>
           <FilterField label="Type">
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <Select value={typeFilter} onValueChange={value => update({ type: value === "all" ? null : value })}>
               <SelectTrigger
                 className="h-9 w-full sm:w-40"
                 aria-label="Filter by transaction type"
@@ -426,7 +425,7 @@ export default function Transactions() {
             </Select>
           </FilterField>
           <FilterField label="Team">
-            <Select value={teamFilter} onValueChange={setTeamFilter}>
+            <Select value={teamFilter} onValueChange={value => update({ team: value === "all" ? null : value })}>
               <SelectTrigger
                 className="h-9 w-full sm:w-40"
                 aria-label="Filter by team"
@@ -444,7 +443,7 @@ export default function Transactions() {
             </Select>
           </FilterField>
           <FilterField label="Player">
-            <Select value={playerFilter} onValueChange={setPlayerFilter}>
+            <Select value={playerFilter} onValueChange={value => update({ player: value === "all" ? null : value })}>
               <SelectTrigger
                 className="h-9 w-full sm:w-40"
                 aria-label="Filter by player"
