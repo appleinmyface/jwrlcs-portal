@@ -4,35 +4,8 @@ import { LEAGUE_CONFIG } from "@/lib/leagueConfig";
 import { cn } from "@/lib/utils";
 import { X, ShieldCheck } from "lucide-react";
 import LoginButton from "@/components/LoginButton";
-import {
-  Trophy,
-  CalendarDays,
-  ListOrdered,
-  Swords,
-  Users,
-  Home as HomeIcon,
-  Info,
-  ArrowRightLeft,
-  BarChart3,
-  Activity,
-} from "lucide-react";
-
-export const PRIMARY_NAV = [
-  { to: "/", label: "Home", icon: HomeIcon },
-  { to: "/schedule", label: "Schedule", icon: CalendarDays },
-  { to: "/standings", label: "Standings", icon: ListOrdered },
-  { to: "/stats", label: "Stats", icon: Activity },
-  { to: "/awards", label: "Awards", icon: Trophy },
-  { to: "/playoffs", label: "Playoffs", icon: Swords },
-];
-
-const SECONDARY_NAV = [
-  { to: "/teams", label: "Teams", icon: Users },
-  { to: "/players", label: "Players", icon: Trophy },
-  { to: "/power-rankings", label: "Power Rankings", icon: BarChart3 },
-  { to: "/transactions", label: "Transactions", icon: ArrowRightLeft },
-  { to: "/league-info", label: "League Info", icon: Info },
-];
+import { PRIMARY_NAV, SECONDARY_NAV } from "@/lib/publicNav";
+export { PRIMARY_NAV } from "@/lib/publicNav";
 
 export interface MobileNavigationProps {
   open: boolean;
@@ -75,6 +48,7 @@ export default function MobileNavigation({
         paddingLeft: "env(safe-area-inset-left)",
         paddingRight: "env(safe-area-inset-right)",
       }}
+      id="mobile-navigation"
       role="dialog"
       aria-modal="true"
       aria-label="Site navigation"
@@ -102,7 +76,7 @@ export default function MobileNavigation({
                 {LEAGUE_CONFIG.abbreviation}
               </p>
               <p className="truncate text-xs text-muted">
-                {LEAGUE_CONFIG.currentSeason}
+                Championship Series
               </p>
             </div>
           </Link>

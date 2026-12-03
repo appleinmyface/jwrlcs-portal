@@ -1,3 +1,5 @@
+import { usePageFilters } from "@/hooks/usePageFilters";
+import { PublicBackLink } from "@/components/PublicNavigation";
 /**
  * MatchDetails — public match details page at /matches/:matchId.
  *
@@ -49,7 +51,7 @@ import {
   aggregateSeriesTotals,
 } from "@/components/public/MatchDetailsScoreboard";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ArrowLeft, Swords } from "lucide-react";
+import { Swords } from "lucide-react";
 import type {
   PublicSnapshot,
   SnapshotIndexes,
@@ -102,7 +104,7 @@ export default function MatchDetails() {
   if (!snapshot || !indexes || !resolved || !resolved.match)
     return (
       <div className="space-y-4">
-        <BackToSchedule />
+        <PublicBackLink fallback="/schedule" />
         <EmptyState
           title="This match does not exist or is not published."
           message="The match may have been removed or is not yet public."
@@ -199,7 +201,7 @@ function LoadedMatch({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <BackToSchedule />
+        <PublicBackLink fallback="/schedule" />
         {(match.phase ?? "").toLowerCase() === "playoff" && (
           <Link
             to="/playoffs"
@@ -248,16 +250,7 @@ function LoadedMatch({
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
-function BackToSchedule() {
-  return (
-    <Link
-      to="/schedule"
-      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card-2 px-3 py-2 text-sm text-secondary hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" /> Back to Schedule
-    </Link>
-  );
-}
+
 
 function buildHeroMeta(args: {
   match: PubMatch;
@@ -324,8 +317,10 @@ function ExistingGameStats({
   games: ResolvedMatchGame[];
   indexes: SnapshotIndexes;
 }) {
+  const { choice, update } = usePageFilters();
+  const options = games.map(g => "game-" + g.gameNumber);
   return (
-    <Tabs defaultValue={`game-${games[0]?.gameNumber ?? 1}`}>
+    <Tabs value={choice("tab", options, options[0])} onValueChange={tab => update({ tab })}>
       <div className="scroll-x mb-4">
         <TabsList className="inline-flex w-max">
           {games.map((g) => (
@@ -379,6 +374,8 @@ function CompletedMatchContent({
   editions: PowerRankingEditionWithEntries[];
   heroMeta: MatchHeroMeta;
 }) {
+  const { choice, update } = usePageFilters();
+  const tabOptions = ["recap", "season", ...games.map(game => "game-" + game.gameNumber)];
   const recap = (
     <MatchSeriesRecap
       games={games}
@@ -424,7 +421,7 @@ function CompletedMatchContent({
   }
 
   return (
-    <Tabs defaultValue="recap">
+    <Tabs value={choice("tab", tabOptions, "recap")} onValueChange={tab => update({ tab })}>
       <div className="scroll-x mb-4">
         <TabsList className="inline-flex w-max">
           <TabsTrigger value="recap" className="text-base md:text-sm">

@@ -1,3 +1,4 @@
+import { usePageFilters } from "@/hooks/usePageFilters";
 /**
  * ScheduleCalendar — lightweight month/list calendar view.
  *
@@ -12,7 +13,7 @@
  * are NOT placed on the calendar — instead they appear in an
  * "Awaiting scheduling" list grouped by competition week beside the calendar.
  */
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, CalendarClock } from "lucide-react";
 import type { PubMatch } from "@/lib/supabase/publicSnapshotTypes";
@@ -66,9 +67,12 @@ export default function ScheduleCalendar({
   regularWeeks,
 }: Props) {
   const today = new Date();
-  const [viewYear, setViewYear] = useState(today.getFullYear());
-  const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const { params, update } = usePageFilters();
+  const month = params.get("month") ?? "";
+  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  const viewYear = validMonth ? Number(month.slice(0, 4)) : today.getFullYear();
+  const viewMonth = validMonth ? Number(month.slice(5)) - 1 : today.getMonth();
+  const selectedDay = params.get("day");
 
   const byDay = useMemo(() => {
     const map = new Map<string, PubMatch[]>();
@@ -86,19 +90,9 @@ export default function ScheduleCalendar({
   const startWeekday = firstDay.getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
-  const prevMonth = () => {
-    if (viewMonth === 0) {
-      setViewMonth(11);
-      setViewYear((y) => y - 1);
-    } else setViewMonth((m) => m - 1);
-    setSelectedDay(null);
-  };
-  const nextMonth = () => {
-    if (viewMonth === 11) {
-      setViewMonth(0);
-      setViewYear((y) => y + 1);
-    } else setViewMonth((m) => m + 1);
-    setSelectedDay(null);
+  const changeMonth = (offset: number) => {
+    const date = new Date(viewYear, viewMonth + offset, 1);
+    update({ month: dateKey(date.toISOString())!.slice(0, 7), day: null });
   };
 
   const cells: (number | null)[] = [];
@@ -127,7 +121,7 @@ export default function ScheduleCalendar({
       <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card-2 p-2">
         <button
           type="button"
-          onClick={prevMonth}
+          onClick={() => changeMonth(-1)}
           aria-label="Previous month"
           className="touch-target inline-flex items-center justify-center rounded-md border border-border px-2 py-1 text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -138,7 +132,7 @@ export default function ScheduleCalendar({
         </span>
         <button
           type="button"
-          onClick={nextMonth}
+          onClick={() => changeMonth(1)}
           aria-label="Next month"
           className="touch-target inline-flex items-center justify-center rounded-md border border-border px-2 py-1 text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -167,7 +161,7 @@ export default function ScheduleCalendar({
               <button
                 key={key}
                 type="button"
-                onClick={() => setSelectedDay(isSelected ? null : key)}
+                onClick={() => update({ day: isSelected ? null : key })}
                 className={cn(
                   "min-h-[64px] rounded-md border p-1 text-left align-top transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isSelected

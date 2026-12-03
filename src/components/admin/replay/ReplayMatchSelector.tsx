@@ -42,10 +42,6 @@ export function ReplayMatchSelector({
         <div className="flex items-center justify-center py-10 text-muted">
           <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading matches…
         </div>
-      ) : filtered.length === 0 ? (
-        <p className="rounded-md border border-border bg-card-2 px-4 py-8 text-center text-sm text-muted">
-          No scheduled matches found.
-        </p>
       ) : (
         <>
           <div className="relative">
@@ -61,6 +57,13 @@ export function ReplayMatchSelector({
               aria-label="Search matches"
             />
           </div>
+          {filtered.length === 0 && (
+            <div role="status" className="rounded-md border border-border p-4 text-sm">
+              {matches.length ? "No matches for this search." : "No scheduled matches found."}
+              {query && <button type="button" className="ml-3 text-primary underline"
+                onClick={() => setQuery("")}>Clear search</button>}
+            </div>
+          )}
           <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {filtered.map((m) => (
               <li key={m.id}>

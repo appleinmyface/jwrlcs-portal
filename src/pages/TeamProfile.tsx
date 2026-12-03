@@ -1,3 +1,4 @@
+import { PublicBackLink } from "@/components/PublicNavigation";
 /**
  * TeamProfile — public team profile page at /teams/:slug.
  *
@@ -9,7 +10,8 @@
  * /players/:slug. Goals for/against use authoritative game scores.
  */
 import { useParams, Link, Navigate } from "react-router-dom";
-import { useMemo, useEffect, useState } from "react";
+import { useMemo, useEffect } from "react";
+import { usePageFilters } from "@/hooks/usePageFilters";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   computeTeamSeasonStats,
@@ -68,7 +70,9 @@ export default function TeamProfile() {
   const { slug = "" } = useParams<{ slug: string }>();
   const { snapshot, indexes, isLoading, isError, error, usingCsv } =
     usePublicSnapshot();
-  const [mode, setMode] = useState<StatDisplayMode>("perGame");
+  const { choice, update } = usePageFilters();
+  const mode = choice<StatDisplayMode>("mode", ["perGame", "totals"], "perGame");
+  const setMode = (value: StatDisplayMode) => update({ mode: value === "perGame" ? null : value });
 
   useEffect(() => {
     const team = snapshot ? teamBySlug(slug, snapshot) : null;
@@ -190,12 +194,7 @@ export default function TeamProfile() {
           message="The team may have been removed or is not yet public."
         />
         <div className="mt-4">
-          <Link
-            to="/teams"
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            ← Back to all teams
-          </Link>
+          <PublicBackLink fallback="/teams" />
         </div>
       </div>
     );
@@ -221,18 +220,13 @@ export default function TeamProfile() {
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          to="/teams"
-          className="text-sm font-medium text-primary hover:underline"
-        >
-          ← All teams
-        </Link>
+        <PublicBackLink fallback="/teams" />
       </div>
 
       {/* HERO */}
-      <section className="relative overflow-hidden rounded-xl border border-border bg-card-grad card-edge p-5 sm:p-6">
+      <section className="profile-masthead relative">
         <span
-          className="absolute left-0 top-0 h-full w-1.5"
+          className="profile-team-accent"
           style={{ backgroundColor: team.primary_color ?? "#365B9C" }}
           aria-hidden="true"
         />

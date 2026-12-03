@@ -1,3 +1,4 @@
+import { usePageFilters } from "@/hooks/usePageFilters";
 /**
  * Teams — public teams page using the normalized Supabase snapshot.
  *
@@ -11,7 +12,7 @@
  * a published season assignment shows "Not assigned to this season". Keeps
  * existing search and sort, updated to search normalized fields.
  */
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   computeTeamSeasonStats,
@@ -48,8 +49,9 @@ const CARD_GRID = "grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
 export default function Teams() {
   const { snapshot, indexes, isLoading, isError, error, usingCsv, invalidate } =
     usePublicSnapshot();
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("name");
+  const { params, choice, update } = usePageFilters();
+  const query = params.get("q") ?? "";
+  const sort = choice<SortKey>("sort", ["name", "record", "group"], "name");
 
   const teamSeasonMap = useMemo(() => {
     const m = new Map<string, PubSeasonTeam>();
@@ -143,8 +145,7 @@ export default function Teams() {
 
   const hasFilters = !!query || sort !== "name";
   const clearFilters = () => {
-    setQuery("");
-    setSort("name");
+    update({ q: null, sort: null });
   };
 
   if (usingCsv)
@@ -225,13 +226,13 @@ export default function Teams() {
               />
               <Input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={e => update({ q: e.target.value })}
                 placeholder="Search teams…"
                 className="w-full pl-8"
                 aria-label="Search teams by name or abbreviation"
               />
             </div>
-            <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
+            <Select value={sort} onValueChange={sort => update({ sort })}>
               <SelectTrigger className="w-full sm:w-40" aria-label="Sort teams">
                 <SelectValue />
               </SelectTrigger>

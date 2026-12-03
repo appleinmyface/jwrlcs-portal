@@ -16,7 +16,7 @@
  * roster player links stop propagation so they don't nest inside the card link.
  */
 import { Link } from "react-router-dom";
-import { Star, ChevronRight } from "lucide-react";
+import { Star } from "lucide-react";
 import TeamLogo from "@/components/common/TeamLogo";
 import { FormStrip } from "@/components/common/FormStrip";
 import { ArchetypeBadge } from "@/components/public/ArchetypePanel";
@@ -61,27 +61,24 @@ export function TeamCard({
     ? playerSlug(stats.captainPlayerId, indexes)
     : null;
 
-  const stopNav = (e: React.MouseEvent) => e.stopPropagation();
 
   return (
-    <Link
-      to={`/teams/${slug}`}
+    <article
       className={cn(
-        "group surface-card hover-lift relative flex flex-col overflow-hidden",
+        "directory-card group relative flex flex-col",
         !hasSeason && "border-dashed",
       )}
-      aria-label={`${team.name} team profile`}
     >
       {hasSeason && (
         <span
-          className="absolute left-0 top-0 h-full w-1 transition-opacity group-hover:opacity-100"
+          className="directory-stripe"
           style={{ backgroundColor: team.primary_color ?? "#365B9C" }}
           aria-hidden="true"
         />
       )}
 
       {/* Identity */}
-      <div className="flex items-center gap-3 p-4 pl-2">
+      <div className="flex items-center gap-3 p-4">
         <div className="transition-transform duration-200 group-hover:scale-[1.06]">
           <TeamLogo
             name={team.name}
@@ -93,9 +90,7 @@ export function TeamCard({
           />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-card-title text-lg font-bold leading-tight text-foreground [display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical] break-words">
-            {team.name}
-          </h3>
+          <h3 className="directory-name"><Link className="directory-profile" to={`/teams/${slug}`} aria-label={`${team.name} team profile`}>{team.name}</Link></h3>
           <p className="mt-0.5 text-xs text-muted">{team.abbreviation}</p>
         </div>
       </div>
@@ -141,7 +136,6 @@ export function TeamCard({
               {captainSlug ? (
                 <Link
                   to={`/players/${captainSlug}`}
-                  onClick={stopNav}
                   className="truncate text-xs font-semibold text-foreground hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {captainName}
@@ -165,7 +159,6 @@ export function TeamCard({
                     <Link
                       key={pid}
                       to={`/players/${pslug}`}
-                      onClick={stopNav}
                       className="rounded border border-border bg-muted/20 px-1.5 py-0.5 text-[11px] text-secondary transition-colors hover:text-foreground hover:border-primary/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {name}
@@ -198,15 +191,7 @@ export function TeamCard({
         </>
       )}
 
-      {/* Footer link */}
-      <div className="mt-auto flex items-center justify-end gap-1 border-t border-border/50 px-4 py-2 text-[11px] font-medium text-muted transition-colors group-hover:text-primary">
-        <span>View Team Profile</span>
-        <ChevronRight
-          className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-          aria-hidden="true"
-        />
-      </div>
-    </Link>
+    </article>
   );
 }
 

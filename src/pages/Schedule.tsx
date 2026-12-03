@@ -1,3 +1,4 @@
+import { usePageFilters } from "@/hooks/usePageFilters";
 /**
  * Schedule — public schedule/results page using the normalized Supabase snapshot.
  *
@@ -18,7 +19,7 @@
  * No Supabase writes. Uses the existing public snapshot, playoff data, and
  * double-elimination topology.
  */
-import { useMemo, useState, useEffect } from "react";
+import { useMemo } from "react";
 import {
   CalendarDays,
   LayoutList,
@@ -57,10 +58,9 @@ export default function Schedule() {
   const selectedSeasonId = snapshot?.selectedSeasonId ?? null;
   const playoffs = usePlayoffs(selectedSeasonId);
 
-  const [view, setView] = useState<ViewMode>("schedule");
-  const [phase, setPhase] = useState<Phase>("regular");
-  const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
-  const [weekIndex, setWeekIndex] = useState(0);
+  const { params, choice, update } = usePageFilters();
+  const view = choice<ViewMode>("view", ["schedule", "calendar"], "schedule");
+  const groupFilter = choice<GroupFilter>("group", ["all", "A", "B"], "all");
 
   const season = useMemo(() => {
     if (!snapshot || !selectedSeasonId) return null;
@@ -85,10 +85,11 @@ export default function Schedule() {
     [weeks, regularMatches, season?.status],
   );
 
-  // Reset to the default week whenever the season/weeks change.
-  useEffect(() => {
-    setWeekIndex(defaultWeek);
-  }, [defaultWeek, selectedSeasonId]);
+  const selectedWeek = weeks.findIndex(w => String(w.bucket.week) === params.get("week"));
+  const weekIndex = selectedWeek < 0 ? defaultWeek : selectedWeek;
+  const setWeekIndex = (index: number) => update({ week: weeks[index]?.bucket.week ?? null });
+  const postseason = season?.status === "playoffs" || playoffs.matches.length > 0;
+  const phase = choice<Phase>("phase", ["regular", "playoffs"], postseason ? "playoffs" : "regular");
 
   const currentWeek = weeks[weekIndex] ?? weeks[0] ?? null;
 
@@ -124,11 +125,12 @@ export default function Schedule() {
     <div>
       <PageHeader
         title="Schedule & Results"
-        description="JWRL Championship Series — week-by-week schedule and playoff bracket"
+        eyebrow={season?.name}
+        description="Fixtures, results, and confirmed match times."
         actions={
           <SegmentedToggle<ViewMode>
             value={view}
-            onChange={setView}
+            onChange={view => update({ view })}
             label="Schedule view"
             options={[
               { value: "schedule", label: "Schedule" },
@@ -158,14 +160,14 @@ export default function Schedule() {
           <div className="flex flex-wrap items-center gap-2">
             <PhaseTab
               active={phase === "regular"}
-              onClick={() => setPhase("regular")}
+              onClick={() => update({ phase: "regular" })}
               icon={LayoutList}
               label="Regular Season"
               count={hasRegularMatches ? regularMatches.length : 0}
             />
             <PhaseTab
               active={phase === "playoffs"}
-              onClick={() => setPhase("playoffs")}
+              onClick={() => update({ phase: "playoffs" })}
               icon={Swords}
               label="Playoffs"
               count={hasOfficialPlayoff ? playoffs.matches.length : 15}
@@ -179,18 +181,18 @@ export default function Schedule() {
               <div className="flex flex-wrap items-center gap-2">
                 <GroupFilterChip
                   active={groupFilter === "all"}
-                  onClick={() => setGroupFilter("all")}
+                  onClick={() => update({ group: "all" })}
                   label="All Groups"
                 />
                 <GroupFilterChip
                   active={groupFilter === "A"}
-                  onClick={() => setGroupFilter("A")}
+                  onClick={() => update({ group: "A" })}
                   label="Group A"
                   accent="primary"
                 />
                 <GroupFilterChip
                   active={groupFilter === "B"}
-                  onClick={() => setGroupFilter("B")}
+                  onClick={() => update({ group: "B" })}
                   label="Group B"
                   accent="purple"
                 />

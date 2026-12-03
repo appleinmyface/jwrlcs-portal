@@ -11,7 +11,6 @@ import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 import { countByStatus } from "@/lib/league/scheduleSelectors";
 import MatchScheduleCard from "./MatchScheduleCard";
 import EmptyState from "@/components/common/EmptyState";
-import { cn } from "@/lib/utils";
 
 interface Props {
   groupCode: "A" | "B";
@@ -30,18 +29,9 @@ export default function WeeklyScheduleSection({
   const datedScheduled = counts.scheduled - counts.awaiting;
 
   return (
-    <section className="rounded-lg border border-border bg-card-2/30 p-3 sm:p-4">
+    <section className="schedule-group">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span
-          className={cn(
-            "inline-flex h-6 items-center rounded-md border px-2 text-[11px] font-bold uppercase tracking-wide",
-            groupCode === "A"
-              ? "border-primary/30 bg-primary/10 text-primary"
-              : "border-purple/30 bg-purple/10 text-purple",
-          )}
-        >
-          Group {groupCode}
-        </span>
+        <h2 className="text-xl font-bold">Group {groupCode}</h2>
         <span className="text-xs text-muted">
           {counts.total} match{counts.total === 1 ? "" : "es"}
           {counts.completed > 0 && ` · ${counts.completed} completed`}

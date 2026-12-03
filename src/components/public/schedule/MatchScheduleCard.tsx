@@ -57,7 +57,9 @@ export default function MatchScheduleCard({ match, indexes }: Props) {
 
   // Date labelling: completed → "Completed <time>"; scheduled → "Scheduled <time>".
   let dateLine = "";
-  if (completed && match.completed_at) {
+  if (completed && !match.completed_at) {
+    dateLine = "Final";
+  } else if (completed && match.completed_at) {
     dateLine = `Completed ${formatMatchDate(match.completed_at)}`;
   } else if (!awaiting && match.scheduled_at) {
     dateLine = `Scheduled ${formatMatchDate(match.scheduled_at)}`;
@@ -69,7 +71,7 @@ export default function MatchScheduleCard({ match, indexes }: Props) {
     <Link
       to={`/matches/${match.id}`}
       className={cn(
-        "block rounded-lg border bg-card-grad card-edge p-4 transition-all hover:-translate-y-0.5 hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "fixture-card block rounded-lg border bg-card-grad p-4 transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         completed ? "border-border" : "border-dashed border-border",
       )}
     >
@@ -104,13 +106,6 @@ export default function MatchScheduleCard({ match, indexes }: Props) {
           winner={awayIsWinner}
         />
       </div>
-
-      {/* Neutral VS for upcoming matches, no fake 0–0. */}
-      {!completed && (
-        <div className="mt-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
-          VS
-        </div>
-      )}
 
       {/* Date/time line — labelled as scheduled or completed. */}
       <p

@@ -17,7 +17,7 @@
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Star, Gamepad2, ChevronRight, ChevronDown } from "lucide-react";
+import { Star, Gamepad2, ChevronDown } from "lucide-react";
 import TeamLogo from "@/components/common/TeamLogo";
 import { FormStrip } from "@/components/common/FormStrip";
 import { ArchetypeBadge } from "@/components/public/ArchetypePanel";
@@ -152,20 +152,17 @@ export function PlayerCard({
       ? `Recorded in ${player.demosGamesWithVerified} of ${player.gamesPlayed} game${player.gamesPlayed === 1 ? "" : "s"}`
       : null;
 
-  const stopNav = (e: React.MouseEvent) => e.stopPropagation();
 
   return (
-    <Link
-      to={`/players/${slug}`}
+    <article
       className={cn(
-        "group surface-card hover-lift relative flex flex-col overflow-hidden",
+        "directory-card group relative flex flex-col",
         !hasTeam && "border-dashed",
       )}
-      aria-label={`${player.displayName} player profile`}
     >
       {hasTeam && (
         <span
-          className="absolute left-0 top-0 h-full w-1 transition-opacity group-hover:opacity-100"
+          className="directory-stripe"
           style={{
             backgroundColor: teamColorForSeasonTeam(player.teamId, indexes),
           }}
@@ -174,7 +171,7 @@ export function PlayerCard({
       )}
 
       {/* Row 1: identity + captain + MMR */}
-      <div className="flex items-start gap-3 p-4 pl-2">
+      <div className="flex items-start gap-3 p-4">
         <div className="shrink-0 transition-transform duration-200 group-hover:scale-[1.06]">
           {hasTeam ? (
             <TeamLogo
@@ -193,9 +190,7 @@ export function PlayerCard({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <h3 className="text-card-title text-base font-bold leading-tight text-foreground [display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical] break-words">
-              {player.displayName}
-            </h3>
+            <h3 className="directory-name"><Link className="directory-profile" to={`/players/${slug}`} aria-label={`${player.displayName} player profile`}>{player.displayName}</Link></h3>
             {isCaptain && (
               <span
                 className="inline-flex shrink-0 items-center gap-0.5 text-gold"
@@ -217,10 +212,10 @@ export function PlayerCard({
             ranked MMR. Overall is a separate season-performance rating. */}
         <div className="flex shrink-0 items-center gap-1.5">
           <div
-            className="rounded-md border border-primary/30 bg-gradient-to-br from-primary/15 to-purple/10 px-2.5 py-1 text-center"
+            className="px-1.5 text-right"
             title="Official JWRL league rating (tournament MMR)"
           >
-            <p className="text-[8px] uppercase tracking-wide text-primary">
+            <p className="text-xs font-medium text-muted">
               JWRL
             </p>
             <p className="text-display text-sm font-bold tnum text-cyan-bright">
@@ -265,7 +260,7 @@ export function PlayerCard({
               · {player.gamesPlayed} game{player.gamesPlayed === 1 ? "" : "s"}
             </span>
           </p>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="directory-performance">
             {summary.map((c) => (
               <div
                 key={c.key}
@@ -297,10 +292,7 @@ export function PlayerCard({
         <div className="px-4 pb-2">
           <button
             type="button"
-            onClick={(e) => {
-              stopNav(e);
-              setOpen((v) => !v);
-            }}
+            onClick={() => setOpen(value => !value)}
             aria-expanded={open}
             className="inline-flex items-center gap-1 rounded text-[11px] font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -347,14 +339,6 @@ export function PlayerCard({
         </div>
       )}
 
-      {/* Footer link */}
-      <div className="mt-auto flex items-center justify-end gap-1 border-t border-border/50 px-4 py-2 text-[11px] font-medium text-muted transition-colors group-hover:text-primary">
-        <span>View Profile</span>
-        <ChevronRight
-          className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-          aria-hidden="true"
-        />
-      </div>
-    </Link>
+    </article>
   );
 }

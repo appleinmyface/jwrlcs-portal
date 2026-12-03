@@ -1,3 +1,4 @@
+import { SectionLink } from "@/components/PublicNavigation";
 /**
  * PlayoffBracket — the public eight-team double-elimination bracket.
  *
@@ -13,7 +14,7 @@
  * within the section only. Mobile/tablet stacks by section and round with no
  * connectors. Resolves teams through season-team UUIDs via shared indexes.
  */
-import type { ResolvedBracket, BracketSlot } from "@/lib/supabase/playoffTypes";
+import type { ResolvedBracket } from "@/lib/supabase/playoffTypes";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 import { PlayoffMatchCard } from "./PlayoffMatchCard";
 import { Trophy } from "lucide-react";
@@ -26,7 +27,6 @@ import {
   teamSlugForSeasonTeam,
 } from "@/lib/league/publicStats";
 import TeamLogo from "@/components/common/TeamLogo";
-import { cn } from "@/lib/utils";
 
 export interface PlayoffBracketProps {
   bracket: ResolvedBracket;
@@ -92,8 +92,8 @@ function BracketColumn({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-[240px] flex-1 flex-col gap-4">
-      <h4 className="text-center text-display text-xs font-bold uppercase tracking-wide text-muted">
+    <div className="bracket-round">
+      <h4 className="round-title">
         {title}
       </h4>
       <div className="flex flex-1 flex-col justify-around gap-4">
@@ -103,31 +103,8 @@ function BracketColumn({
   );
 }
 
-/** A contained bracket surface with an internal connector layer. */
-function BracketSurface({
-  children,
-  connectors,
-  className,
-}: {
-  children: React.ReactNode;
-  connectors?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("relative overflow-x-auto", className)}>
-      <div className="relative flex min-w-max gap-6 px-1 pb-2 pt-8">
-        {children}
-        {connectors && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
-          >
-            {connectors}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+function BracketSurface({ children }: { children: React.ReactNode }) {
+  return <div className="bracket-rounds">{children}</div>;
 }
 
 /**
@@ -143,7 +120,7 @@ function UpperBracket({
 }) {
   const u = bracket.upper;
   return (
-    <section className="rounded-xl border border-primary/20 bg-primary/[0.03] card-edge p-4">
+    <section id="upper-bracket" className="bracket-block rounded-xl border border-primary/20 bg-primary/[0.03] card-edge p-4">
       <div className="mb-1 flex items-center gap-2">
         <span
           className="inline-block h-2.5 w-2.5 rounded-full bg-primary"
@@ -187,7 +164,7 @@ function LowerBracket({
 }) {
   const l = bracket.lower;
   return (
-    <section className="rounded-xl border border-warning/20 bg-warning/[0.03] card-edge p-4">
+    <section id="lower-bracket" className="bracket-block rounded-xl border border-warning/20 bg-warning/[0.03] card-edge p-4">
       <div className="mb-1 flex items-center gap-2">
         <span
           className="inline-block h-2.5 w-2.5 rounded-full bg-warning"
@@ -230,7 +207,7 @@ function GrandFinals({
 }) {
   const g = bracket.grandFinal;
   return (
-    <section className="rounded-xl border border-gold/30 bg-gold/[0.04] card-edge p-4">
+    <section id="grand-finals" className="bracket-block rounded-xl border border-gold/30 bg-gold/[0.04] card-edge p-4">
       <div className="mb-1 flex items-center gap-2">
         <span
           className="inline-block h-2.5 w-2.5 rounded-full bg-gold"
@@ -266,28 +243,6 @@ function GrandFinals({
   );
 }
 
-/** Mobile stacked round group. */
-function MobileRound({
-  title,
-  slots,
-  indexes,
-}: {
-  title: string;
-  slots: BracketSlot[];
-  indexes: SnapshotIndexes;
-}) {
-  return (
-    <div className="space-y-3">
-      <h4 className="text-display text-xs font-bold uppercase tracking-wide text-muted">
-        {title}
-      </h4>
-      {slots.map((s) => (
-        <PlayoffMatchCard key={s.key} slot={s} indexes={indexes} />
-      ))}
-    </div>
-  );
-}
-
 export function PlayoffBracket({
   bracket,
   indexes,
@@ -296,79 +251,14 @@ export function PlayoffBracket({
     <div className="space-y-6">
       <ChampionPanel bracket={bracket} indexes={indexes} />
 
-      {/* Desktop / tablet: contained bracket surfaces */}
-      <div className="space-y-6">
-        <UpperBracket bracket={bracket} indexes={indexes} />
-        <LowerBracket bracket={bracket} indexes={indexes} />
-        <GrandFinals bracket={bracket} indexes={indexes} />
-      </div>
-
-      {/* Mobile: stacked by section and round (no connectors) */}
-      <div className="space-y-6 sm:hidden">
-        <section className="rounded-xl border border-primary/20 bg-primary/[0.03] card-edge p-4">
-          <h3 className="mb-3 text-display text-base font-bold text-foreground">
-            Upper Bracket
-          </h3>
-          <div className="space-y-5">
-            <MobileRound
-              title="Quarterfinals"
-              slots={[
-                bracket.upper.qf1,
-                bracket.upper.qf2,
-                bracket.upper.qf3,
-                bracket.upper.qf4,
-              ]}
-              indexes={indexes}
-            />
-            <MobileRound
-              title="Semifinals"
-              slots={[bracket.upper.sf1, bracket.upper.sf2]}
-              indexes={indexes}
-            />
-            <MobileRound
-              title="Upper Final"
-              slots={[bracket.upper.final]}
-              indexes={indexes}
-            />
-          </div>
-        </section>
-        <section className="rounded-xl border border-warning/20 bg-warning/[0.03] card-edge p-4">
-          <h3 className="mb-3 text-display text-base font-bold text-foreground">
-            Lower Bracket
-          </h3>
-          <div className="space-y-5">
-            <MobileRound
-              title="Round 1"
-              slots={[bracket.lower.r1m1, bracket.lower.r1m2]}
-              indexes={indexes}
-            />
-            <MobileRound
-              title="Round 2"
-              slots={[bracket.lower.r2m1, bracket.lower.r2m2]}
-              indexes={indexes}
-            />
-            <MobileRound
-              title="Semifinal"
-              slots={[bracket.lower.sf]}
-              indexes={indexes}
-            />
-            <MobileRound
-              title="Lower Final"
-              slots={[bracket.lower.final]}
-              indexes={indexes}
-            />
-          </div>
-        </section>
-        <section className="rounded-xl border border-gold/30 bg-gold/[0.04] card-edge p-4">
-          <h3 className="mb-3 text-display text-base font-bold text-foreground">
-            Grand Finals
-          </h3>
-          <div className="space-y-3">
-            <PlayoffMatchCard slot={bracket.grandFinal.gf1} indexes={indexes} />
-            <PlayoffMatchCard slot={bracket.grandFinal.gf2} indexes={indexes} />
-          </div>
-        </section>
-      </div>
+      <nav className="section-jumps" aria-label="Playoff brackets">
+        <SectionLink id="upper-bracket">Upper bracket</SectionLink>
+        <SectionLink id="lower-bracket">Lower bracket</SectionLink>
+        <SectionLink id="grand-finals">Grand finals</SectionLink>
+      </nav>
+      <UpperBracket bracket={bracket} indexes={indexes} />
+      <LowerBracket bracket={bracket} indexes={indexes} />
+      <GrandFinals bracket={bracket} indexes={indexes} />
     </div>
   );
 }
