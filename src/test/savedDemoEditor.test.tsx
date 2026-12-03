@@ -58,6 +58,17 @@ describe("SavedDemoEditor — rendered control reaches correction RPC", () => {
     rpcMock.mockReset();
   });
 
+  it("supports stored rows gaining or losing demolition data during a refresh", () => {
+    const view = (stats: PlayerGameStat[]) =>
+      <SavedDemoEditor gameId="game-1" stats={stats} onCorrected={() => {}} />;
+    const { rerender } = render(view([]));
+    expect(screen.getByText(/demolition editing is unavailable/i)).toBeVisible();
+    rerender(view([mkStat()]));
+    expect(screen.getByText(/stored DEM 2/)).toBeVisible();
+    rerender(view([]));
+    expect(screen.getByText(/demolition editing is unavailable/i)).toBeVisible();
+  });
+
   it("edits DEM through the rendered control and submits the correction with expected_value/source", async () => {
     rpcMock.mockResolvedValue({ data: { rows_updated: 1 }, error: null });
     const onCorrected = vi.fn();

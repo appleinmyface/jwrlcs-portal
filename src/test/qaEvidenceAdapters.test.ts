@@ -34,10 +34,10 @@ function mkPlayer(id: string, mmr: number | null) {
 }
 
 function mkSnapshot(overrides: Partial<PublicSnapshot> = {}): PublicSnapshot {
-  const base: any = {
-    seasons: [{ id: "s1", name: "Test", season_number: 8 }],
+  const base: PublicSnapshot = {
+    seasons: [{ id: "s1", name: "Test", season_number: 8, status: "active" }],
     selectedSeasonId: "s1",
-    teams: [{ id: "t1", abbreviation: "TM1" }],
+    teams: [{ id: "t1", name: "Team 1", slug: null, abbreviation: "TM1", logo_url: null, primary_color: null, secondary_color: null }],
     seasonTeams: [
       {
         id: "st1",
@@ -64,7 +64,7 @@ function mkSnapshot(overrides: Partial<PublicSnapshot> = {}): PublicSnapshot {
     stats: [],
     transactions: [],
   };
-  return { ...base, ...overrides } as unknown as PublicSnapshot;
+  return { ...base, ...overrides };
 }
 
 function mkIndexes(snap: PublicSnapshot): SnapshotIndexes {
@@ -242,7 +242,7 @@ describe("buildSecondManRosters", () => {
     }
   });
 
-  it("missing MMR defaults to 0 without crashing", () => {
+  it("keeps a team nomination unresolved when a starter has no recorded MMR", () => {
     const snap = mkSnapshot({
       players: [
         mkPlayer("p1", null),
@@ -256,31 +256,30 @@ describe("buildSecondManRosters", () => {
       ],
     });
     const rosters = buildSecondManRosters(snap, mkIndexes(snap));
-    expect(rosters).toHaveLength(1);
-    const p1 = rosters[0].starters.find((s) => s.playerId === "p1");
-    expect(p1?.mmr).toBe(0);
+    expect(rosters).toHaveLength(0);
   });
 });
 
 describe("buildSubstituteRoleEvidence", () => {
-  function mkGameSnap(opts: {
-    players?: any[];
-    memberships?: any[];
-    games?: any[];
-    matches?: any[];
-    stats?: any[];
-  }): PublicSnapshot {
-    return mkSnapshot({
-      players: opts.players ?? [],
-      memberships: opts.memberships ?? [],
-      games: opts.games ?? [],
-      matches: opts.matches ?? [],
-      stats: opts.stats ?? [],
+  it("resolves an offset and microsecond swap boundary while ignoring proposed roles", () => {
+    const swap = "2026-10-01T00:00:00.000002Z";
+    const snap = mkSnapshot({
+      memberships: [
+        starterMem("old", "st1", "p", "substitute", "inactive", "2026-09-01T00:00:00Z", swap),
+        starterMem("new", "st1", "p", "starter", "active", swap),
+        starterMem("pending", "st1", "p", "substitute", "proposed"),
+      ],
+      matches: [regularMatch("m", "st1", "st2")],
+      games: [
+        gameRow("before", "m", "2026-09-30T20:00:00.000001-04:00", "st1", "st2"),
+        gameRow("at", "m", swap, "st1", "st2"),
+      ],
+      stats: [statRow("r1", "before", "p", "st1"), statRow("r2", "at", "p", "st1")],
     });
-  }
-
+    expect(buildSubstituteRoleEvidence(snap, mkIndexes(snap)).byPlayer.get("p")).toEqual(new Set(["before"]));
+  });
   it("resolves substitute role at game time from effective memberships", () => {
-    const snap = mkGameSnap({
+    const snap = mkSnapshot({
       players: [
         mkPlayer("p1", 1500),
         mkPlayer("p2", 1500),
@@ -308,7 +307,7 @@ describe("buildSubstituteRoleEvidence", () => {
   });
 
   it("excludes starter appearances even when current role changed to substitute", () => {
-    const snap = mkGameSnap({
+    const snap = mkSnapshot({
       players: [mkPlayer("p1", 1500)],
       memberships: [
         starterMem(
@@ -347,7 +346,7 @@ describe("buildSubstituteRoleEvidence", () => {
   });
 
   it("excludes unpublished, incomplete, and playoff games", () => {
-    const snap = mkGameSnap({
+    const snap = mkSnapshot({
       players: [mkPlayer("p1", 1500)],
       memberships: [starterMem("m1", "st1", "p1", "substitute")],
       matches: [
@@ -389,7 +388,7 @@ describe("buildSubstituteRoleEvidence", () => {
   });
 
   it("returns empty evidence when no substitute memberships exist", () => {
-    const snap = mkGameSnap({
+    const snap = mkSnapshot({
       players: [mkPlayer("p1", 1500)],
       memberships: [starterMem("m1", "st1", "p1", "starter")],
       matches: [regularMatch("mt1", "st1", "st2")],

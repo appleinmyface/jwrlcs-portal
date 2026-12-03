@@ -338,12 +338,12 @@ function CollapsedAccountButton() {
  * information + the project-switch action live in an accessible popover.
  */
 function CollapsedEnvironmentControl() {
+  const [confirming, setConfirming] = useState(false);
   if (!isQaStaging) return null;
   const project = getActiveProject();
   const isProduction = project === "production";
   const ref = getActiveProjectRef();
   const next: ProjectMode = project === "qa" ? "production" : "qa";
-  const [confirming, setConfirming] = useState(false);
 
   const handleConfirm = () => {
     setActiveProject(next);

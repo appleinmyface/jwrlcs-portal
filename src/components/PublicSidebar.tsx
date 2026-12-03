@@ -16,7 +16,7 @@ import { usePublishedSeasons } from "@/lib/usePublicSnapshot";
 import { useSelectedSeason } from "@/lib/SeasonContext";
 import { useAuth } from "@/lib/supabase/auth";
 import { cn } from "@/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Trophy,
   CalendarDays,
@@ -78,7 +78,7 @@ function useCollapsed() {
 /** Styled popover season selector (no native <select>). Keyboard accessible. */
 function SeasonSelector({ collapsed }: { collapsed: boolean }) {
   const seasonsQuery = usePublishedSeasons();
-  const seasons = seasonsQuery.data?.seasons ?? [];
+  const seasons = useMemo(() => seasonsQuery.data?.seasons ?? [], [seasonsQuery.data]);
   const { selectedSeasonId, setSelectedSeasonId } = useSelectedSeason();
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);

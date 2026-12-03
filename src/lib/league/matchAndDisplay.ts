@@ -13,6 +13,7 @@ import type {
 import {
   shootingPercentage,
   isCompletedGame,
+  completedGameWinner,
   isCompletedMatch,
 } from "./publicStatsHelpers";
 import { computePlayerSeasonStats } from "./playerStats";
@@ -104,7 +105,7 @@ export function resolveMatch(
         orangeSeasonTeamId: g.orange_season_team_id,
         blueScore: g.blue_score,
         orangeScore: g.orange_score,
-        winnerSeasonTeamId: g.winner_season_team_id,
+        winnerSeasonTeamId: completedGameWinner(g),
         overtime: (g.overtime_seconds ?? 0) > 0,
         durationSeconds: g.duration_seconds,
         playedAt: g.played_at,

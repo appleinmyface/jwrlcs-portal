@@ -15,6 +15,44 @@
  * internal whitespace.
  */
 import type { PlayerLeaderRow } from "@/lib/league/matchAndDisplay";
+import type { TeamLeaderRow } from "./teamStats";
+import { leaderboardValue } from "./featuredLeaderboardFilter";
+
+type TableMetric = readonly [total: string, totalLabel: string, rate?: string, rateLabel?: string];
+
+const score: TableMetric = ["totalScore", "Score", "avgScore", "PPG"];
+const actions: TableMetric[] = [
+  ["assists", "A", "avgAssists", "A/G"],
+  ["saves", "Sv", "avgSaves", "Sv/G"],
+  ["shots", "Sh", "avgShots", "Sh/G"],
+  ["shootingPercentage", "Shot %"],
+];
+const demos: TableMetric = ["demolitionsInflicted", "DEM", "avgDemosInflicted", "DEM/G"];
+const playerMetrics: TableMetric[] = [
+  score, ["goals", "G", "avgGoals", "G/G"], ...actions, ["mvps", "MVP"], demos,
+  ["demolitionsTaken", "TAKEN", "avgDemosTaken", "TAKEN/G"],
+];
+const teamMetrics: TableMetric[] = [
+  ["goals", "GF", "avgGoals", "G/G"], ["goalsAgainst", "GA", "avgGoalsAgainst", "GA/G"],
+  score, ...actions, demos,
+];
+
+/** Desktop, mobile, and sorting all follow the same visible columns. */
+export function statsTableColumns(entity: "players" | "teams", perGame: boolean) {
+  const metrics = entity === "players" ? playerMetrics : teamMetrics;
+  return metrics.map(([total, totalLabel, rate, rateLabel]) => ({
+    total, rate,
+    key: perGame && rate ? rate : total,
+    label: perGame && rateLabel ? rateLabel : totalLabel,
+    perGame: perGame && !!rate,
+    isPct: total === "shootingPercentage",
+  }));
+}
+
+export function statsTableValue(row: PlayerLeaderRow | TeamLeaderRow, key: string) {
+  if (key.startsWith("avg") && row.gamesPlayed === 0) return null;
+  return leaderboardValue(row, key);
+}
 
 /** Page-size options for the stats table. 0 = All. */
 export const STATS_PAGE_SIZES = [25, 50, 0] as const;

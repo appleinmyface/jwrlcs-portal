@@ -180,7 +180,7 @@ export default function PowerRankings() {
     isError: snapError,
   } = usePublicSnapshot();
   const { editions, isLoading, isError, error, isEmpty } = usePowerRankings(
-    snapshot?.selectedSeasonId ?? undefined,
+    snapshot?.selectedSeasonId ?? null,
   );
   const [selectedEditionId, setSelectedEditionId] = useState<string>("");
 
@@ -239,7 +239,7 @@ export default function PowerRankings() {
   } = resolved;
   const seasonName =
     snapshot?.seasons.find((s) => s.id === snapshot.selectedSeasonId)?.name ??
-    "Season 8";
+    "Selected season";
   const isPreseason = rankingType === "preseason";
   const typeLabel = isPreseason ? "Preseason" : "Regular Season";
   const description = isPreseason

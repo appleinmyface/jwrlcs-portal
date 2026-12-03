@@ -456,12 +456,7 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
       const actual = await vi.importActual<
         typeof import("@/lib/league/playoffOutlook")
       >("@/lib/league/playoffOutlook");
-      const wrapped = (
-        groupCode: "A" | "B",
-        standings: any,
-        matches: any,
-        indexes: any,
-      ) => {
+      const wrapped: typeof actual.computeGroupOutlook = (groupCode, standings, matches, indexes) => {
         const res = actual.computeGroupOutlook(
           groupCode,
           standings,
@@ -528,12 +523,7 @@ describe("Standings page — playoff outlook wiring (mounted Standings.tsx)", ()
       const actual = await vi.importActual<
         typeof import("@/lib/league/playoffOutlook")
       >("@/lib/league/playoffOutlook");
-      const wrapped = (
-        groupCode: "A" | "B",
-        standings: any,
-        matches: any,
-        indexes: any,
-      ) => {
+      const wrapped: typeof actual.computeGroupOutlook = (groupCode, standings, matches, indexes) => {
         const res = actual.computeGroupOutlook(
           groupCode,
           standings,

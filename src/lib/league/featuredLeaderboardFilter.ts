@@ -30,6 +30,7 @@ type LeaderRow = PlayerLeaderRow | TeamLeaderRow;
 
 /** Both pages display the exact field used for ranking. */
 export function leaderboardValue(row: LeaderRow, key: string): number | null {
+  if (key === "shootingPercentage" && !(row.shots > 0)) return null;
   const value = row[key as keyof LeaderRow];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }

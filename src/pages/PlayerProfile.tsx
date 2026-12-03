@@ -11,7 +11,7 @@
  * platform_user_id and audit data are never exposed.
  */
 import { useParams, Link, Navigate } from "react-router-dom";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { usePublicSnapshot } from "@/lib/usePublicSnapshot";
 import {
   computePlayerSeasonView,
@@ -140,15 +140,12 @@ export default function PlayerProfile() {
   const showTeamLogo = Boolean(teamLogoUrl) && !logoFailed;
 
   // Group recent games by matchId for expanded accordion rows
-  const gamesByMatch = useMemo(() => {
-    const map = new Map<string, PlayerRecentGame[]>();
-    for (const g of view.recentGames) {
-      const list = map.get(g.matchId) ?? [];
-      list.push(g);
-      map.set(g.matchId, list);
-    }
-    return map;
-  }, [view.recentGames]);
+  const gamesByMatch = new Map<string, PlayerRecentGame[]>();
+  for (const game of view.recentGames) {
+    const list = gamesByMatch.get(game.matchId) ?? [];
+    list.push(game);
+    gamesByMatch.set(game.matchId, list);
+  }
 
   return (
     <div className="space-y-6">

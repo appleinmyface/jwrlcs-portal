@@ -47,11 +47,8 @@ export function useStatsData(): StatsQueryResult {
     staleTime: 5 * 60 * 1000,
   });
 
-  const players = league.data?.players ?? [];
-  const teams = league.data?.teams ?? [];
-  const schedule = league.data?.schedule ?? [];
-
   const computed = useMemo(() => {
+    const { players = [], teams = [], schedule = [] } = league.data ?? {};
     const games = statsQuery.data?.games ?? [];
     const stats = statsQuery.data?.stats ?? [];
 
@@ -66,7 +63,7 @@ export function useStatsData(): StatsQueryResult {
     const teamStats = computeTeamStats(games, stats, teams);
 
     return { games, stats, validation, playerStats, teamStats };
-  }, [statsQuery.data, players, teams, schedule]);
+  }, [statsQuery.data, league.data]);
 
   return {
     games: computed.games,

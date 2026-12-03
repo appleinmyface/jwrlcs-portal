@@ -19,7 +19,7 @@
  */
 import { Navigate, Link } from "react-router-dom";
 import { useAuth } from "@/lib/supabase/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getActiveProject, isSupabaseConfigured, setActiveProject } from "@/lib/supabase/config";
 import { ShieldAlert, Lock, Database } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -94,6 +94,7 @@ function UnauthorizedNotice() {
 }
 
 export function DatabaseSetupNotice() {
+  const staging = getActiveProject() === "qa";
   return (
     <div className="flex min-h-screen items-center justify-center bg-app px-4 py-10">
       <Card className="w-full max-w-lg border-border bg-card-grad card-edge">
@@ -107,10 +108,9 @@ export function DatabaseSetupNotice() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-secondary">
-          <p>
-            The public website continues to run on its existing CSV data, but
-            the admin dashboard needs a live Supabase connection.
-          </p>
+          <p>{staging
+            ? "QA staging is unavailable. Check its project URL and publishable key, or switch back to Production."
+            : "Connect the database to use the admin dashboard."}</p>
           <p>Required configuration (publishable values only):</p>
           <pre className="overflow-x-auto rounded-md border border-border bg-card-2 p-3 text-xs text-foreground">
             {`VITE_SUPABASE_URL
@@ -120,12 +120,16 @@ VITE_SUPABASE_PUBLISHABLE_KEY`}
             See <code className="text-foreground">SUPABASE_SETUP.md</code> for
             the full setup and deployment guide.
           </p>
-          <div className="pt-2">
-            <Link to="/">
-              <Button variant="outline" size="sm">
-                Back to {LEAGUE_CONFIG.abbreviation}
-              </Button>
-            </Link>
+          <div className="flex flex-wrap gap-2 pt-2">
+            {staging && (
+              <Button size="sm" onClick={() => {
+                setActiveProject("production");
+                window.location.reload();
+              }}>Switch to Production</Button>
+            )}
+            <Button asChild variant="outline" size="sm">
+              <Link to="/">Back to {LEAGUE_CONFIG.abbreviation}</Link>
+            </Button>
           </div>
         </CardContent>
       </Card>

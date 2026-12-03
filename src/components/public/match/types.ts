@@ -8,6 +8,8 @@ import type {
 } from "@/lib/league/matchComparison";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 
+export type MatchState = "upcoming" | "in_progress" | "postponed" | "cancelled" | "completed";
+
 export interface MatchHeroMeta {
   /** e.g. "Regular Season · Group A · Week 2 · Best of 7". */
   metaLine: string;
@@ -26,7 +28,7 @@ export interface MatchComparisonViewProps {
   winChance: WinChanceResult | null;
   matchupNotes: MatchupNote[];
   indexes: SnapshotIndexes;
-  matchState: "upcoming" | "in_progress" | "completed";
+  matchState: MatchState;
   showWinChance: boolean;
   heroMeta: MatchHeroMeta;
 }

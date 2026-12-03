@@ -474,6 +474,24 @@ function renderStats() {
   );
 }
 
+it("filters the player standings and table by the selected season team", () => {
+  currentSnapshot = buildBaseSnapshot();
+  const other = currentSnapshot.memberships.find((m) => m.player_id === "OUTLIER")!;
+  other.season_team_id = "st-B";
+  for (const row of currentSnapshot.stats) {
+    if (row.player_id === "OUTLIER") row.season_team_id = "st-B";
+  }
+  renderStats();
+  const select = screen.getByRole("combobox", { name: "Filter by team" });
+  const team = within(select).getByRole("option", { name: "A" }) as HTMLOptionElement;
+  fireEvent.change(select, { target: { value: team.value } });
+  expect(within(featuredSection()).getByText("QUAL10")).toBeVisible();
+  const table = screen.getByRole("table", { name: /player statistics/i });
+  expect(within(table).getByText("NEAR9")).toBeInTheDocument();
+  expect(within(table).queryByText("OUTLIER")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Season 1 Statistics" })).toBeVisible();
+});
+
 /** The featured leaderboard <section> (Goals / Game or Total Goals). */
 function featuredSection(): HTMLElement {
   // The featured card heading is "Goals / Game" (Per Game) or "Total Goals"
@@ -484,6 +502,64 @@ function featuredSection(): HTMLElement {
   if (!heading) throw new Error("Featured leaderboard heading not found");
   return heading.closest("section")!;
 }
+
+describe("full statistics tables", () => {
+  it("keeps a rostered player with no games in the table without displaying measured rates", () => {
+    currentSnapshot = buildBaseSnapshot();
+    currentSnapshot.players.push(mkPlayer("BENCH"));
+    currentSnapshot.memberships.push(mkMembership("BENCH", "st-A", "substitute"));
+    renderStats();
+    const table = within(screen.getByRole("table", { name: "Player statistics" }));
+    const row = within(table.getByRole("link", { name: "BENCH" }).closest("tr")!);
+    const goalsColumn = table.getAllByRole("columnheader").indexOf(table.getByRole("columnheader", { name: "G/G" }));
+    expect(row.getAllByRole("cell")[goalsColumn]).toHaveTextContent("—");
+    fireEvent.click(screen.getByRole("button", { name: "Totals" }));
+    expect(row.getAllByRole("cell")[goalsColumn]).toHaveTextContent("0");
+  });
+  it("sorts in the displayed units and preserves demolition precision on mobile and desktop", () => {
+    currentSnapshot = buildBaseSnapshot();
+    const rows = currentSnapshot.stats.filter((s) => s.player_id === "QUAL10");
+    rows.forEach((s, index) => { s.demolitions_inflicted = index === 0 ? 4 : 1; });
+    renderStats();
+    const table = within(screen.getByRole("table", { name: "Player statistics" }));
+    const firstPlayer = () => within(table.getAllByRole("row")[1]).getAllByRole("link")[0].textContent;
+    const mobileCard = screen.getAllByRole("link", { name: "QUAL10" })
+      .map((link) => link.closest<HTMLElement>("div.rounded-lg"))
+      .find((card) => card && within(card).queryByText("DEM/G", { selector: "p" }));
+    expect(mobileCard).toBeTruthy();
+    expect(firstPlayer()).toBe("OUTLIER");
+    expect(table.getByText("1.30")).toBeInTheDocument();
+    expect(within(mobileCard!).getByText("DEM/G").previousElementSibling).toHaveTextContent("1.30");
+    fireEvent.click(screen.getByRole("button", { name: "Totals" }));
+    expect(firstPlayer()).toBe("NEAR9");
+    expect(table.getByText("13")).toBeInTheDocument();
+    expect(within(mobileCard!).getByText("DEM").previousElementSibling).toHaveTextContent("13");
+    fireEvent.click(table.getByRole("button", { name: "DEM" }));
+    expect(firstPlayer()).toBe("QUAL10");
+    fireEvent.click(screen.getByRole("button", { name: "Per Game" }));
+    expect(table.getByRole("columnheader", { name: "DEM/G" })).toHaveAttribute("aria-sort", "descending");
+    expect(firstPlayer()).toBe("QUAL10");
+  });
+
+  it("keeps an unmeasured shooting percentage below a measured zero in both sort directions", () => {
+    currentSnapshot = buildBaseSnapshot();
+    for (const row of currentSnapshot.stats) {
+      if (row.player_id === "OUTLIER") Object.assign(row, { shots: 0, goals: 0 });
+      if (row.player_id === "NEAR9") row.goals = 0;
+    }
+    renderStats();
+    const table = within(screen.getByRole("table", { name: "Player statistics" }));
+    const names = () => table.getAllByRole("row").slice(1).map((row) =>
+      within(row).getAllByRole("link")[0].textContent,
+    );
+    const sort = table.getByRole("button", { name: "Shot %" });
+    fireEvent.click(sort);
+    expect(names()).toEqual(["QUAL10", "NEAR9", "OUTLIER"]);
+    fireEvent.click(sort);
+    expect(names()).toEqual(["NEAR9", "QUAL10", "OUTLIER"]);
+    expect(within(table.getAllByRole("row")[1]).getByText("0.0%")).toBeInTheDocument();
+  });
+});
 
 /** All secondary LeaderboardCard <ol> lists on the page. */
 function secondaryLists(): HTMLElement[] {

@@ -34,7 +34,7 @@ import {
   Activity,
   MoreHorizontal,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import MobileNavigation from "@/components/MobileNavigation";
 import LoginButton from "@/components/LoginButton";
 import PublicSidebar, { COLLAPSE_KEY } from "@/components/PublicSidebar";
@@ -60,7 +60,7 @@ export const SECONDARY_NAV = [
 
 function SeasonSelector() {
   const seasonsQuery = usePublishedSeasons();
-  const seasons = seasonsQuery.data?.seasons ?? [];
+  const seasons = useMemo(() => seasonsQuery.data?.seasons ?? [], [seasonsQuery.data]);
   const { selectedSeasonId, setSelectedSeasonId } = useSelectedSeason();
 
   useEffect(() => {
@@ -285,12 +285,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       html.style.overflow = "hidden";
       body.style.overflow = "hidden";
       body.style.overscrollBehavior = "none";
-      if (mainRef.current) mainRef.current.setAttribute("inert", "");
+      const main = mainRef.current;
+      main?.setAttribute("inert", "");
       return () => {
         html.style.overflow = "";
         body.style.overflow = "";
         body.style.overscrollBehavior = "";
-        if (mainRef.current) mainRef.current.removeAttribute("inert");
+        main?.removeAttribute("inert");
         window.scrollTo(0, scrollYRef.current);
       };
     }

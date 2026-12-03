@@ -31,6 +31,16 @@ export function isCompletedGame(g: PubGame): boolean {
   return (g.status ?? "").toLowerCase() === "completed";
 }
 
+/** A published final score can resolve an older game without a recorded winner ID. */
+export function completedGameWinner(game: PubGame): string | null {
+  const { blue_season_team_id: blue, orange_season_team_id: orange, winner_season_team_id: winner } = game;
+  if (!isCompletedGame(game) || !blue || !orange || blue === orange) return null;
+  if (winner) return winner === blue || winner === orange ? winner : null;
+  const { blue_score: blueScore, orange_score: orangeScore } = game;
+  if (blueScore == null || orangeScore == null || blueScore === orangeScore) return null;
+  return blueScore > orangeScore ? blue : orange;
+}
+
 /** A completed match is one whose status is "completed". */
 export function isCompletedMatch(m: PubMatch): boolean {
   return (m.status ?? "").toLowerCase() === "completed";

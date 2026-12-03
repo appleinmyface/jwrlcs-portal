@@ -34,31 +34,31 @@ import { Swords } from "lucide-react";
 import { useMemo } from "react";
 
 export default function Standings() {
-  const { snapshot, indexes, usingCsv } = usePublicSnapshot();
+  const { snapshot, indexes, usingCsv, isLoading: snapshotLoading, isError, error, invalidate } = usePublicSnapshot();
   const seasonId = snapshot?.selectedSeasonId ?? null;
-  const { standings, isLoading, isStandingsError, standingsError, matches } =
+  const { standings, isLoading, isStandingsError, standingsError, matches, invalidate: retryStandings } =
     usePlayoffs(seasonId);
 
-  const groupA = standings ? sortedGroup(standings, "A") : [];
-  const groupB = standings ? sortedGroup(standings, "B") : [];
+  const groupA = useMemo(() => standings ? sortedGroup(standings, "A") : [], [standings]);
+  const groupB = useMemo(() => standings ? sortedGroup(standings, "B") : [], [standings]);
   const hasOfficialBracket = matches.length > 0;
   const noMatches = standings ? standings.source_match_count === 0 : true;
   // Snapshot matches (regular-season + playoff) feed recent-form, group
   // completion, and the outlook engine; the playoff-only `matches` above is
   // used only to detect an official bracket.
-  const seasonMatches = snapshot?.matches ?? [];
+  const seasonMatches = snapshot?.matches;
 
   // Compute playoff outlook once per data change, shared across desktop/mobile.
   const outlookA = useMemo(
     () =>
-      standings && indexes
+      standings && indexes && seasonMatches
         ? computeGroupOutlook("A", groupA, seasonMatches, indexes)
         : null,
     [standings, indexes, groupA, seasonMatches],
   );
   const outlookB = useMemo(
     () =>
-      standings && indexes
+      standings && indexes && seasonMatches
         ? computeGroupOutlook("B", groupB, seasonMatches, indexes)
         : null,
     [standings, indexes, groupB, seasonMatches],
@@ -71,10 +71,11 @@ export default function Standings() {
         message="Live data will appear once the database is connected."
       />
     );
-  if (isLoading) return <LoadingSkeleton rows={8} />;
+  if (snapshotLoading || isLoading) return <LoadingSkeleton rows={8} />;
+  if (isError) return <ErrorState message={error ?? "Unable to load the season."} onRetry={invalidate} />;
   if (isStandingsError)
     return (
-      <ErrorState message={standingsError ?? "Unable to load standings."} />
+      <ErrorState message={standingsError ?? "Unable to load standings."} onRetry={retryStandings} />
     );
   if (!standings || !indexes)
     return <EmptyState title="No standings available." />;

@@ -26,12 +26,12 @@ import {
 import { cn } from "@/lib/utils";
 
 export default function EnvironmentPanel() {
+  const [confirmOpen, setConfirmOpen] = useState(false);
   // Only render in QA staging environments. In pure production builds with no
   // QA tooling, there is nothing to switch.
   if (!isQaStaging) return null;
 
   const project = getActiveProject();
-  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const next: ProjectMode = project === "qa" ? "production" : "qa";
 

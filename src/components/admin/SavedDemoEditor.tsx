@@ -105,18 +105,6 @@ export function SavedDemoEditor({
     [stats],
   );
 
-  if (editable.length === 0) {
-    return (
-      <p className="text-xs text-muted">
-        Demolition editing is unavailable for this game (no demolition columns
-        on the stored rows).
-      </p>
-    );
-  }
-
-  const getOverride = (statId: string): PlayerDemoOverrides =>
-    overrides[statId] ?? emptyPlayerDemoOverrides();
-
   const setField = (
     statId: string,
     field: DemoField,
@@ -132,7 +120,7 @@ export function SavedDemoEditor({
   const corrections: DemolitionCorrectionEntry[] = useMemo(() => {
     const out: DemolitionCorrectionEntry[] = [];
     for (const s of editable) {
-      const ov = getOverride(s.id);
+      const ov = overrides[s.id] ?? emptyPlayerDemoOverrides();
       const parserInf = parserValueFor(s, "demolitions_inflicted");
       const parserTaken = parserValueFor(s, "demolitions_taken");
       const entries = buildDemolitionCorrections(
@@ -148,8 +136,16 @@ export function SavedDemoEditor({
       out.push(...entries);
     }
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editable, overrides]);
+
+  if (editable.length === 0) {
+    return (
+      <p className="text-xs text-muted">
+        Demolition editing is unavailable for this game (no demolition columns
+        on the stored rows).
+      </p>
+    );
+  }
 
   const hasEdits = corrections.length > 0;
 
@@ -211,7 +207,7 @@ export function SavedDemoEditor({
       </div>
       <div className="space-y-3">
         {editable.map((s) => {
-          const ov = getOverride(s.id);
+          const ov = overrides[s.id] ?? emptyPlayerDemoOverrides();
           const parserInf = parserValueFor(s, "demolitions_inflicted");
           const parserTaken = parserValueFor(s, "demolitions_taken");
           return (

@@ -15,6 +15,7 @@ import {
   safeDiv,
   shootingPercentage,
   isCompletedGame,
+  completedGameWinner,
   isCompletedMatch,
 } from "./publicStatsHelpers";
 import { computePlayerDemolitionAggregates } from "./demolitionStats";
@@ -72,8 +73,8 @@ export interface PlayerRecentSeries {
   matchId: string;
   opponentSeasonTeamId: string | null;
   teamSeasonTeamId: string | null;
-  result: "W" | "L";
-  seriesScore: { team: number; opp: number };
+  result: "W" | "L" | null;
+  seriesScore: { team: number | null; opp: number | null };
   completedAt: string | null;
   gamesPlayedByPlayer: number;
   seriesScore_total: number;
@@ -137,6 +138,17 @@ export function resolveCurrentMembership(
   };
 }
 
+function resultForTeam(
+  team: string | null,
+  winner: string | null,
+  home: string | null,
+  away: string | null,
+): "W" | "L" | null {
+  if (!team || !winner || (team !== home && team !== away) || (winner !== home && winner !== away))
+    return null;
+  return team === winner ? "W" : "L";
+}
+
 /** Compute a player's season statistics from the normalized snapshot. */
 export function computePlayerSeasonStats(
   playerId: string,
@@ -147,7 +159,7 @@ export function computePlayerSeasonStats(
   const gameById = indexes.gamesById;
 
   const gameIdsPlayed = new Set<string>();
-  const matchIdsPlayed = new Set<string>();
+  const teamsByMatch = new Map<string, Set<string>>();
   let totalScore = 0;
   let goals = 0;
   let assists = 0;
@@ -161,45 +173,32 @@ export function computePlayerSeasonStats(
     const game = gameById.get(s.game_id);
     if (!game || !isCompletedGame(game)) continue;
     gameIdsPlayed.add(s.game_id);
-    matchIdsPlayed.add(game.match_id);
+    const teams = teamsByMatch.get(game.match_id) ?? new Set<string>();
+    if (s.season_team_id) teams.add(s.season_team_id);
+    teamsByMatch.set(game.match_id, teams);
     totalScore += s.score;
     goals += s.goals;
     assists += s.assists;
     saves += s.saves;
     shots += s.shots;
     if (s.is_mvp) mvps++;
-    const playerTeam = s.season_team_id;
-    if (playerTeam && game.winner_season_team_id === playerTeam) gameWins++;
-    else if (
-      game.winner_season_team_id &&
-      game.winner_season_team_id !== playerTeam
-    )
-      gameLosses++;
+    const result = resultForTeam(
+      s.season_team_id, completedGameWinner(game), game.blue_season_team_id, game.orange_season_team_id,
+    );
+    if (result === "W") gameWins++;
+    if (result === "L") gameLosses++;
   }
 
   const gamesPlayed = gameIdsPlayed.size;
-  const { seasonTeamId: currentTeam } = resolveCurrentMembership(
-    playerId,
-    indexes,
-  );
-
   let seriesWins = 0;
   let seriesLosses = 0;
-  for (const matchId of matchIdsPlayed) {
+  for (const [matchId, teams] of teamsByMatch) {
     const m = indexes.matchesById.get(matchId);
-    if (!m || !isCompletedMatch(m)) continue;
-    const matchGames = indexes.gamesByMatchId.get(matchId) ?? [];
-    const playerTeamInMatch = playerStats
-      .filter((s) => {
-        const g = gameById.get(s.game_id);
-        return g && g.match_id === matchId;
-      })
-      .map((s) => s.season_team_id)
-      .filter(Boolean)[0];
-    const teamId = playerTeamInMatch ?? currentTeam;
-    if (teamId && m.winner_season_team_id === teamId) seriesWins++;
-    else if (m.winner_season_team_id && m.winner_season_team_id !== teamId)
-      seriesLosses++;
+    if (!m || !isCompletedMatch(m) || teams.size !== 1) continue;
+    const [teamId] = teams;
+    const result = resultForTeam(teamId, m.winner_season_team_id, m.home_season_team_id, m.away_season_team_id);
+    if (result === "W") seriesWins++;
+    if (result === "L") seriesLosses++;
   }
 
   const { seasonTeamId, role, isCaptain } = resolveCurrentMembership(
@@ -219,7 +218,7 @@ export function computePlayerSeasonStats(
   return {
     playerId,
     gamesPlayed,
-    seriesPlayed: matchIdsPlayed.size,
+    seriesPlayed: teamsByMatch.size,
     gameWins,
     gameLosses,
     seriesWins,
@@ -272,28 +271,14 @@ export function computePlayerSeasonView(
     const matchStats = playerStats.filter((s) =>
       matchGames.some((g) => g.id === s.game_id),
     );
-    const teamId =
-      matchStats.map((s) => s.season_team_id).filter(Boolean)[0] ?? null;
-    const oppId =
-      teamId === m.home_season_team_id
-        ? m.away_season_team_id
-        : teamId === m.away_season_team_id
-          ? m.home_season_team_id
-          : null;
-    const result: "W" | "L" =
-      teamId && m.winner_season_team_id === teamId ? "W" : "L";
-    const teamWins =
-      teamId === m.home_season_team_id
-        ? (m.home_series_wins ?? 0)
-        : teamId === m.away_season_team_id
-          ? (m.away_series_wins ?? 0)
-          : 0;
-    const oppWins =
-      oppId === m.home_season_team_id
-        ? (m.home_series_wins ?? 0)
-        : oppId === m.away_season_team_id
-          ? (m.away_series_wins ?? 0)
-          : 0;
+    const teams = new Set(matchStats.map((s) => s.season_team_id).filter(Boolean));
+    const teamId = teams.size === 1 ? [...teams][0] : null;
+    const isHome = !!teamId && teamId === m.home_season_team_id;
+    const isAway = !!teamId && teamId === m.away_season_team_id;
+    const oppId = isHome ? m.away_season_team_id : isAway ? m.home_season_team_id : null;
+    const result = resultForTeam(teamId, m.winner_season_team_id, m.home_season_team_id, m.away_season_team_id);
+    const teamWins = isHome ? m.home_series_wins : isAway ? m.away_series_wins : null;
+    const oppWins = isHome ? m.away_series_wins : isAway ? m.home_series_wins : null;
     const goals = matchStats.reduce((a, s) => a + s.goals, 0);
     const assists = matchStats.reduce((a, s) => a + s.assists, 0);
     const saves = matchStats.reduce((a, s) => a + s.saves, 0);
@@ -338,8 +323,8 @@ export function computePlayerSeasonView(
     const g = gameById.get(s.game_id);
     if (!g || !isCompletedGame(g)) continue;
     const teamId = s.season_team_id;
-    const isBlue = teamId === g.blue_season_team_id;
-    const isOrange = teamId === g.orange_season_team_id;
+    const isBlue = !!teamId && teamId === g.blue_season_team_id;
+    const isOrange = !!teamId && teamId === g.orange_season_team_id;
     const side: "blue" | "orange" | null = isBlue
       ? "blue"
       : isOrange
@@ -351,20 +336,10 @@ export function computePlayerSeasonView(
       : isOrange
         ? g.blue_score
         : null;
-    const result: "W" | "L" | null =
-      teamScore != null && opponentScore != null
-        ? teamScore > opponentScore
-          ? "W"
-          : teamScore < opponentScore
-            ? "L"
-            : null
-        : null;
-    const oppId =
-      teamId === g.blue_season_team_id
-        ? g.orange_season_team_id
-        : teamId === g.orange_season_team_id
-          ? g.blue_season_team_id
-          : null;
+    const result = resultForTeam(
+      teamId, completedGameWinner(g), g.blue_season_team_id, g.orange_season_team_id,
+    );
+    const oppId = isBlue ? g.orange_season_team_id : isOrange ? g.blue_season_team_id : null;
     recentGames.push({
       gameId: g.id,
       matchId: g.match_id,
@@ -400,5 +375,5 @@ export function computePlayerSeasonView(
  * chips on player cards.
  */
 export function playerLastFive(view: PlayerSeasonView): ("W" | "L")[] {
-  return view.recentSeries.slice(0, 5).map((s) => s.result);
+  return view.recentSeries.flatMap((s) => s.result ? [s.result] : []).slice(0, 5);
 }

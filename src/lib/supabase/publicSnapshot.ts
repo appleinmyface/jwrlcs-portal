@@ -49,7 +49,11 @@ import type {
 type SupaClient = NonNullable<ReturnType<typeof getSupabaseClient>>;
 
 /** Resolve the selected season id from published seasons (latest season_number). */
-function pickSelectedSeason(seasons: PubSeason[]): string | null {
+function pickSelectedSeason(
+  seasons: PubSeason[], seasonId?: string, useLatestForMissing = false,
+): string | null {
+  if (seasonId && seasons.some((s) => s.id === seasonId)) return seasonId;
+  if (seasonId && !useLatestForMissing) return null;
   if (seasons.length === 0) return null;
   const sorted = [...seasons].sort(
     (a, b) => (b.season_number ?? 0) - (a.season_number ?? 0),
@@ -62,7 +66,7 @@ function pickSelectedSeason(seasons: PubSeason[]): string | null {
  * returns usingCsv=true so callers can fall back to the legacy CSV layer.
  */
 export async function loadPublicSnapshot(
-  seasonId?: string,
+  seasonId?: string, useLatestForMissing = false,
 ): Promise<PublicSnapshotResult> {
   if (!isSupabaseConfigured) {
     return { snapshot: null, error: null, usingCsv: true };
@@ -81,8 +85,10 @@ export async function loadPublicSnapshot(
       .order("season_number", { ascending: false, nullsFirst: false });
     if (sErr) return { snapshot: null, error: sErr.message, usingCsv: false };
     const seasons = (sData ?? []) as PubSeason[];
-    const selectedSeasonId = seasonId ?? pickSelectedSeason(seasons);
+    const selectedSeasonId = pickSelectedSeason(seasons, seasonId, useLatestForMissing);
     if (!selectedSeasonId) {
+      if (seasonId && !useLatestForMissing)
+        return { snapshot: null, error: "The selected season is unavailable.", usingCsv: false };
       return {
         snapshot: emptySnapshot(),
         error: null,

@@ -1,10 +1,8 @@
 /**
  * Centralized Supabase configuration for JWRLCS.
  *
- * Configuration priority:
- *   1. Valid VITE_* environment variables
- *   2. Valid runtime configuration (window.__JWRLCS_CONFIG__) — ONLY in QA mode
- *   3. Built-in project defaults (publishable values only)
+ * Production uses its built-in public connection. Admin QA uses the staging
+ * endpoint from runtime configuration or VITE_* variables, in that order.
  *
  * PROJECT ISOLATION (critical):
  *   - Public routes ALWAYS resolve to the Production project, regardless of any
@@ -158,26 +156,13 @@ function resolveConfig(): SupabaseConfigResult {
   const project = getActiveProject();
 
   if (project === "qa") {
-    // QA mode (admin routes only): prefer runtime config, then env vars, then
-    // fall through to production defaults as a last resort.
-    const runtime = readRuntime();
-    if (isValidUrl(runtime.url) && runtime.key) {
-      return {
-        url: runtime.url!,
-        publishableKey: runtime.key,
-        isConfigured: true,
-        source: "runtime",
-      };
+    const stagingUrl = `https://${QA_PROJECT_REF}.supabase.co`;
+    const sources = [["runtime", readRuntime()], ["env", readEnv()]] as const;
+    for (const [source, config] of sources) {
+      if (!config.key?.trim() || config.url?.trim().replace(/\/+$/, "") !== stagingUrl) continue;
+      return { url: stagingUrl, publishableKey: config.key.trim(), isConfigured: true, source };
     }
-    const env = readEnv();
-    if (isValidUrl(env.url) && env.key) {
-      return {
-        url: env.url!,
-        publishableKey: env.key,
-        isConfigured: true,
-        source: "env",
-      };
-    }
+    return { url: "", publishableKey: "", isConfigured: false, source: "unconfigured" };
   }
 
   // Production mode (all public routes + admin production): always use the

@@ -34,8 +34,6 @@ import {
   teamAbbrevForSeasonTeam,
 } from "@/lib/league/publicStats";
 import {
-  FEATURED_PER_GAME,
-  FEATURED_TOTALS,
   secondaryCategories,
   featuredMetric,
 } from "@/lib/league/statsCategories";
@@ -48,15 +46,14 @@ import {
   playerMatchesQuery,
   teamMatchesQuery,
   resetPagination,
+  statsTableColumns,
   type PaginationState,
 } from "@/lib/league/statsTableFilters";
 import {
   AllStatsSearch,
   PlayerStatsTable,
   TeamStatsTable,
-  type TeamStatsRow,
 } from "@/components/public/StatsTables";
-import { AwardRaceSection } from "@/components/public/AwardRaceSection";
 import { RatingLeaderboards } from "@/components/public/RatingLeaderboards";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
@@ -103,7 +100,11 @@ export default function Stats() {
   const [tableQuery, setTableQuery] = useState("");
   const [teamFilter, setTeamFilter] = useState("all");
   const [minGames, setMinGames] = useState("any");
-  const [sortKey, setSortKey] = useState<string>("goals");
+  const [sortMetric, setSortKey] = useState("goals");
+  const perGame = mode === "perGame";
+  const cols = statsTableColumns(entity, perGame);
+  const sortKey = cols.find((c) => c.total === sortMetric || c.rate === sortMetric)?.key
+    ?? featuredMetric(perGame).key;
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [pagination, setPagination] = useState<PaginationState>({
@@ -128,6 +129,7 @@ export default function Stats() {
   }, [weekOptions]);
   useEffect(() => {
     setWeekValue("all");
+    setTeamFilter("all");
   }, [snapshot?.selectedSeasonId]);
 
   const {
@@ -165,14 +167,13 @@ export default function Stats() {
     setPagination({ page: 0, pageSize: 25 });
   }, [entity, snapshot?.selectedSeasonId]);
 
-  const teamOptions = useMemo(
-    () =>
-      teamLeaders.map(({ team }) => ({
-        id: team.id,
-        name: team.name,
-      })),
-    [teamLeaders],
-  );
+  const teamOptions = useMemo(() => {
+    if (!snapshot || !indexes) return [];
+    return snapshot.seasonTeams.flatMap((entry) => {
+      const team = indexes.teamsById.get(entry.team_id);
+      return team ? [{ id: entry.id, name: team.name }] : [];
+    }).sort((a, b) => a.name.localeCompare(b.name));
+  }, [snapshot, indexes]);
 
   // Table-only search applied on top of filteredPlayers.
   // Matches: player display name, gamer tag, team full name, team abbreviation.
@@ -210,13 +211,13 @@ export default function Stats() {
   // Reset pagination when search, filters, or sort change.
   useEffect(() => {
     setPagination((p) => resetPagination(p));
-  }, [tableQuery, teamFilter, minGames, sortKey, sortDir, entity]);
+  }, [tableQuery, teamFilter, minGames, sortKey, sortDir, entity, weekValue]);
 
   if (usingCsv)
     return (
       <div>
         <PageHeader
-          title="Season 8 Statistics"
+          title="Season Statistics"
           description="Player and team leaderboards."
         />
         <EmptyState
@@ -245,7 +246,7 @@ export default function Stats() {
   const scopeLabel = buildScopeLabel(snapshot, weekValue);
   // ONE shared category set drives both views; switching Players ↔ Teams
   // changes only the ranked entities and calculations, not the categories.
-  const perGame = mode === "perGame";
+  const seasonName = snapshot.seasons.find((s) => s.id === snapshot.selectedSeasonId)?.name ?? "Season";
   const categories = secondaryCategories(perGame);
   const featured = featuredMetric(perGame);
 
@@ -258,7 +259,7 @@ export default function Stats() {
   const activeCount =
     (teamFilter !== "all" && entity === "players" ? 1 : 0) +
     (minGames !== "any" ? 1 : 0) +
-    (sortKey !== "goals" ? 1 : 0) +
+    (sortKey !== featured.key ? 1 : 0) +
     (sortDir !== "desc" ? 1 : 0);
 
   const clearAll = () => {
@@ -294,7 +295,7 @@ export default function Stats() {
   return (
     <div>
       <PageHeader
-        title="Season 8 Statistics"
+        title={`${seasonName} Statistics`}
         description="Explore player and team leaders, totals, and per-game performance."
       />
 
@@ -461,7 +462,7 @@ export default function Stats() {
         />
       ) : !hasData ? (
         <EmptyState
-          title="Season 8 statistics will appear after completed game data is uploaded."
+          title={`${seasonName} statistics will appear after completed game data is uploaded.`}
           message="Player and team leaderboards will populate here once match results are recorded."
         />
       ) : (
@@ -594,7 +595,7 @@ export default function Stats() {
               />
             ) : (
               <TeamStatsTable
-                rows={tableTeams as TeamStatsRow[]}
+                rows={tableTeams}
                 perGame={perGame}
                 sortKey={sortKey}
                 sortDir={sortDir}

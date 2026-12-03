@@ -106,7 +106,7 @@ function mkManualEntry(
 describe("mixedSeries — stable ids + ordering", () => {
   it("six replays plus a manual Game 4 produces seven correctly ordered games with stable ids", () => {
     const replays = [1, 2, 3, 4, 5, 6].map(mkReplayGame);
-    let series = buildInitialSeries(replays);
+    const series = buildInitialSeries(replays);
     expect(series.length).toBe(6);
     // Insert a manual game between the 3rd and 4th uploaded replays.
     const { series: withManual, stableId } = insertManualGame(

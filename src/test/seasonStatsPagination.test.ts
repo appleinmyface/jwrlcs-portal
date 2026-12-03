@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { loadSeasonStats } from "@/lib/supabase/loadSeasonStats";
+import { pickSelectedSeason } from "@/lib/supabase/publicSnapshot";
 import type { SupabaseClient } from "@supabase/supabase-js";
 // Simulate a REST server with a page cap lower than the requested range.
 function rest(options: { fail?: boolean; legacy?: boolean } = {}) {
@@ -52,6 +53,16 @@ function rest(options: { fail?: boolean; legacy?: boolean } = {}) {
   };
 }
 describe("published stat loading", () => {
+  it("recovers a stale visitor selection while preserving explicit season requests", () => {
+    const seasons = [6, 8].map((n) => ({
+      id: `s${n}`, name: `Season ${n}`, season_number: n, status: "active",
+    }));
+    expect(pickSelectedSeason(seasons)).toBe("s8");
+    expect(pickSelectedSeason(seasons, "s6", true)).toBe("s6");
+    expect(pickSelectedSeason(seasons, "withdrawn", true)).toBe("s8");
+    expect(pickSelectedSeason(seasons, "withdrawn")).toBeNull();
+    expect(pickSelectedSeason([], "withdrawn", true)).toBeNull();
+  });
   it("returns every unique player-game past the 1,000 row cap and limits URL size", async () => {
     const api = rest({ legacy: true });
     const ids = Array.from({ length: 170 }, (_, i) => String(i));

@@ -3,8 +3,8 @@
  *
  * This file is loaded by index.html before the app bundle, so the staging
  * Supabase project is available at startup WITHOUT rebuilding or hardcoding
- * values into TypeScript. It overrides the built-in production defaults in
- * src/lib/supabase/config.ts (priority: VITE env → runtime → defaults).
+ * values into TypeScript. Only admin routes in QA mode read this staging
+ * configuration. The build-time staging variables are the fallback.
  *
  * Only the publishable (anon) key is used. NEVER include a service-role key.
  *
