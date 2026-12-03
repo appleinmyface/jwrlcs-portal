@@ -10,6 +10,7 @@
  * the frontend checklist is informational. No direct table inserts.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PlayoffSeriesTasks } from "@/components/admin/PlayoffSeriesTasks";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -36,7 +37,7 @@ import {
   XCircle,
   ExternalLink,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   fetchSeasonsForSchedule,
   type AdminSeason,
@@ -64,6 +65,8 @@ import type { BracketSlot } from "@/lib/supabase/playoffTypes";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 
 export default function AdminPlayoffs() {
+  const [params] = useSearchParams();
+  const requestedSeason = params.get("season");
   const [seasons, setSeasons] = useState<AdminSeason[]>([]);
   const [seasonId, setSeasonId] = useState("");
   const submitting = useRef(false);
@@ -84,10 +87,10 @@ export default function AdminPlayoffs() {
             .sort((a, b) => (b.season_number ?? 0) - (a.season_number ?? 0))
             .find((s) => ["active", "playoffs"].includes(s.status ?? "")) ??
           seasons[0];
-        setSeasonId(current.id);
+        setSeasonId(seasons.find((s) => s.id === requestedSeason)?.id ?? current.id);
       }
     })();
-  }, []);
+  }, [requestedSeason]);
 
   const {
     standings,
@@ -293,12 +296,14 @@ export default function AdminPlayoffs() {
           </Alert>
         )}
 
+        {preflight && <PlayoffSeriesTasks key={seasonId} check={preflight} />}
+
         {/* Readiness checklist */}
-        {readiness && (
+        {readiness && !preflight?.hasBracket && (
           <Card className="border-border bg-card-grad card-edge">
             <CardContent className="space-y-3 p-4">
               <h3 className="text-display text-sm font-bold text-foreground">
-                Backend Readiness Checklist
+                Bracket readiness
               </h3>
               <ul className="space-y-1.5 text-sm">
                 <CheckItem

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import AdminLayout from "@/components/admin/AdminLayout";
 import {
   fetchSeasonsForSchedule,
@@ -46,6 +47,9 @@ const STATUSES = [
 const PUB_STATES = ["all", "published", "draft"] as const;
 
 export default function AdminResults() {
+  const [params, setParams] = useSearchParams();
+  const requestedSeason = params.get("season");
+  const requestedMatch = params.get("matchId");
   const [seasons, setSeasons] = useState<AdminSeason[]>([]);
   const [seasonId, setSeasonId] = useState("");
   const [seasonTeamOptions, setSeasonTeamOptions] = useState<
@@ -76,10 +80,10 @@ export default function AdminResults() {
       setSeasons(seasons);
       if (seasons.length > 0) {
         const s8 = seasons.find((s) => s.season_number === 8) ?? seasons[0];
-        setSeasonId(s8.id);
+        setSeasonId(seasons.find((s) => s.id === requestedSeason)?.id ?? s8.id);
       }
     })();
-  }, []);
+  }, [requestedSeason]);
 
   const refresh = useCallback(async () => {
     if (!seasonId) return;
@@ -97,6 +101,16 @@ export default function AdminResults() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (loading || !requestedMatch || seasonId !== requestedSeason) return;
+    const match = matches.find((m) => m.id === requestedMatch && m.season_id === seasonId);
+    if (!match) return;
+    setSelectedMatch(match);
+    const next = new URLSearchParams(params);
+    next.delete("matchId");
+    setParams(next, { replace: true });
+  }, [loading, matches, params, requestedMatch, requestedSeason, seasonId, setParams]);
 
   // Changing season clears all destructive state (selection, preview, etc.).
   useEffect(() => {
@@ -204,6 +218,11 @@ export default function AdminResults() {
 
   return (
     <AdminLayout title="Enter Match Result">
+      {params.get("from") === "playoffs" && requestedSeason && (
+        <Link className="text-sm font-semibold text-primary underline" to={`/admin/playoffs?season=${encodeURIComponent(requestedSeason)}`}>
+          Back to playoff management
+        </Link>
+      )}
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
