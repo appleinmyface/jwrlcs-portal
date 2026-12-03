@@ -1,3 +1,4 @@
+import PageLoader from "@/components/common/PageLoader";
 /**
  * AdminAnnouncements — manage season announcements + events.
  *
@@ -27,7 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Pin, Trash2, Pencil, Loader2, Megaphone } from "lucide-react";
+import { Plus, Pin, Trash2, Pencil, Megaphone } from "lucide-react";
 import { fetchSeasons } from "@/lib/supabase/rosters";
 import type { AdminSeason } from "@/lib/supabase/rosters";
 import {
@@ -131,9 +132,7 @@ export default function AdminAnnouncements() {
         {error && <p className="text-sm text-destructive">{error}</p>}
 
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-muted">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading…
-          </div>
+          <PageLoader label="Loading…" />
         ) : tab === "announcements" ? (
           <div className="space-y-3">
             <div className="flex justify-end">

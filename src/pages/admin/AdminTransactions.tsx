@@ -1,3 +1,4 @@
+import PageLoader from "@/components/common/PageLoader";
 /**
  * AdminTransactions — roster transaction management.
  *
@@ -20,7 +21,6 @@ import {
 } from "@/components/ui/select";
 import {
   ArrowRightLeft,
-  Loader2,
   ChevronDown,
   ChevronRight,
   UserPlus,
@@ -162,9 +162,7 @@ export default function AdminTransactions() {
         )}
 
         {isLoading ? (
-          <div className="flex items-center justify-center py-12 text-muted">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading…
-          </div>
+          <PageLoader label="Loading…" />
         ) : isError ? (
           <p className="text-sm text-destructive">
             {error ?? "Unable to load transaction data."}

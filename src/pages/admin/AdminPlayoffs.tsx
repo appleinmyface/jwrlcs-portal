@@ -1,3 +1,4 @@
+import PageLoader from "@/components/common/PageLoader";
 /**
  * AdminPlayoffs — protected admin playoff management page at /admin/playoffs.
  *
@@ -396,9 +397,7 @@ export default function AdminPlayoffs() {
 
         {/* Group standings */}
         {isLoading ? (
-          <div className="flex items-center justify-center py-12 text-muted">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading standings…
-          </div>
+          <PageLoader label="Loading standings…" />
         ) : standings && indexes ? (
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
             <GroupStandingsTable

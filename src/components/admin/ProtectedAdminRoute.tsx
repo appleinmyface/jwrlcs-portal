@@ -1,3 +1,4 @@
+import PageLoader from "@/components/common/PageLoader";
 /**
  * Protected admin route wrapper — authorization only.
  *
@@ -20,7 +21,7 @@
 import { Navigate, Link } from "react-router-dom";
 import { useAuth } from "@/lib/supabase/auth";
 import { getActiveProject, isSupabaseConfigured, setActiveProject } from "@/lib/supabase/config";
-import { ShieldAlert, Lock, Database } from "lucide-react";
+import { Lock, Database } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -44,9 +45,7 @@ export default function ProtectedAdminRoute({
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-app text-muted">
-        <ShieldAlert className="mr-2 h-5 w-5 animate-pulse" /> Verifying access…
-      </div>
+      <PageLoader fullScreen label="Verifying access…" />
     );
   }
 

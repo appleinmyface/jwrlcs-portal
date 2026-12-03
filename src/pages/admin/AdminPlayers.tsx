@@ -1,3 +1,4 @@
+import PageLoader from "@/components/common/PageLoader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import {
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Plus, Search, UserCog, Upload } from "lucide-react";
+import { Plus, Search, UserCog, Upload } from "lucide-react";
 import { PlayerFormDialog } from "@/components/admin/PlayerForm";
 import { PlayerDetailDialog } from "@/components/admin/PlayerDetailDialog";
 import { PlayerImportDialog } from "@/components/admin/PlayerImportDialog";
@@ -179,9 +180,7 @@ export default function AdminPlayers() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-muted">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading players…
-          </div>
+          <PageLoader label="Loading players…" />
         ) : filtered.length === 0 ? (
           <Card className="border-border bg-card-grad card-edge">
             <CardContent className="flex flex-col items-center justify-center py-12 text-center">

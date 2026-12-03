@@ -10,7 +10,7 @@ import { regularAwardsFinal, manualHonors } from "@/lib/league/seasonHonors";
 import { teamNameForSeasonTeam } from "@/lib/league/matchAndDisplay";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import { LEAGUE_CONFIG } from "@/lib/leagueConfig";
 
@@ -36,7 +36,7 @@ export default function Awards() {
         />
       </div>
     );
-  if (isLoading) return <LoadingSkeleton rows={8} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return (
       <ErrorState

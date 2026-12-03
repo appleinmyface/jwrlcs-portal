@@ -28,7 +28,7 @@ import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import TeamLogo from "@/components/common/TeamLogo";
 import {
@@ -210,7 +210,7 @@ export default function PowerRankings() {
     );
   }, [editions, selectedEditionId, indexes, snapshot]);
 
-  if (snapLoading || isLoading) return <LoadingSkeleton rows={6} />;
+  if (snapLoading || isLoading) return <PageLoader />;
   if (snapError) return <ErrorState message="Unable to load league data." />;
   if (isError)
     return <ErrorState message={error ?? "Unable to load power rankings."} />;

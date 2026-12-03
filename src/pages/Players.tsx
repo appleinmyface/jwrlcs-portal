@@ -36,7 +36,7 @@ import {
 import { fmtNum, fmtPct } from "@/lib/league/publicStatsHelpers";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import { PlayerCard } from "@/components/public/PlayerCard";
 import { DemolitionStatsSection } from "@/components/public/DemolitionStats";
@@ -246,7 +246,7 @@ export default function Players() {
         message="Live data will appear once the database is connected."
       />
     );
-  if (isLoading) return <LoadingSkeleton rows={8} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return <ErrorState message={error ?? "Unable to load player data."} />;
   if (!snapshot || !indexes)

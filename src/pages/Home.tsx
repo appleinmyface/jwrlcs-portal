@@ -24,7 +24,7 @@ import { usePlayoffs } from "@/lib/usePlayoffs";
 import { sortedGroup } from "@/lib/league/playoffSelectors";
 import TeamLogo from "@/components/common/TeamLogo";
 import EmptyState from "@/components/common/EmptyState";
-import LoadingSkeleton from "@/components/common/LoadingSkeleton";
+import PageLoader from "@/components/common/PageLoader";
 import ErrorState from "@/components/common/ErrorState";
 import {
   CalendarDays,
@@ -71,7 +71,7 @@ export default function Home() {
   );
 
   if (usingCsv) return <CsvHome />;
-  if (isLoading) return <LoadingSkeleton rows={8} />;
+  if (isLoading) return <PageLoader />;
   if (isError)
     return <ErrorState message={error ?? "Unable to load league data."} />;
   if (!snapshot || !indexes)
