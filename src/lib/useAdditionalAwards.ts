@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { loadPublicSnapshot } from "./supabase/publicSnapshot";
 import { usePlayoffs } from "./usePlayoffs";
 import { usePowerRankings } from "./usePowerRankings";
 import { getSupabaseClient } from "./supabase/client";
@@ -37,22 +36,6 @@ export function useAdditionalAwards(
   const client = useQueryClient();
   const { standings, matches, standingsError, matchesError } = usePlayoffs(id);
   const power = usePowerRankings(id);
-  const season = s.seasons.find((x) => x.id === id);
-  const priorId =
-    (season?.season_number ?? 0) > 8 &&
-    season?.award_settings?.improvement_period === "previous_season"
-      ? s.seasons.find((x) => x.season_number === season.season_number! - 1)?.id
-      : undefined;
-  const prior = useQuery({
-    queryKey: ["award-comparison-season", activeProjectRef, priorId],
-    enabled: !!priorId,
-    queryFn: async () => {
-      const loaded = await loadPublicSnapshot(priorId!);
-      if (!loaded.snapshot || loaded.error)
-        throw Error(loaded.error ?? "Previous season unavailable");
-      return loaded.snapshot;
-    },
-  });
   const key = ["additional-award-records", activeProjectRef, id];
   const records = useQuery({
     queryKey: [...key, admin ? "admin" : "public"],
@@ -94,7 +77,6 @@ export function useAdditionalAwards(
       matchesError ? null : resolveBracket(matches ?? [], official),
       power.editions,
       records.data?.inputs,
-      prior.data,
     );
   }, [
     s,
@@ -105,7 +87,6 @@ export function useAdditionalAwards(
     matchesError,
     power.editions,
     records.data,
-    prior.data,
   ]);
   return {
     report,

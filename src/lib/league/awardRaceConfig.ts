@@ -635,7 +635,7 @@ export const INFORMATIONAL_AWARDS: InformationalAwardDef[] = [
     name: "Most Improved Player",
     accent: "MIP",
     reason:
-      "Compares early and late regular-season performance.",
+      "Administrators select a playoff team’s player and publish the reason for their choice.",
   },
   {
     id: "clutchPlayer",

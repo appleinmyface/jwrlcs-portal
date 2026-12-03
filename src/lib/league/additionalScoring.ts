@@ -249,11 +249,3 @@ export const clutchWeights: Metric[] = [
   ["win", 20],
   ["assists", 15],
 ];
-export const improvementWeights: Metric[] = [
-  ["goals", 15, "signed"],
-  ["assists", 15, "signed"],
-  ["saves", 15, "signed"],
-  ["score", 15, "signed"],
-  ["impact", 20, "signed"],
-  ["late performance", 20, "direct"],
-];

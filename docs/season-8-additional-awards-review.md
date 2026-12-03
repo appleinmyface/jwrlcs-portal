@@ -1,12 +1,12 @@
 # Season 8 additional awards review
 
-The later under-1600 Draft Steal rule supersedes the regression review below. See the [revised Season 8 report](season-8-team-ratings.md).
+Most Improved Player is now selected manually. Its former score and rankings below are historical. Draft Steal now excludes Season 8 captains and requires preseason MMR below 1600. See the [revised Season 8 report](season-8-team-ratings.md).
 
 Read-only calculation from the published JWRLCS season on December 3, 2026. All 30 regular-season series have official results. The following are projections or items for review. Publication is a separate administrator action.
 
 | Award | Statistically qualified | Eligible after restrictions | Current result |
 |---|---:|---:|---|
-| Most Improved Player | 30 | 23 | ABC123EBR |
+| Most Improved Player | Manual selection | Players on qualifying teams | Pending Selection |
 | Clutch Player | 33 | 23 | zaK |
 | Best Team Captain | 11 | 8 | Objective scores out of 75. Leadership evaluations pending. |
 | Draft Steal | 0 | 0 | Draft evidence or Season 8 model validation pending. |
@@ -39,13 +39,13 @@ Both migrations were installed on JWRLCS QA Staging. Its database has no Season 
 
 The frontend suite, Season 8 read-only integration checks, TypeScript and the production build were exercised. Focused tests cover identical and signed values, pressure at different pre-game scores, excluded players remaining in the population, exact ties, outlier sensitivity, missing Finals data and a two-series bracket reset.
 
-For future seasons the optional settings are stored in season rules under `additional_awards`. `scheduled_series` configures the 80% series baseline. `improvement_period: "previous_season"` compares adjacent full regular seasons when complete statistics are available. Season 8 always compares rounds 1–2 with rounds 4–5.
+The optional `scheduled_series` setting in `additional_awards` configures the 80% series baseline. Most Improved Player no longer uses a comparison period.
 
 ## Rankings and points
 
 Statistical ranks use unrounded totals. Ties for the recipient compare contributions from the first two metrics listed, then games and distinct series played. A remaining tie goes to staff for co-winner approval. Direct components have no second normalization. The display below rounds to two decimals. A full-precision export can be reproduced with `npx vite-node --config vitest.config.ts scripts/additional-awards-review.ts review.json`.
 
-### Most Improved Player
+### Most Improved Player (retired calculation)
 
 Rounds 1–2 versus 4–5. Five games in each period. Signed improvement plus late performance against the combined period baseline.
 

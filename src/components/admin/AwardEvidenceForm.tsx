@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/supabase/auth";
 import type { PublicSnapshot } from "@/lib/supabase/publicSnapshotTypes";
-import type { Race } from "@/lib/league/additionalAwards";
+import { seasonCaptainIds, type Race } from "@/lib/league/additionalAwards";
 const categories = [
   "Scheduling and organization",
   "Communication",
@@ -39,7 +39,8 @@ export function AwardEvidenceForm({
       .filter((m) => m.season_id === season.selectedSeasonId)
       .map((m) => m.player_id),
   );
-  const players = season.players.filter((p) => members.has(p.id));
+  const excluded = seasonCaptainIds(season);
+  const players = season.players.filter((p) => members.has(p.id) && (captain || !excluded.has(p.id)));
   async function save(identity = false) {
     const db = getSupabaseClient();
     if (!db || busy) return;

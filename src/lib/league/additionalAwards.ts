@@ -1,7 +1,4 @@
 import { readPublishedHonors } from "./publishedHonors";
-import { activeGroupMatch } from "./seasonReadiness";
-import { regularAwardsFinal } from "./seasonHonors";
-import { buildIndexes } from "../supabase/publicSnapshotTypes";
 
 import type {
   PublicSnapshot,
@@ -17,7 +14,6 @@ import {
   appearances,
   rates,
   rankAward,
-  improvementWeights,
   clutchWeights,
   type Candidate,
   type Metric,
@@ -39,6 +35,12 @@ export const awardNames = {
 };
 export type AdditionalKey = keyof typeof awardNames;
 export const additionalKeys = Object.keys(awardNames) as AdditionalKey[];
+export function isManualAward(award: AdditionalKey): award is "underdogTeam" | "mostImproved" {
+  return award === "underdogTeam" || award === "mostImproved";
+}
+export function seasonCaptainIds(s: PublicSnapshot) {
+  return new Set(s.memberships.filter((m) => m.season_id === s.selectedSeasonId && m.is_captain).map((m) => m.player_id));
+}
 export const additionalVersion = "additional-v1";
 export interface Race {
   rows: Ranked[];
@@ -69,7 +71,6 @@ export function evaluateAdditional(
   bracket: ResolvedBracket | null,
   editions: PowerRankingEditionWithEntries[],
   inputs: AwardInputs = emptyInputs,
-  prior?: PublicSnapshot | null,
 ) {
   const season = s.seasons.find((x) => x.id === s.selectedSeasonId)!;
   const edition = preseasonEdition(
@@ -81,31 +82,6 @@ export function evaluateAdditional(
       ? [...standings.group_a, ...standings.group_b]
       : [];
   const regular = appearances(a.readiness.completed, ix);
-  const historical =
-    (season.season_number ?? 0) > 8 &&
-    season.award_settings?.improvement_period === "previous_season";
-  let baseline: typeof regular | undefined;
-  if (
-    historical &&
-    prior &&
-    prior.seasons.find((x) => x.id === prior.selectedSeasonId)
-      ?.season_number ===
-      season.season_number! - 1 &&
-    regularAwardsFinal(prior)
-  ) {
-    baseline = appearances(
-      prior.matches.filter(
-        (m) => m.season_id === prior.selectedSeasonId && activeGroupMatch(m),
-      ),
-      buildIndexes(prior),
-    );
-  }
-  const comparable =
-    !historical ||
-    (baseline &&
-      !baseline.missing.length &&
-      !regular.missing.length &&
-      a.final);
   const mvpRecord = readPublishedHonors(season.id)?.awards.find((r) =>
     /^(regular[- ]season mvp|mvp|most valuable player)$/i.test(r.name),
   );
@@ -135,10 +111,10 @@ export function evaluateAdditional(
       values: {},
     };
   };
-  const periods: Candidate[] = [],
-    clutch: Candidate[] = [],
+  const clutch: Candidate[] = [],
     captains: Candidate[] = [],
     draft: Candidate[] = [];
+  const captainIds = seasonCaptainIds(s);
   const missingRatings: string[] = [];
   const directKeys = [
     "goalsPerGame",
@@ -165,22 +141,6 @@ export function evaluateAdditional(
   for (const m of standard) {
     const c = base(m.playerId),
       rows = regular.samples.filter((r) => r.player === c.id);
-    const early = historical
-        ? (baseline?.samples.filter((r) => r.player === c.id) ?? [])
-        : rows.filter((r) => r.round === 1 || r.round === 2),
-      late = historical
-        ? rows
-        : rows.filter((r) => r.round === 4 || r.round === 5);
-    if (comparable && early.length >= 5 && late.length >= 5) {
-      const pair = [rates(early), rates(late)];
-      if (
-        pair.every((v) =>
-          improvementWeights.slice(0, 5).every(([k]) => Number.isFinite(v[k])),
-        )
-      ) {
-        periods.push({ ...c, values: pair[0] }, { ...c, values: pair[1] });
-      }
-    }
     const high = rows.filter((r) => r.pressure != null && r.pressure > 0);
     if (high.length >= 4 && new Set(high.map((r) => r.match)).size >= 3)
       clutch.push({ ...base(c.id, true), values: rates(high, true) });
@@ -225,6 +185,7 @@ export function evaluateAdditional(
           },
         });
     }
+    if (captainIds.has(c.id)) continue;
     const rating = inputs.ratings.find((r) => r.player_id === c.id);
     const preseason =
       edition?.entries
@@ -242,29 +203,6 @@ export function evaluateAdditional(
     draft.push({
       ...base(c.id, true),
       values: { "MVP score": m.mvpScore, "Preseason MMR": mmr },
-    });
-  }
-  const periodMetrics = improvementWeights
-    .slice(0, 5)
-    .map(([k, w]) => [k, (w / 80) * 100] as Metric);
-  const common = rankAward(
-    periods.map((c, i) => ({ ...c, id: String(i) })),
-    periodMetrics,
-  );
-  const improvement: Candidate[] = [];
-  for (let i = 0; i < periods.length; i += 2) {
-    const early = periods[i],
-      late = periods[i + 1];
-    const values = Object.fromEntries(
-      periodMetrics.map(([k]) => [k, late.values[k] - early.values[k]]),
-    );
-    improvement.push({
-      ...early,
-      values: {
-        ...values,
-        "late performance":
-          common.find((c) => c.id === String(i + 1))?.score ?? NaN,
-      },
     });
   }
   const captainWeights: Metric[] = [
@@ -389,16 +327,7 @@ export function evaluateAdditional(
     ],
     1,
   );
-  const races: Record<Exclude<AdditionalKey, "underdogTeam">, Race> = {
-    mostImproved: {
-      rows: rankAward(improvement, improvementWeights),
-      pending: comparable
-        ? null
-        : "Complete current and previous season statistics required.",
-      methodology: historical
-        ? "Previous full regular season versus current full regular season. Five games in each period and complete official records required."
-        : "Rounds 1–2 versus 4–5. Five games in each period. Signed improvement plus late performance against the combined period baseline.",
-    },
+  const races: Record<Exclude<AdditionalKey, "underdogTeam" | "mostImproved">, Race> = {
     clutchPlayer: {
       rows: rankAward(clutch, clutchWeights),
       pending: null,
@@ -419,7 +348,7 @@ export function evaluateAdditional(
         ? null
         : "Pending draft verification. Preseason starter rankings below 1600 MMR are provisional.",
       methodology:
-        "Highest league-wide MVP score among officially drafted starters with verified preseason MMR below 1600. Playoff qualification and MVP exclusivity apply.",
+        "Highest league-wide MVP score among officially drafted starters with verified preseason MMR below 1600. Season captains are ineligible. Playoff qualification and MVP exclusivity apply.",
     },
     finalsMvp: {
       rows: bracket?.championSeasonTeamId && !finalsIncomplete ? finalRows : [],
@@ -432,7 +361,27 @@ export function evaluateAdditional(
         "Both Grand Finals series count. At least half of Finals games and one pressure appearance. The champion supplies the recipient.",
     },
   };
+  const qualifiers = new Set(standingsRows.filter((r) => r.qualified_for_playoffs).map((r) => r.season_team_id));
+  const played = new Map<string, Set<string>>();
+  for (const m of a.readiness.completed) {
+    for (const g of ix.gamesByMatchId.get(m.id) ?? []) {
+      if (g.status !== "completed" || g.publication_state !== "published") continue;
+      for (const stat of ix.statisticsByGameId.get(g.id) ?? []) {
+        if (!stat.season_team_id) continue;
+        const players = played.get(stat.season_team_id) ?? new Set<string>();
+        players.add(stat.player_id);
+        played.set(stat.season_team_id, players);
+      }
+    }
+  }
+  const improvedPlayerIds = new Set(s.memberships.filter((m) =>
+    m.season_id === season.id && m.membership_status === "active" && !m.ended_at &&
+    qualifiers.has(m.season_team_id) && played.get(m.season_team_id)?.has(m.player_id)
+  ).map((m) => m.player_id));
+  const improvedPlayers = s.players.filter((p) => improvedPlayerIds.has(p.id))
+    .sort((a, b) => a.display_name.localeCompare(b.display_name) || a.id.localeCompare(b.id));
   return {
+    improvedPlayers,
     races,
     edition,
     standingsRows,
