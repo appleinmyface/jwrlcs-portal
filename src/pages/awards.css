@@ -29,7 +29,7 @@
 .award-feature .award-identity { position: relative; isolation: isolate; overflow: hidden; padding: clamp(1.4rem, 3.3vw, 3rem); background: radial-gradient(ellipse at 100% 0%, hsl(var(--border-strong) / .7), transparent 65%), linear-gradient(140deg, hsl(var(--card-2)), hsl(var(--background-2))); }
 .award-feature .award-identity::before { content: ""; z-index: -1; position: absolute; inset: 0; background: repeating-linear-gradient(128deg, transparent 0 44px, hsl(var(--foreground) / .05) 45px, transparent 46px 74px); }
 .award-feature .award-title { color: var(--honors-accent); }
-.award-feature .award-recipient a { font-size: clamp(2.6rem,5.5vw,5.25rem); line-height: 1.05; margin: .2rem 0 .35rem; }
+.award-feature .award-recipient a, .underdog-name { font-size: clamp(2.6rem,5.5vw,5.25rem); line-height: 1.05; margin: .2rem 0 .35rem; }
 .award-club { display: flex; gap: .65rem; align-items: center; margin: 1.4rem 0 .65rem; color: hsl(var(--text-secondary)); }
 .award-club > span { display: flex; }
 .award-feature .award-results { padding-block: .85rem; }
@@ -93,3 +93,18 @@
 .additional-honors [data-honor="bestTeamCaptain"] { --honors-accent: #99b7ff; }
 .additional-honors [data-honor="finalsMvp"] { --honors-accent: #f4ce82; }
 .additional-honors summary { cursor: pointer; }
+
+.additional-honors .underdog-winner {
+  display: flex;
+  border: 1px solid #2c4359;
+  --honors-accent: color-mix(in srgb, var(--team-color) 55%, white);
+}
+.underdog-winner .award-identity {
+  width: 100%;
+  border-top-color: var(--team-color);
+  background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--team-color) 43%, #102033), transparent 75%),
+    linear-gradient(145deg, #182537, #090f19);
+}
+.underdog-team { display: flex; align-items: center; gap: .9rem; max-width: 100%; margin-top: .4rem; }
+.underdog-team > span { display: flex; flex: none; }
+.underdog-name { min-width: 0; overflow-wrap: anywhere; letter-spacing: -.03em; }
