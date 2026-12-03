@@ -90,7 +90,7 @@ async function main() {
     preseason: report.edition?.title ?? null,
     missing: report.missing,
     missingDraftEvidence: report.missingRatings.map(name),
-    draftValidation: report.model,
+    draftMmrExclusiveLimit: 1600,
   };
   await writeFile(process.argv[2], JSON.stringify(summary, null, 2) + "\n");
 }

@@ -257,30 +257,3 @@ export const improvementWeights: Metric[] = [
   ["impact", 20, "signed"],
   ["late performance", 20, "direct"],
 ];
-
-function median(sorted: number[]) {
-  const i = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
-}
-const mid = (xs: number[]) => median(xs.sort((a, b) => a - b));
-/** Leave-one-out Theil–Sen lines reduce sensitivity to influential draft picks. */
-export function expectedAtRating(
-  training: { rating: number; performance: number }[],
-  rating: number,
-) {
-  const slopes: number[] = [];
-  training.forEach((a, i) => {
-    for (const b of training.slice(i + 1))
-      if (a.rating !== b.rating)
-        slopes.push((a.performance - b.performance) / (a.rating - b.rating));
-  });
-  if (!slopes.length) return null;
-  const slope = mid(slopes);
-  return {
-    prediction:
-      mid(training.map((p) => p.performance - slope * p.rating)) +
-      slope * rating,
-    baseline: mid(training.map((p) => p.performance)),
-    slope,
-  };
-}

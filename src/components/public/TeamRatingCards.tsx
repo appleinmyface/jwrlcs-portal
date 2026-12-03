@@ -25,11 +25,7 @@ import { cn } from "@/lib/utils";
 import { fmtNum, fmtPct } from "@/lib/league/publicStats";
 import type { TeamRatingKindResult } from "@/lib/league/teamRating";
 import {
-  METRIC_LABELS,
-  TEAM_RATING_MIN_GAMES,
-  TEAM_RATING_MIN_SERIES,
-  TEAM_RATING_MIN_MEASURED_GAMES,
-  TEAM_RATING_MIN_COVERAGE_PCT,
+  METRIC_LABELS, TEAM_SCORING_EXPLANATION, TEAM_COVERAGE_EXPLANATION,
   type TeamRatingMetric,
 } from "@/lib/league/teamRatingConfig";
 
@@ -51,7 +47,8 @@ function metricUnit(metric: TeamRatingMetric): string {
   switch (metric) {
     case "shootingPct":
     case "opponentShootingPct":
-      return "%";
+      return "";
+    case "savesPer100": return " / 100 shots";
     default:
       return "/game";
   }
@@ -66,6 +63,7 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
   const [open, setOpen] = useState(false);
   const isOffense = result.kind === "offensive";
   const Icon = isOffense ? Target : Shield;
+  const revised = result.expectedGames !== undefined;
   const rated = result.status === "rated" && result.rating != null;
   const hasMetrics = result.gamesPlayed > 0;
 
@@ -115,7 +113,7 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
                 className="rounded-md border border-border/60 bg-card-2 px-3 py-2"
               >
                 <p className="text-[10px] uppercase tracking-wide text-muted">
-                  {METRIC_LABELS[w.metric]}
+                  {(w.metric==="shootingPct" && !revised ? "Shooting %" : METRIC_LABELS[w.metric])}
                 </p>
                 <p className="mt-0.5 text-display text-base font-bold tnum text-foreground">
                   {fmtMetricValue(w.metric, v)}
@@ -166,10 +164,7 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
             play.
           </p>
           <p>
-            The rating is a weighted sum of tie-aware percentiles within the
-            league-wide qualified population (both groups). Lower-is-better
-            metrics invert the percentile; identical values are neutral at 50. A
-            higher score is better for both ratings.
+            {revised ? TEAM_SCORING_EXPLANATION : "Historical rating using league-wide tie-aware percentiles."}
           </p>
           <p className="font-semibold text-foreground/90">
             Weighted metrics (sum to 100)
@@ -177,7 +172,7 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
           <ul className="space-y-0.5 pl-3">
             {result.weights.map((w) => (
               <li key={w.metric}>
-                {METRIC_LABELS[w.metric]} — {w.weight}% weight ·{" "}
+                {(w.metric==="shootingPct" && !revised ? "Shooting %" : METRIC_LABELS[w.metric])} — {w.weight}% weight ·{" "}
                 {directionLabel(w.direction)}
               </li>
             ))}
@@ -190,30 +185,17 @@ function RatingCard({ result }: { result: TeamRatingKindResult }) {
               const partial = cov < 100;
               return (
                 <li key={w.metric}>
-                  {METRIC_LABELS[w.metric]}: {fmtNum(cov, 0)}% coverage ·{" "}
-                  {measured} of {result.gamesPlayed} eligible games
+                  {(w.metric==="shootingPct" && !revised ? "Shooting %" : METRIC_LABELS[w.metric])}: {fmtNum(cov, 0)}% coverage ·{" "}
+                  {measured} of {result.expectedGames??result.gamesPlayed} eligible games
                   {partial ? " (partial)" : ""}
                 </li>
               );
             })}
           </ul>
           <p>
-            Eligibility requires ≥{TEAM_RATING_MIN_GAMES} games across ≥
-            {TEAM_RATING_MIN_SERIES} distinct series, with every weighted metric
-            measured in ≥{TEAM_RATING_MIN_MEASURED_GAMES} games and ≥
-            {TEAM_RATING_MIN_COVERAGE_PCT}% coverage of eligible games.
-            Offensive and defensive availability are evaluated independently. A
-            comparative rating additionally requires at least two qualified
-            teams league-wide; with only one, supporting statistics remain
-            available but the rating and rank stay developing. Missing data is
-            never replaced with zero and weights are never redistributed.
+            {revised ? TEAM_COVERAGE_EXPLANATION : "Historical eligibility requires six games, two series, 80% coverage and two qualified teams."}
           </p>
-          {!isOffense && (
-            <p>
-              Saves are not weighted in the defensive formula — high save counts
-              alone do not distinguish strong defense from sustained pressure.
-            </p>
-          )}
+          {revised && !isOffense && <p>Team saves are measured per 100 opponent shots to account for defensive workload.</p>}
         </div>
       )}
     </section>

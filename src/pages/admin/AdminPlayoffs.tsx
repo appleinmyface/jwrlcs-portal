@@ -11,6 +11,8 @@ import PageLoader from "@/components/common/PageLoader";
  * the frontend checklist is informational. No direct table inserts.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { regularAwardsFinal } from "@/lib/league/seasonHonors";
+import { TeamAwardsSection } from "@/components/public/TeamAwardsSection";
 import { SeasonAwardEditor } from "@/components/admin/SeasonAwardEditor";
 import { PlayoffSeriesTasks } from "@/components/admin/PlayoffSeriesTasks";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -298,7 +300,7 @@ export default function AdminPlayoffs() {
           </Alert>
         )}
 
-        {snapshot && seasonId && snapshot.selectedSeasonId === seasonId && indexes && <SeasonAwardEditor key={seasonId} focusOnMount={params.get("panel") === "awards"} snapshot={snapshot} indexes={indexes} />}
+        {snapshot && seasonId && snapshot.selectedSeasonId === seasonId && indexes && <><SeasonAwardEditor key={seasonId} focusOnMount={params.get("panel") === "awards"} snapshot={snapshot} indexes={indexes} /><TeamAwardsSection admin final={regularAwardsFinal(snapshot)} snapshot={snapshot} indexes={indexes}/></>}
         {preflight && <PlayoffSeriesTasks key={seasonId} check={preflight} />}
 
         {/* Readiness checklist */}

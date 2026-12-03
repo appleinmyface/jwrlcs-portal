@@ -1,5 +1,7 @@
 # Season 8 additional awards review
 
+The later under-1600 Draft Steal rule supersedes the regression review below. See the [revised Season 8 report](season-8-team-ratings.md).
+
 Read-only calculation from the published JWRLCS season on December 3, 2026. All 30 regular-season series have official results. The following are projections or items for review. Publication is a separate administrator action.
 
 | Award | Statistically qualified | Eligible after restrictions | Current result |

@@ -76,7 +76,7 @@ const VERIFIED_SOURCES = new Set([
 ]);
 
 /** A verified demolition value is a nonnegative integer with verified source. */
-function verifiedDemo(
+export function verifiedDemo(
   v: number | null | undefined,
   source: string | null | undefined,
 ): number | null {
