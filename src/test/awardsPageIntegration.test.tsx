@@ -40,7 +40,7 @@ describe("Season 8 Awards route", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(5);
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("A0-0");
     expect(within(list).getAllByRole("listitem")[0].querySelector(".award-rank")).toHaveTextContent(/^1$/);
-    expect(mvp.getByText("Projected recipient:").parentElement).toHaveTextContent("A0-0");
+    expect(mvp.getByText("Winner").parentElement).toHaveTextContent("A0-0");
     fireEvent.click(mvp.getByRole("button", { name: "Show all 24 contenders" }));
     expect(within(list).getAllByRole("listitem")).toHaveLength(24);
     expect(mvp.queryByText("A5-0")).toBeNull();
@@ -74,7 +74,7 @@ describe("Season 8 Awards route", () => {
     expect(honors.getByText(/Exhibition captains:/)).toHaveTextContent(
       "Group B",
     );
-    expect(screen.getByText("Team Award Races")).toBeInTheDocument();
+    expect(screen.getByText("Team Awards")).toBeInTheDocument();
   });
   it("preserves statistics and All-Stars through a standings outage without inventing a winner", () => {
     standingsError = "Unavailable";
@@ -83,7 +83,7 @@ describe("Season 8 Awards route", () => {
     const mvp = within(
       screen.getByRole("region", { name: "Regular Season MVP" }),
     );
-    expect(mvp.queryByText("Projected recipient:")).toBeNull();
+    expect(mvp.queryByText("Winner")).toBeNull();
     expect(mvp.getByRole("list")).toHaveTextContent("A5-0");
     expect(mvp.getByRole("list")).toHaveTextContent("Playoff status unknown");
     expect(
@@ -93,12 +93,18 @@ describe("Season 8 Awards route", () => {
       ),
     ).toBeInTheDocument();
   });
-  it("does not recompute historical individual honors on a closed season", () => {
+  it("keeps final standings visible on a completed season and leaves Finals MVP pending", () => {
     data.snap.seasons[0].status = "completed";
     mount();
-    expect(screen.getByText("Award projections closed")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: "Regular Season MVP" }),
-    ).toBeNull();
+    expect(screen.getByText(/Final regular-season awards/)).toBeVisible();
+    expect(screen.getByText("Pending finals selection")).toBeVisible();
+  });
+
+  it("keeps incomplete schedules provisional and displays season-specific manual picks", () => {
+    data.snap.matches.pop();
+    data.snap.seasons[0].award_winners = { mostImproved: "A0-0" };
+    mount();
+    expect(screen.getByText(/Provisional award races/)).toBeVisible();
+    expect(screen.getByText("Provisional · A0-0")).toBeVisible();
   });
 });

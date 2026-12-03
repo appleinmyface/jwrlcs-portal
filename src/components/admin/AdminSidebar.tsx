@@ -99,7 +99,7 @@ function useExpandedGroups() {
       const saved = JSON.parse(
         localStorage.getItem(EXPANDED_GROUPS_KEY) || "{}",
       ) as Record<string, boolean>;
-      return saved;
+      return { competition: true, ...saved };
     } catch {
       return {};
     }
@@ -144,6 +144,7 @@ function NavItemLink({
     <NavLink
       to={item.to}
       end={item.end}
+      aria-label={collapsed ? item.label : undefined}
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(

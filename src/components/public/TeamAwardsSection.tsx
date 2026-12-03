@@ -40,6 +40,7 @@ import { TeamLogoMark } from "@/components/public/TeamLogoMark";
 import type { TeamRatingMetric } from "@/lib/league/teamRatingConfig";
 
 export interface TeamAwardsSectionProps {
+  final?: boolean;
   snapshot: import("@/lib/supabase/publicSnapshotTypes").PublicSnapshot;
   indexes: SnapshotIndexes;
 }
@@ -47,6 +48,7 @@ export interface TeamAwardsSectionProps {
 export function TeamAwardsSection({
   snapshot,
   indexes,
+  final = false,
 }: TeamAwardsSectionProps) {
   const races = useMemo(
     () => computeTeamAwardRaces(snapshot, indexes),
@@ -61,20 +63,17 @@ export function TeamAwardsSection({
           id="team-awards-title"
           className="text-display text-lg font-bold text-foreground sm:text-xl"
         >
-          Team Award Races
+          {final ? "Team Awards" : "Team Award Races"}
         </h2>
       </div>
       <p className="text-sm leading-relaxed text-muted">
-        Ongoing regular-season team award races. Ratings compare qualified teams
-        across the selected season — these are relative statistical ratings, not
-        opponent-adjusted ratings or percentages of games won. The leading team
-        is the current race leader; this pass does not publish official season
-        winners.
+        Ratings compare qualified teams across the regular season. Teams with equal ratings share a rank.
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {ordered.map((race) => (
           <TeamAwardRaceCard
             key={race.award.id}
+            final={final}
             race={race}
             indexes={indexes}
           />
@@ -87,9 +86,11 @@ export function TeamAwardsSection({
 /* ── single race card ── */
 
 function TeamAwardRaceCard({
+  final,
   race,
   indexes,
 }: {
+  final: boolean;
   race: TeamAwardRaceResult;
   indexes: SnapshotIndexes;
 }) {
@@ -108,7 +109,7 @@ function TeamAwardRaceCard({
             <span className="inline-flex items-center rounded bg-card-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
               {race.award.accent}
             </span>
-            <TeamRaceStatusBadge status={race.status} />
+            {final ? <span className="award-label">Final standings</span> : <TeamRaceStatusBadge status={race.status} />}
           </div>
           <h3
             id={`team-award-${race.award.id}-title`}

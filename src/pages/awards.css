@@ -68,3 +68,17 @@
   .award-tiers { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .award-tier:last-child { grid-column: 1/-1; }
 }
+
+.awards-page { --honors-accent: #70e3ee; }
+.award-feature { --honors-accent: #f4ce82; }
+.award-feature .award-identity { background: radial-gradient(ellipse at top right, #493e31, transparent 70%), linear-gradient(145deg, #182537, #090f19); }
+.award-race[data-award="ironWall"] { --honors-accent: #99b7ff; }
+.award-race[data-award="playmaker"] { --honors-accent: #c3aaff; }
+.award-race[data-award="secondMan"] { --honors-accent: #90d7bf; }
+.award-race[data-award="substitute"] { --honors-accent: #b7c9e5; }
+.award-stars { background: linear-gradient(120deg,#132e3c,#0a121e 75%); }
+.award-tier:first-child { border-color: #f4ce82; }
+.award-tier:last-child { border-color: #70e3ee; }
+.award-manual { background: #0a111b; border-left: 2px solid #407a89; padding: .75rem 1rem; }
+.award-manual dt { font-weight: 650; }
+.award-manual dd { color: #a9cad7; font-size: .85rem; margin-top: .25rem; }

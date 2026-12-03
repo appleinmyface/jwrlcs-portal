@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, CornerDownLeft } from "lucide-react";
+import { Search, CornerDownLeft, Medal } from "lucide-react";
 import {
   ALL_ADMIN_NAV_ITEMS,
   ADMIN_NAV_GROUPS,
@@ -23,6 +23,7 @@ interface CommandEntry {
 
 const ENTRIES: CommandEntry[] = [
   { item: ALL_ADMIN_NAV_ITEMS[0], groupLabel: "Overview" }, // Dashboard
+  { item: { to: "/admin/playoffs?panel=awards", label: "Season awards", icon: Medal }, groupLabel: "Competition" },
   ...ADMIN_NAV_GROUPS.flatMap((g) =>
     g.items.map((item) => ({ item, groupLabel: g.label })),
   ),

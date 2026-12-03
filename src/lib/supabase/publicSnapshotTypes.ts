@@ -11,6 +11,7 @@
  */
 
 export interface PubSeason {
+  award_winners?: Record<string, string> | null;
   roster_lock_at?: string | null;
   id: string;
   name: string;

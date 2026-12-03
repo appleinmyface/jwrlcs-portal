@@ -21,7 +21,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Menu, Home, RefreshCw } from "lucide-react";
-import { cn } from "@/lib/utils";
+import "./admin-shell.css";
 import { useAuth } from "@/lib/supabase/auth";
 import AdminSidebar, { useCollapsed } from "@/components/admin/AdminSidebar";
 import AdminCommandMenu from "@/components/admin/AdminCommandMenu";
@@ -75,6 +75,8 @@ export default function AdminLayout({
   const sidebarW = collapsed ? 76 : 264;
 
   return (
+    <>
+      <a href="#admin-content" className="admin-skip">Skip to page content</a>
     <div
       className="admin-shell min-h-screen bg-app lg:grid lg:grid-cols-[var(--admin-sidebar-w)_minmax(0,1fr)]"
       style={{ ["--admin-sidebar-w" as string]: `${sidebarW}px` }}
@@ -177,6 +179,7 @@ export default function AdminLayout({
             )}
             <Link
               to="/"
+              aria-label="Website home"
               className="touch-target inline-flex items-center gap-1.5 rounded-lg border border-border bg-elevated px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Home className="h-3.5 w-3.5" aria-hidden="true" />
@@ -187,7 +190,7 @@ export default function AdminLayout({
         </header>
 
         {/* Main content — mobile shows the page title here; desktop title is above. */}
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        <main id="admin-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
           {/* Mobile page title (lives below the compact header) */}
           <div className="mb-4 lg:hidden">
             <AdminBreadcrumbs />
@@ -208,5 +211,6 @@ export default function AdminLayout({
         </main>
       </div>
     </div>
+    </>
   );
 }
