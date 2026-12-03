@@ -135,6 +135,12 @@ function metric(metrics: unknown, key: string): number | null {
   return asNum(v);
 }
 
+function preseasonStarters(value:unknown):{playerId:string;mmr:number}[] {
+  if(!value || typeof value!=="object")return [];
+  const m=value as Record<string,unknown>;
+  if(m.ranking_type!=="preseason" || m.is_complete!==true || !Array.isArray(m.starters) || m.starters.length!==3)return [];
+  return m.starters.flatMap(r=>r && typeof r.player_id==="string" && Number.isInteger(r.official_jwrl_rating) && r.official_jwrl_rating>0 && r.membership_publication_state==="published" && r.player_publication_state==="published" ? [{playerId:r.player_id,mmr:r.official_jwrl_rating}] : []);
+}
 function mapEntryRow(r: RawEntry): PowerRankingEntryRaw {
   const metrics = r.metrics ?? null;
   const componentScores =
@@ -145,6 +151,7 @@ function mapEntryRow(r: RawEntry): PowerRankingEntryRaw {
   return {
     id: String(r.id ?? ""),
     edition_id: asStr(r.edition_id),
+    preseasonStarters: preseasonStarters(metrics),
     season_team_id: asStr(r.season_team_id),
     rank: asNum(r.rank),
     previous_rank: asNum(r.previous_rank),

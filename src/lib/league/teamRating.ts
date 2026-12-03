@@ -1,494 +1,362 @@
-/**
- * Team offensive/defensive statistical rating calculation.
- *
- * Pure functions over the normalized public snapshot — no network requests.
- *
- * Scope:
- *  - Published, completed regular-season games only (collectEligibleGames:
- *    excludes playoffs, exhibitions, draft, spectator). Count each game once.
- *  - Goals scored/conceded come from authoritative game scores
- *    (games.blue_score/orange_score) mapped to the correct team side.
- *  - Team and opponent shots require COMPLETE participating-player rows for
- *    that team in that game (3 distinct players); a partial game is skipped for
- *    that metric (never shown as a complete total). Duplicate rows are deduped
- *    by player; spectators are excluded by construction.
- *  - Percentages are computed from matched totals (goals over the SAME
- *    shot-covered games), never from averaging per-game percentages and never
- *    by combining all-game goals with a subset of shot data.
- *
- * Eligibility & coverage (per rating kind, evaluated independently):
- *  - >= TEAM_RATING_MIN_GAMES completed regular-season games.
- *  - >= TEAM_RATING_MIN_SERIES distinct completed regular-season series.
- *  - Every weighted metric measured in >= TEAM_RATING_MIN_MEASURED_GAMES games
- *    with >= TEAM_RATING_MIN_COVERAGE_PCT of the team's eligible games.
- *  - A zero total (shots) makes the corresponding percentage unavailable
- *    (null) — never replaced with zero. Missing data never becomes zero.
- *  - Offensive and defensive availability are independent; missing opponent-
- *    shot data can make defense unavailable without affecting offense.
- *
- * Scoring: each rating is a weighted (0–100) sum of tie-aware percentiles
- * within that rating's QUALIFIED season population (league-wide, both
- * groups). Lower-is-better metrics invert the percentile. Identical-value
- * populations are neutral (50), not artificially exceptional. The viewed
- * team's profile reads the league-wide result — it never percentiles against
- * only itself.
- */
 import type {
+  PubStat,
   PublicSnapshot,
   SnapshotIndexes,
-  PubGame,
-} from "@/lib/supabase/publicSnapshotTypes";
+} from "../supabase/publicSnapshotTypes";
 import {
-  collectEligibleGames,
-  isCompleteTeamAppearance,
-} from "./awardRaceHelpers";
-import { tieAwarePercentile } from "./awardRace";
+  computeHybridNormalization,
+  type HybridMemberResult,
+} from "./hybridNormalization";
+import { DEMOLITION_PRIOR, verifiedDemo } from "./adjustedDemolitions";
+import { SHOOTING_PRIOR } from "./adjustedShooting";
 import {
-  OFFENSIVE_WEIGHTS,
-  DEFENSIVE_WEIGHTS,
-  TEAM_RATING_MIN_GAMES,
-  TEAM_RATING_MIN_SERIES,
-  TEAM_RATING_MIN_MEASURED_GAMES,
-  TEAM_RATING_MIN_COVERAGE_PCT,
-  METRIC_LABELS,
+  computeTeamRatings as legacyRatings,
+  type TeamRatingKindResult as LegacyResult,
+} from "./teamRatingLegacy";
+import {
   WEIGHTS_BY_KIND,
+  TEAM_RATING_MIN_SERIES,
+  TEAM_RATING_MIN_GAMES,
+  TEAM_RATING_MIN_COVERAGE_PCT,
   type TeamRatingMetric,
   type TeamRatingKind,
   type TeamRatingWeight,
 } from "./teamRatingConfig";
-
+export * from "./teamRatingConfig";
 export type TeamRatingStatus = "rated" | "developing";
-
-/** Per-metric value (null = unavailable) plus sample/coverage counts. */
-export interface TeamRatingKindResult {
-  kind: TeamRatingKind;
-  status: TeamRatingStatus;
-  /** 0–100 weighted percentile rating, or null when developing. */
-  rating: number | null;
-  /** Shared rank within the qualified population (1, 2, 2, 4…), or null. */
-  rank: number | null;
-  /** Number of teams that qualified for this rating kind. */
-  qualifiedPopulation: number;
-  gamesPlayed: number;
-  seriesPlayed: number;
-  /** Per-metric values (full precision; null = unavailable). */
-  values: Record<TeamRatingMetric, number | null>;
-  /** Per-metric measured-game counts. */
-  measuredGames: Record<TeamRatingMetric, number>;
-  /** Per-metric coverage as a % of eligible games. */
-  coveragePct: Record<TeamRatingMetric, number>;
-  /** The weights actually used (read from the same config as the explanation). */
+export type MetricLine = HybridMemberResult &
+  TeamRatingWeight & { points: number };
+export interface TeamRatingKindResult
+  extends Omit<
+    LegacyResult,
+    "weights" | "values" | "coveragePct" | "measuredGames"
+  > {
   weights: readonly TeamRatingWeight[];
-  /** Specific reason the rating is developing, or null when rated. */
-  reason: string | null;
+  values: Record<string, number | null>;
+  coveragePct: Record<string, number>;
+  measuredGames: Record<string, number>;
+  expectedGames?: number;
+  demolition?: {
+    total: number | null;
+    games: number;
+    raw: number | null;
+    baseline: number | null;
+  };
+  lines?: MetricLine[];
+  issues?: string[];
 }
-
 export interface TeamRatingOutput {
   seasonTeamId: string;
   offensive: TeamRatingKindResult;
   defensive: TeamRatingKindResult;
 }
-
-/* ── per-game goal mapping from authoritative game scores ─────────────── */
-
-function goalsFor(game: PubGame, seasonTeamId: string): number {
-  if (game.blue_season_team_id === seasonTeamId) return game.blue_score ?? 0;
-  if (game.orange_season_team_id === seasonTeamId)
-    return game.orange_score ?? 0;
-  return 0;
-}
-
-function goalsAgainst(game: PubGame, seasonTeamId: string): number {
-  if (game.blue_season_team_id === seasonTeamId) return game.orange_score ?? 0;
-  if (game.orange_season_team_id === seasonTeamId) return game.blue_score ?? 0;
-  return 0;
-}
-
-/* ── raw per-team accumulation over eligible regular-season games ──────── */
-
-interface TeamRaw {
-  seasonTeamId: string;
-  gamesPlayed: number;
-  seriesSet: Set<string>;
-  goalsScored: number;
-  goalsConceded: number;
-  /** Sum of team shots over complete-coverage (3-row) team games. */
-  teamShots: number;
-  /** Sum of opponent shots over complete-coverage (3-row) opponent games. */
-  opponentShots: number;
-  /** Games where the team had complete (3 distinct) participating rows. */
-  teamShotsMeasuredGames: number;
-  /** Games where the opponent had complete (3 distinct) participating rows. */
-  opponentShotsMeasuredGames: number;
-  /** Team goals in team-shot-measured games (shooting-% numerator). */
-  goalsScoredInShotMeasured: number;
-  /** Goals conceded in opponent-shot-measured games (opponent-shooting-% numerator). */
-  goalsConcededInOppMeasured: number;
-}
-
-function computeTeamRaws(
-  snap: PublicSnapshot,
-  indexes: SnapshotIndexes,
-): Map<string, TeamRaw> {
-  const eligibleGames = collectEligibleGames(snap, indexes);
-  const statsByGame = indexes.statisticsByGameId;
-  const byTeam = new Map<string, TeamRaw>();
-  const ensure = (stId: string): TeamRaw => {
-    let r = byTeam.get(stId);
-    if (!r) {
-      r = {
-        seasonTeamId: stId,
-        gamesPlayed: 0,
-        seriesSet: new Set<string>(),
-        goalsScored: 0,
-        goalsConceded: 0,
-        teamShots: 0,
-        opponentShots: 0,
-        teamShotsMeasuredGames: 0,
-        opponentShotsMeasuredGames: 0,
-        goalsScoredInShotMeasured: 0,
-        goalsConcededInOppMeasured: 0,
-      };
-      byTeam.set(stId, r);
-    }
-    return r;
+const ratio = (n: number, d: number) => (d > 0 ? n / d : null);
+const valid = (x: unknown): x is number =>
+  typeof x === "number" && Number.isInteger(x) && x >= 0;
+function newSample() {
+  return {
+    games: 0,
+    series: new Set<string>(),
+    goals: 0,
+    shots: 0,
+    support: 0,
   };
-
-  for (const [, game] of eligibleGames) {
-    const blue = game.blue_season_team_id;
-    const orange = game.orange_season_team_id;
-    if (!blue || !orange) continue;
-
-    // Dedupe stat rows by player for this game (resolves duplicates; spectators
-    // have no row and are excluded by construction).
-    const rows = statsByGame.get(game.id) ?? [];
-    const seenPlayer = new Set<string>();
-    const dedup = rows.filter((r) => {
-      if (seenPlayer.has(r.player_id)) return false;
-      seenPlayer.add(r.player_id);
-      return true;
-    });
-
-    for (const stId of [blue, orange]) {
-      const raw = ensure(stId);
-      raw.gamesPlayed++;
-      raw.seriesSet.add(game.match_id);
-      raw.goalsScored += goalsFor(game, stId);
-      raw.goalsConceded += goalsAgainst(game, stId);
-
-      // Team shots: require a complete (3 distinct) team appearance.
-      if (isCompleteTeamAppearance(dedup, stId)) {
-        raw.teamShotsMeasuredGames++;
-        let sum = 0;
-        for (const r of dedup) {
-          if (r.season_team_id === stId) sum += r.shots;
-        }
-        raw.teamShots += sum;
-        raw.goalsScoredInShotMeasured += goalsFor(game, stId);
+}
+function newTeam() {
+  return {
+    expected: 0,
+    unknownCount: false,
+    demoGames: 0,
+    demos: 0,
+    issues: new Set<string>(),
+    offensive: newSample(),
+    defensive: newSample(),
+  };
+}
+type Team = ReturnType<typeof newTeam>;
+type Counts = "assists" | "saves" | "shots";
+function completeSide(rows: PubStat[], team: string) {
+  const side = rows.filter((r) => r.season_team_id === team);
+  const byId = new Map<string, PubStat>();
+  for (const r of side) {
+    const previous = byId.get(r.player_id);
+    if (
+      rows.some(
+        (o) => o.player_id === r.player_id && o.season_team_id !== team,
+      ) ||
+      (previous &&
+        (
+          [
+            "assists",
+            "saves",
+            "shots",
+            "demolitions_inflicted",
+            "demolitions_inflicted_source",
+          ] as const
+        ).some((k) => r[k] !== previous[k]))
+    )
+      return [];
+    byId.set(r.player_id, r);
+  }
+  return byId.size === 3 ? [...byId.values()] : [];
+}
+function sum(rows: PubStat[], key: Counts) {
+  return rows.length === 3 && rows.every((r) => valid(r[key]))
+    ? rows.reduce((a, r) => a + r[key], 0)
+    : null;
+}
+function accumulate(s: PublicSnapshot, ix: SnapshotIndexes) {
+  const teams = new Map(
+    s.seasonTeams
+      .filter((t) => t.season_id === s.selectedSeasonId)
+      .map((t) => [t.id, newTeam()]),
+  );
+  for (const m of s.matches) {
+    if (
+      m.season_id !== s.selectedSeasonId ||
+      m.publication_state !== "published" ||
+      m.status !== "completed" ||
+      !["regular", "group", "regular_season", "regular-season"].includes(
+        m.phase.toLowerCase(),
+      )
+    )
+      continue;
+    const sides = [m.home_season_team_id, m.away_season_team_id];
+    const games = [
+      ...new Map(
+        (ix.gamesByMatchId.get(m.id) ?? [])
+          .filter(
+            (g) =>
+              g.status === "completed" && g.publication_state === "published",
+          )
+          .map((g) => [g.id, g]),
+      ).values(),
+    ];
+    const expected =
+      valid(m.home_series_wins) && valid(m.away_series_wins)
+        ? m.home_series_wins + m.away_series_wins
+        : null;
+    for (const id of sides) {
+      const team = id && teams.get(id);
+      if (!team) continue;
+      team.expected += Math.max(expected ?? 0, games.length);
+      if (expected === null) team.unknownCount = true;
+      if (expected !== games.length)
+        team.issues.add(
+          m.match_code + " · series total and recorded games require review",
+        );
+    }
+    const slots = new Map<number, number>();
+    for (const g of games)
+      slots.set(g.game_number, (slots.get(g.game_number) ?? 0) + 1);
+    for (const g of games) {
+      const ids = [g.blue_season_team_id, g.orange_season_team_id];
+      if (
+        ids[0] === ids[1] ||
+        ids.some((id) => !id || !sides.includes(id)) ||
+        slots.get(g.game_number) !== 1
+      ) {
+        for (const id of sides)
+          if (id)
+            teams
+              .get(id)
+              ?.issues.add(m.match_code + " · conflicting game identity");
+        continue;
       }
-
-      // Opponent shots: require a complete (3 distinct) opponent appearance.
-      const oppId = stId === blue ? orange : blue;
-      if (isCompleteTeamAppearance(dedup, oppId)) {
-        raw.opponentShotsMeasuredGames++;
-        let sum = 0;
-        for (const r of dedup) {
-          if (r.season_team_id === oppId) sum += r.shots;
+      const scores = [g.blue_score, g.orange_score];
+      const stats = ix.statisticsByGameId.get(g.id) ?? [];
+      const lineups = ids.map((id) => completeSide(stats, id!));
+      ids.forEach((id, i) => {
+        const team = teams.get(id!);
+        if (!team) return;
+        const side = lineups[i],
+          shots = sum(side, "shots"),
+          assists = sum(side, "assists"),
+          saves = sum(side, "saves");
+        const oppShots = sum(lineups[1 - i], "shots"),
+          goals = scores[i],
+          conceded = scores[1 - i];
+        if (valid(goals) && shots !== null && assists !== null) {
+          const o = team.offensive;
+          o.games++;
+          o.series.add(m.id);
+          o.goals += goals;
+          o.shots += shots;
+          o.support += assists;
+          if (goals > shots)
+            team.issues.add(
+              m.match_code + " · official goals exceed recorded shots",
+            );
+        } else
+          team.issues.add(m.match_code + " · incomplete offensive statistics");
+        if (valid(conceded) && oppShots !== null && saves !== null) {
+          const d = team.defensive;
+          d.games++;
+          d.series.add(m.id);
+          d.goals += conceded;
+          d.shots += oppShots;
+          d.support += saves;
+        } else
+          team.issues.add(m.match_code + " · incomplete defensive statistics");
+        const demos = side.map((r) =>
+          verifiedDemo(
+            r.demolitions_inflicted,
+            r.demolitions_inflicted_source === "administrator_entered"
+              ? "manual"
+              : r.demolitions_inflicted_source,
+          ),
+        );
+        if (demos.length === 3 && demos.every((v): v is number => v !== null)) {
+          team.demoGames++;
+          team.demos += demos.reduce((a, b) => a + b, 0);
         }
-        raw.opponentShots += sum;
-        raw.goalsConcededInOppMeasured += goalsAgainst(game, stId);
-      }
+      });
     }
   }
-
-  return byTeam;
+  return teams;
 }
-
-/* ── derived values + sample/coverage ──────────────────────────────────── */
-
-interface Derived {
-  values: Record<TeamRatingMetric, number | null>;
-  measuredGames: Record<TeamRatingMetric, number>;
-  coveragePct: Record<TeamRatingMetric, number>;
-}
-
-function pctOf(measured: number, eligible: number): number {
-  return eligible > 0 ? (measured / eligible) * 100 : 0;
-}
-
-function derive(raw: TeamRaw): Derived {
-  const gp = raw.gamesPlayed;
-  const teamMeasured = raw.teamShotsMeasuredGames;
-  const oppMeasured = raw.opponentShotsMeasuredGames;
-
-  const values: Record<TeamRatingMetric, number | null> = {
-    goalsScoredPerGame: gp > 0 ? raw.goalsScored / gp : null,
-    shotsPerGame: teamMeasured > 0 ? raw.teamShots / teamMeasured : null,
-    // Zero total shots → unavailable (null), never 0%.
-    shootingPct:
-      raw.teamShots > 0
-        ? (raw.goalsScoredInShotMeasured / raw.teamShots) * 100
-        : null,
-    goalsConcededPerGame: gp > 0 ? raw.goalsConceded / gp : null,
-    opponentShotsPerGame:
-      oppMeasured > 0 ? raw.opponentShots / oppMeasured : null,
-    opponentShootingPct:
-      raw.opponentShots > 0
-        ? (raw.goalsConcededInOppMeasured / raw.opponentShots) * 100
-        : null,
-  };
-
-  // Goals are measured in every eligible game (authoritative game scores);
-  // shots / shooting % only in complete-coverage games.
-  const measuredGames: Record<TeamRatingMetric, number> = {
-    goalsScoredPerGame: gp,
-    goalsConcededPerGame: gp,
-    shotsPerGame: teamMeasured,
-    shootingPct: teamMeasured,
-    opponentShotsPerGame: oppMeasured,
-    opponentShootingPct: oppMeasured,
-  };
-  const coveragePct: Record<TeamRatingMetric, number> = {
-    goalsScoredPerGame: pctOf(gp, gp),
-    goalsConcededPerGame: pctOf(gp, gp),
-    shotsPerGame: pctOf(teamMeasured, gp),
-    shootingPct: pctOf(teamMeasured, gp),
-    opponentShotsPerGame: pctOf(oppMeasured, gp),
-    opponentShootingPct: pctOf(oppMeasured, gp),
-  };
-
-  return { values, measuredGames, coveragePct };
-}
-
-/* ── eligibility / coverage gate (per kind, independent) ──────────────── */
-
-function kindAvailability(
-  raw: TeamRaw,
-  derived: Derived,
-  weights: readonly TeamRatingWeight[],
-): { available: boolean; reason: string | null } {
-  if (raw.gamesPlayed < TEAM_RATING_MIN_GAMES) {
-    return {
-      available: false,
-      reason: `Fewer than ${TEAM_RATING_MIN_GAMES} eligible games`,
-    };
-  }
-  if (raw.seriesSet.size < TEAM_RATING_MIN_SERIES) {
-    return {
-      available: false,
-      reason: `Fewer than ${TEAM_RATING_MIN_SERIES} distinct series`,
-    };
-  }
-  for (const w of weights) {
-    const measured = derived.measuredGames[w.metric];
-    const cov = derived.coveragePct[w.metric];
-    if (measured < TEAM_RATING_MIN_MEASURED_GAMES) {
-      return {
-        available: false,
-        reason: `${METRIC_LABELS[w.metric]} measured in fewer than ${TEAM_RATING_MIN_MEASURED_GAMES} games`,
-      };
-    }
-    if (cov < TEAM_RATING_MIN_COVERAGE_PCT) {
-      return {
-        available: false,
-        reason: `${METRIC_LABELS[w.metric]} coverage below ${TEAM_RATING_MIN_COVERAGE_PCT}% of eligible games`,
-      };
-    }
-    // A zero total (shots) makes the percentage unavailable — never zero.
-    if (derived.values[w.metric] == null) {
-      return {
-        available: false,
-        reason: `${METRIC_LABELS[w.metric]} unavailable (insufficient shot data)`,
-      };
-    }
-  }
-  return { available: true, reason: null };
-}
-
-/* ── rating computation within the qualified population ───────────────── */
-
-interface Qualified {
-  seasonTeamId: string;
-  raw: TeamRaw;
-  derived: Derived;
-}
-
-function assignSharedRanks<T extends { rating: number; seasonTeamId: string }>(
-  sorted: T[],
-): (T & { rank: number })[] {
-  let prevScore: number | null = null;
-  let prevRank = 0;
-  return sorted.map((row, i) => {
-    if (prevScore === null || Math.abs(row.rating - prevScore) > 1e-12) {
-      prevRank = i + 1;
-      prevScore = row.rating;
-    }
-    return { ...row, rank: prevRank };
-  });
-}
-
-function computeKind(
-  raws: Map<string, TeamRaw>,
+function derived(
+  t: Team,
   kind: TeamRatingKind,
-): Map<string, TeamRatingKindResult> {
-  const weights = WEIGHTS_BY_KIND[kind];
-  const qualified: Qualified[] = [];
-  const availabilityByTeam = new Map<
-    string,
-    { available: boolean; reason: string | null }
-  >();
-
-  for (const raw of raws.values()) {
-    const derived = derive(raw);
-    const av = kindAvailability(raw, derived, weights);
-    availabilityByTeam.set(raw.seasonTeamId, av);
-    if (av.available)
-      qualified.push({ seasonTeamId: raw.seasonTeamId, raw, derived });
-  }
-
-  const populationSize = qualified.length;
-
-  // Population arrays for each metric within the qualified population.
-  const pops = new Map<TeamRatingMetric, number[]>();
-  for (const w of weights) {
-    pops.set(
+  shooting: number | null,
+  demos: number | null,
+): TeamRatingKindResult {
+  const a = t[kind],
+    weights = WEIGHTS_BY_KIND[kind];
+  const values: Record<string, number | null> = {
+    goalsScoredPerGame: ratio(t.offensive.goals, t.offensive.games),
+    assistsPerGame: ratio(t.offensive.support, t.offensive.games),
+    shotsPerGame: ratio(t.offensive.shots, t.offensive.games),
+    shootingPct:
+      shooting === null || !t.offensive.games
+        ? null
+        : (100 * (t.offensive.goals + SHOOTING_PRIOR * shooting)) /
+          (t.offensive.shots + SHOOTING_PRIOR),
+    goalsConcededPerGame: ratio(t.defensive.goals, t.defensive.games),
+    opponentShotsPerGame: ratio(t.defensive.shots, t.defensive.games),
+    savesPer100: ratio(100 * t.defensive.support, t.defensive.shots),
+    opponentShootingPct: ratio(100 * t.defensive.goals, t.defensive.shots),
+    adjustedDemos:
+      demos === null
+        ? null
+        : (t.demos + DEMOLITION_PRIOR * demos) /
+          (t.demoGames + DEMOLITION_PRIOR),
+  };
+  const measuredGames = Object.fromEntries(
+    weights.map((w) => [
       w.metric,
-      qualified.map((q) => q.derived.values[w.metric] ?? 0),
-    );
-  }
-
-  const scored = qualified.map((q) => {
-    let rating = 0;
-    for (const w of weights) {
-      const v = q.derived.values[w.metric] ?? 0;
-      let p = tieAwarePercentile(pops.get(w.metric)!, v);
-      if (w.direction === "low") p = 100 - p;
-      rating += (p * w.weight) / 100;
-    }
-    return { seasonTeamId: q.seasonTeamId, rating, q };
-  });
-
-  scored.sort((a, b) => {
-    if (Math.abs(b.rating - a.rating) > 1e-12) return b.rating - a.rating;
-    return a.seasonTeamId.localeCompare(b.seasonTeamId);
-  });
-  const ranked = assignSharedRanks(scored);
-  const rankByTeam = new Map<string, number>();
-  for (const r of ranked) rankByTeam.set(r.seasonTeamId, r.rank);
-
-  const out = new Map<string, TeamRatingKindResult>();
-  const hasComparison = populationSize >= 2;
-  for (const raw of raws.values()) {
-    const derived = derive(raw);
-    const av = availabilityByTeam.get(raw.seasonTeamId)!;
-    // Metric availability = this team satisfies its own sample/coverage
-    // requirements. A comparative rating additionally requires a league-wide
-    // comparison population of at least two qualified teams. With only one
-    // qualified team, supporting metrics remain available but the rating and
-    // rank stay "developing — awaiting another qualified team" rather than
-    // presenting a neutral 50/100 as an established comparative rating.
-    const metricsAvailable = av.available;
-    const isRated = metricsAvailable && hasComparison;
-    const ratingEntry = isRated
-      ? ranked.find((r) => r.seasonTeamId === raw.seasonTeamId)
-      : undefined;
-    out.set(raw.seasonTeamId, {
-      kind,
-      status: isRated ? "rated" : "developing",
-      rating: ratingEntry ? ratingEntry.rating : null,
-      rank: isRated ? (rankByTeam.get(raw.seasonTeamId) ?? null) : null,
-      qualifiedPopulation: populationSize,
-      gamesPlayed: raw.gamesPlayed,
-      seriesPlayed: raw.seriesSet.size,
-      values: derived.values,
-      measuredGames: derived.measuredGames,
-      coveragePct: derived.coveragePct,
-      weights,
-      reason: !metricsAvailable
-        ? (av.reason ?? "Rating developing")
-        : !hasComparison
-          ? "Rating developing — awaiting another qualified team"
-          : null,
-    });
-  }
-  return out;
-}
-
-/**
- * Compute offensive + defensive team ratings for every season_team in the
- * snapshot (league-wide, both groups). Keyed by season_team id so a profile
- * reads its own result and the upcoming team award cards consume the same
- * ratings without recalculating a different score.
- */
-export function computeTeamRatings(
-  snap: PublicSnapshot,
-  indexes: SnapshotIndexes,
-): Map<string, TeamRatingOutput> {
-  const raws = computeTeamRaws(snap, indexes);
-  const offensive = computeKind(raws, "offensive");
-  const defensive = computeKind(raws, "defensive");
-  const out = new Map<string, TeamRatingOutput>();
-  // Include every season_team that appears in either map (covers teams with no
-  // eligible games — they show a developing state).
-  const allIds = new Set<string>([...offensive.keys(), ...defensive.keys()]);
-  for (const stId of allIds) {
-    out.set(stId, {
-      seasonTeamId: stId,
-      offensive: offensive.get(stId) ?? developKind("offensive", stId),
-      defensive: defensive.get(stId) ?? developKind("defensive", stId),
-    });
-  }
-  return out;
-}
-
-/** A developing placeholder for a season_team with no eligible games at all. */
-function developKind(kind: TeamRatingKind, stId: string): TeamRatingKindResult {
+      w.metric === "adjustedDemos" ? t.demoGames : a.games,
+    ]),
+  );
+  const coveragePct = Object.fromEntries(
+    weights.map((w) => [
+      w.metric,
+      t.expected ? (100 * measuredGames[w.metric]) / t.expected : 0,
+    ]),
+  );
+  const unavailable = weights.find((w) => values[w.metric] === null);
+  const reason =
+    a.games < TEAM_RATING_MIN_GAMES
+      ? "Fewer than 12 recorded games"
+      : a.series.size < TEAM_RATING_MIN_SERIES
+        ? "Fewer than 4 distinct recorded series"
+        : t.unknownCount
+          ? "Official series game count unavailable"
+          : a.games * 100 < t.expected * TEAM_RATING_MIN_COVERAGE_PCT
+            ? "Core statistical coverage below 80%"
+            : demos === null
+              ? "No verified league demolition baseline"
+              : unavailable
+                ? "Missing statistical input: " + unavailable.metric
+                : null;
   return {
     kind,
     status: "developing",
-    rating: null,
     rank: null,
+    rating: null,
     qualifiedPopulation: 0,
-    gamesPlayed: 0,
-    seriesPlayed: 0,
-    values: {
-      goalsScoredPerGame: null,
-      shotsPerGame: null,
-      shootingPct: null,
-      goalsConcededPerGame: null,
-      opponentShotsPerGame: null,
-      opponentShootingPct: null,
+    gamesPlayed: a.games,
+    seriesPlayed: a.series.size,
+    expectedGames: t.expected,
+    values,
+    measuredGames,
+    coveragePct,
+    weights,
+    reason,
+    lines: [],
+    issues: [...t.issues],
+    demolition: {
+      games: t.demoGames,
+      total: t.demoGames ? t.demos : null,
+      raw: ratio(t.demos, t.demoGames),
+      baseline: demos,
     },
-    measuredGames: {
-      goalsScoredPerGame: 0,
-      shotsPerGame: 0,
-      shootingPct: 0,
-      goalsConcededPerGame: 0,
-      opponentShotsPerGame: 0,
-      opponentShootingPct: 0,
-    },
-    coveragePct: {
-      goalsScoredPerGame: 0,
-      shotsPerGame: 0,
-      shootingPct: 0,
-      goalsConcededPerGame: 0,
-      opponentShotsPerGame: 0,
-      opponentShootingPct: 0,
-    },
-    weights: WEIGHTS_BY_KIND[kind],
-    reason: "Fewer than 6 eligible games",
   };
 }
-
-// Re-export the config constants consumers need for explanation text.
-export {
-  OFFENSIVE_WEIGHTS,
-  DEFENSIVE_WEIGHTS,
-  TEAM_RATING_MIN_GAMES,
-  TEAM_RATING_MIN_SERIES,
-  TEAM_RATING_MIN_MEASURED_GAMES,
-  TEAM_RATING_MIN_COVERAGE_PCT,
-  METRIC_LABELS,
-  WEIGHTS_BY_KIND,
-};
-export type { TeamRatingMetric, TeamRatingKind, TeamRatingWeight };
+export function computeTeamRatings(
+  s: PublicSnapshot,
+  ix: SnapshotIndexes,
+): Map<string, TeamRatingOutput> {
+  const season = s.seasons.find((x) => x.id === s.selectedSeasonId);
+  if (season?.season_number != null && season.season_number < 8)
+    return legacyRatings(s, ix);
+  const teams = accumulate(s, ix);
+  let goals = 0,
+    shots = 0,
+    demos = 0,
+    demoGames = 0;
+  for (const t of teams.values()) {
+    goals += t.offensive.goals;
+    shots += t.offensive.shots;
+    demos += t.demos;
+    demoGames += t.demoGames;
+  }
+  const out = new Map<string, TeamRatingOutput>();
+  for (const [id, t] of teams) {
+    const make = (k: TeamRatingKind) =>
+      derived(t, k, ratio(goals, shots), ratio(demos, demoGames));
+    out.set(id, {
+      seasonTeamId: id,
+      offensive: make("offensive"),
+      defensive: make("defensive"),
+    });
+  }
+  for (const kind of ["offensive", "defensive"] as const) {
+    const all = [...out.values()].map((r) => r[kind]);
+    const pool = all.filter((r) => !r.reason);
+    all.forEach((r) => (r.qualifiedPopulation = pool.length));
+    if (pool.length < 3) {
+      pool.forEach(
+        (r) => (r.reason = "At least three qualified teams required"),
+      );
+      continue;
+    }
+    for (const w of WEIGHTS_BY_KIND[kind]) {
+      const normalized = computeHybridNormalization(
+        pool.map((r) => r.values[w.metric]),
+        w.direction === "high" ? "higher" : "lower",
+      );
+      if (normalized.kind !== "ok")
+        throw Error("Invalid qualified metric: " + w.metric);
+      pool.forEach((r, i) => {
+        const member = normalized.members[i];
+        r.lines!.push({
+          ...w,
+          ...member,
+          points: (member.hybridScore * w.weight) / 100,
+        });
+      });
+    }
+    for (const r of pool) {
+      r.status = "rated";
+      r.rating = r.lines!.reduce((total, l) => total + l.points, 0);
+    }
+    pool.sort((a, b) => b.rating! - a.rating!);
+    pool.forEach(
+      (r, i) =>
+        (r.rank =
+          i && r.rating === pool[i - 1].rating ? pool[i - 1].rank : i + 1),
+    );
+  }
+  return out;
+}

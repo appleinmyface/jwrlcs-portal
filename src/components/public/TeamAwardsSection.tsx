@@ -14,13 +14,11 @@
  * read from the shared config. Uses semantic design tokens only.
  */
 import { useMemo, useState } from "react";
+import { useTeamAwardPublications } from "@/lib/useTeamAwardPublications";
 import { Link } from "react-router-dom";
 import { ChevronDown, Info, Target, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  teamNameForSeasonTeam,
-  teamSlugForSeasonTeam,
-} from "@/lib/league/publicStats";
+import { teamSlugForSeasonTeam } from "@/lib/league/publicStats";
 import { fmtNum, fmtPct } from "@/lib/league/publicStatsHelpers";
 import type { SnapshotIndexes } from "@/lib/supabase/publicSnapshotTypes";
 import {
@@ -30,10 +28,6 @@ import {
 } from "@/lib/league/teamAwardRace";
 import {
   METRIC_LABELS,
-  TEAM_RATING_MIN_GAMES,
-  TEAM_RATING_MIN_SERIES,
-  TEAM_RATING_MIN_MEASURED_GAMES,
-  TEAM_RATING_MIN_COVERAGE_PCT,
   TEAM_AWARD_DISPLAY_LIMIT,
 } from "@/lib/league/teamAwardRace";
 import { TeamLogoMark } from "@/components/public/TeamLogoMark";
@@ -41,6 +35,7 @@ import type { TeamRatingMetric } from "@/lib/league/teamRatingConfig";
 
 export interface TeamAwardsSectionProps {
   final?: boolean;
+  admin?: boolean;
   snapshot: import("@/lib/supabase/publicSnapshotTypes").PublicSnapshot;
   indexes: SnapshotIndexes;
 }
@@ -49,11 +44,21 @@ export function TeamAwardsSection({
   snapshot,
   indexes,
   final = false,
+  admin = false,
 }: TeamAwardsSectionProps) {
   const races = useMemo(
     () => computeTeamAwardRaces(snapshot, indexes),
     [snapshot, indexes],
   );
+  const revised =
+    (snapshot.seasons.find((s) => s.id === snapshot.selectedSeasonId)
+      ?.season_number ?? 8) >= 8;
+  const published = useTeamAwardPublications(
+    snapshot.selectedSeasonId,
+    revised,
+  );
+  const [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
   const ordered = [...races.values()];
 
   return (
@@ -67,18 +72,73 @@ export function TeamAwardsSection({
         </h2>
       </div>
       <p className="text-sm leading-relaxed text-muted">
-        Ratings compare qualified teams across the regular season. Teams with equal ratings share a rank.
+        Ratings compare qualified teams across the regular season. Teams with
+        equal ratings share a rank.
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {ordered.map((race) => (
-          <TeamAwardRaceCard
-            key={race.award.id}
-            final={final}
-            race={race}
-            indexes={indexes}
-          />
-        ))}
+        {ordered.map((live) => {
+          const archived = published.rows.find(
+            (r) => r.award.id === live.award.id,
+          );
+          const race = archived ?? live;
+          return (
+            <div key={race.award.id}>
+              <TeamAwardRaceCard
+                key={race.award.id}
+                final={final}
+                archived={!!archived}
+                revised={revised}
+                race={race}
+                indexes={indexes}
+              />
+              {admin && revised && !archived && (
+                <details className="surface-card mt-2 p-3">
+                  <summary>Review publication</summary>
+                  <p className="mt-2">
+                    Check the team coverage and scoring breakdowns. Approval
+                    publishes the leaders and permanently records these
+                    standings.
+                  </p>
+                  <button
+                    className="mt-2 rounded bg-primary px-3 py-2 text-primary-foreground"
+                    disabled={
+                      !final ||
+                      !race.ranking.length ||
+                      busy ||
+                      !!published.error ||
+                      published.loading
+                    }
+                    onClick={async () => {
+                      setBusy(true);
+                      setMessage("");
+                      try {
+                        await published.publish(race);
+                        setMessage("Winner published.");
+                      } catch (e) {
+                        setMessage(
+                          e instanceof Error ? e.message : "Publication failed",
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Approve and publish {race.award.name}
+                  </button>
+                </details>
+              )}
+            </div>
+          );
+        })}
       </div>
+      {published.error && (
+        <p role="status">
+          {admin
+            ? published.error
+            : "Official publication status unavailable. Live ratings are shown."}
+        </p>
+      )}
+      {message && <p role="status">{message}</p>}
     </section>
   );
 }
@@ -87,10 +147,14 @@ export function TeamAwardsSection({
 
 function TeamAwardRaceCard({
   final,
+  archived,
+  revised,
   race,
   indexes,
 }: {
   final: boolean;
+  archived: boolean;
+  revised: boolean;
   race: TeamAwardRaceResult;
   indexes: SnapshotIndexes;
 }) {
@@ -109,7 +173,15 @@ function TeamAwardRaceCard({
             <span className="inline-flex items-center rounded bg-card-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
               {race.award.accent}
             </span>
-            {final ? <span className="award-label">Final standings</span> : <TeamRaceStatusBadge status={race.status} />}
+            <span className="award-label">
+              {archived
+                ? "Finalized Winner"
+                : race.status === "developing"
+                  ? "Insufficient Data"
+                  : final
+                    ? "Final Standings · Pending Statistical Review"
+                    : "Active Race"}
+            </span>
           </div>
           <h3
             id={`team-award-${race.award.id}-title`}
@@ -127,6 +199,15 @@ function TeamAwardRaceCard({
         />
       </header>
 
+      {race.candidates.length > 0 && (
+        <p className="mb-2 text-xs font-semibold">
+          {archived ? "Finalized Winner" : "Projected Leader"} ·{" "}
+          {race.ranking
+            .filter((t) => t.rank === 1)
+            .map((t) => t.name)
+            .join(" / ")}
+        </p>
+      )}
       {race.status === "active" && race.candidates.length > 0 ? (
         <ActiveTeamRace
           race={race}
@@ -138,7 +219,7 @@ function TeamAwardRaceCard({
       )}
 
       <div className="mt-auto pt-3">
-        <TeamScoringExpansion race={race} />
+        <TeamScoringExpansion race={race} revised={revised} />
       </div>
     </section>
   );
@@ -183,7 +264,7 @@ function TeamCandidateRow({
 }) {
   const teamSlug =
     teamSlugForSeasonTeam(candidate.seasonTeamId, indexes) ?? undefined;
-  const teamName = teamNameForSeasonTeam(candidate.seasonTeamId, indexes);
+  const teamName = candidate.name;
   const href = teamSlug ? `/teams/${teamSlug}` : "#";
 
   return (
@@ -258,39 +339,12 @@ function DevelopingTeamRace({ race }: { race: TeamAwardRaceResult }) {
     <div className="flex flex-col gap-1.5 rounded-md border border-dashed border-border bg-card-2/30 px-3 py-3 text-center">
       <p className="text-sm font-semibold text-foreground">Race developing</p>
       <p className="text-xs text-muted">
-        {race.reason ??
-          "Fewer than two qualified teams so far — at least two are needed for a comparative rating."}
+        {race.reason ?? "Insufficient data for a comparative rating."}
       </p>
       <p className="text-[11px] text-muted">
         Full requirements are listed in the scoring disclosure below.
       </p>
     </div>
-  );
-}
-
-/* ── status badge ── */
-
-function TeamRaceStatusBadge({
-  status,
-}: {
-  status: TeamAwardRaceResult["status"];
-}) {
-  if (status === "active") {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-        <span
-          className="h-1.5 w-1.5 rounded-full bg-primary"
-          aria-hidden="true"
-        />
-        Live
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-card-2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-      <span className="h-1.5 w-1.5 rounded-full bg-muted" aria-hidden="true" />
-      Race developing
-    </span>
   );
 }
 
@@ -304,7 +358,13 @@ function fmtMetricValue(metric: TeamRatingMetric, v: number | null): string {
   return fmtNum(v, 2);
 }
 
-function TeamScoringExpansion({ race }: { race: TeamAwardRaceResult }) {
+function TeamScoringExpansion({
+  race,
+  revised,
+}: {
+  race: TeamAwardRaceResult;
+  revised: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const isOffense = race.award.kind === "offensive";
   const weights = race.weights;
@@ -335,21 +395,14 @@ function TeamScoringExpansion({ race }: { race: TeamAwardRaceResult }) {
           className="mt-2 rounded-lg border border-border bg-card-2/60 p-3 text-[11px] leading-relaxed text-muted"
         >
           <p className="mb-2 font-semibold text-foreground/90">
-            Rating = Σ(percentile × weight / 100)
+            {revised
+              ? "Hybrid rating · 25% tie-aware percentile and 75% statistical magnitude"
+              : "Historical percentile rating"}
           </p>
           <p className="mb-2">
-            A relative statistical rating from published, completed
-            regular-season games only (playoffs, exhibitions, draft, and
-            spectator matches are excluded). Each game is counted once. Ratings
-            compare qualified teams across the selected season — they are not
-            opponent-adjusted and do not measure every aspect of team play, and
-            they are not percentages of games won.
-          </p>
-          <p className="mb-2">
-            The rating is a weighted sum of tie-aware percentiles within the
-            league-wide qualified population (both groups). Lower-is-better
-            metrics invert the percentile; identical values are neutral at 50. A
-            higher score is better for both ratings.
+            Teams from both groups share one comparison population, including
+            teams eliminated from playoffs. Identical values score 50. The
+            weighted contributions add up to the rating.
           </p>
           <table className="mb-2 w-full border-collapse text-left">
             <thead>
@@ -386,28 +439,115 @@ function TeamScoringExpansion({ race }: { race: TeamAwardRaceResult }) {
               </tr>
             </tfoot>
           </table>
-          <p className="mt-2">
-            Eligibility requires ≥{TEAM_RATING_MIN_GAMES} games across ≥
-            {TEAM_RATING_MIN_SERIES} distinct series, with every weighted metric
-            measured in ≥{TEAM_RATING_MIN_MEASURED_GAMES} games and ≥
-            {TEAM_RATING_MIN_COVERAGE_PCT}% coverage of eligible games. A
-            comparative rating additionally requires at least two qualified
-            teams league-wide. Offensive and defensive availability are
-            evaluated independently. Missing data is never replaced with zero
-            and weights are never redistributed.
-          </p>
-          {!isOffense && (
-            <p className="mt-2">
-              Saves are not weighted in the defensive formula — high save counts
-              alone do not distinguish strong defense from sustained pressure.
-            </p>
+          {revised && (
+            <>
+              <p>
+                At least 12 matched games, four series, 80% coverage of official
+                games and three qualified teams are required. Offense and
+                defense qualify independently. Each metric uses the same games
+                as the other core metrics in that award.
+              </p>
+              <p>
+                Adjusted shooting uses a 20-shot league prior. Saves per 100
+                opponent shots measure saves relative to defensive workload.
+                Adjusted demos use a six-game league prior; all three players
+                need verified values. With zero verified team games the league
+                baseline supplies the estimate. Without a verified league
+                baseline the rating is unavailable.
+              </p>
+              <p>
+                Magnitude compares the team value with the population mean. For
+                higher-is-better metrics it is 100 × value / (value + mean). For
+                lower-is-better metrics it is 100 × mean / (value + mean), with
+                percentile direction reversed.
+              </p>
+            </>
+          )}
+          {race.ranking.map((t) => (
+            <details key={t.seasonTeamId} className="mt-2">
+              <summary>
+                {t.name} · {t.rating.toFixed(2)} / 100
+              </summary>
+              <p>
+                {t.gamesPlayed} of {t.expectedGames ?? t.gamesPlayed} games ·{" "}
+                {t.seriesPlayed} series ·{" "}
+                {fmtNum(t.coveragePct[weights[0].metric], 1)}% core coverage
+              </p>
+              {t.demolition && (
+                <p>
+                  Verified demos {t.demolition.total ?? "unknown"} ·{" "}
+                  {t.demolition.games} games (
+                  {fmtNum(t.coveragePct.adjustedDemos, 1)}%) · raw{" "}
+                  {fmtMetricValue("adjustedDemos", t.demolition.raw)} · adjusted{" "}
+                  {fmtMetricValue("adjustedDemos", t.values.adjustedDemos)} ·
+                  league{" "}
+                  {fmtMetricValue("adjustedDemos", t.demolition.baseline)}
+                  {!t.demolition.games && " · league estimate only"}
+                </p>
+              )}
+              <div className="overflow-x-auto">
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "Metric",
+                        "Raw",
+                        "Mean",
+                        "Percentile",
+                        "Magnitude",
+                        "Normalized",
+                        "Weight",
+                        "Points",
+                      ].map((x) => (
+                        <th className="p-1" key={x}>
+                          {x}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.lines?.map((x) => (
+                      <tr key={x.metric}>
+                        <td>{METRIC_LABELS[x.metric]}</td>
+                        {[
+                          x.value,
+                          x.populationMean,
+                          x.percentile,
+                          x.magnitude,
+                          x.hybridScore,
+                          x.weight,
+                          x.points,
+                        ].map((v, i) => (
+                          <td className="p-1" key={i}>
+                            {fmtNum(v, 2)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {t.issues?.map((x) => (
+                <p key={x}>{x}</p>
+              ))}
+            </details>
+          ))}
+          {race.excluded.length > 0 && (
+            <details>
+              <summary>Teams awaiting qualification</summary>
+              {race.excluded.map((t) => (
+                <p key={t.name}>
+                  {t.name} · {t.reason}
+                </p>
+              ))}
+            </details>
           )}
           {first && (
             <div className="mt-3 border-t border-border/50 pt-2">
               <p className="mb-1 font-semibold text-foreground/90">
                 Current leader — supporting statistics
               </p>
-              <dl className="grid grid-cols-3 gap-2">
+              <dl className="grid grid-cols-2 gap-2 lg:grid-cols-3">
                 {weights.map((w) => {
                   const v = first.values[w.metric];
                   const cov = first.coveragePct[w.metric];

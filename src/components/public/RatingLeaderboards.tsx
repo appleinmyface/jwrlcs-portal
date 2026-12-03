@@ -22,6 +22,8 @@
  * stacked on smaller screens. Uses semantic design tokens only. Full precision
  * is kept in the calculation; rounding happens here for display.
  */
+import {WEIGHTS_BY_KIND as oldWeights} from "@/lib/league/teamRatingConfigLegacy";
+import {TEAM_SCORING_EXPLANATION,TEAM_COVERAGE_EXPLANATION} from "@/lib/league/teamRatingConfig";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Info, Target, Shield, Zap, Trophy } from "lucide-react";
@@ -43,10 +45,6 @@ import {
   METRIC_LABELS,
   RATING_KIND_LABELS,
   WEIGHTS_BY_KIND,
-  TEAM_RATING_MIN_GAMES,
-  TEAM_RATING_MIN_SERIES,
-  TEAM_RATING_MIN_MEASURED_GAMES,
-  TEAM_RATING_MIN_COVERAGE_PCT,
 } from "@/lib/league/teamRatingConfig";
 import {
   buildPlayerRatingLeaderboards,
@@ -220,10 +218,11 @@ function PlayerRatingCard({
 /* ── team card ───────────────────────────────────────────────────────────── */
 
 function TeamRatingCard({
-  kind,
+  legacy,  kind,
   result,
   indexes,
 }: {
+  legacy:boolean;
   kind: "offensive" | "defensive";
   result: RatingLeaderResult<TeamRatingLeaderEntry> & RatingDevelopingSummary;
   indexes: SnapshotIndexes;
@@ -321,18 +320,15 @@ function TeamRatingCard({
             opponent-adjusted and does not measure every aspect of team play.
           </p>
           <p>
-            The rating is a weighted sum of tie-aware percentiles within the
-            league-wide qualified population. Lower-is-better metrics invert the
-            percentile; identical values are neutral at 50. A higher score is
-            better.
+            {legacy ? "Historical rating using league-wide tie-aware percentiles." : TEAM_SCORING_EXPLANATION}
           </p>
           <p className="font-semibold text-foreground/90">
             Weighted metrics (sum to 100)
           </p>
           <ul className="space-y-0.5 pl-3">
-            {WEIGHTS_BY_KIND[kind].map((w) => (
+            {(legacy?oldWeights:WEIGHTS_BY_KIND)[kind].map((w) => (
               <li key={w.metric}>
-                {METRIC_LABELS[w.metric]} — {w.weight}% weight ·{" "}
+                {legacy && w.metric==="shootingPct" ? "Shooting %" : METRIC_LABELS[w.metric]} — {w.weight}% weight ·{" "}
                 {w.direction === "low" ? "lower is better" : "higher is better"}
               </li>
             ))}
@@ -341,20 +337,8 @@ function TeamRatingCard({
             Eligibility &amp; scope
           </p>
           <p>
-            Eligibility requires ≥{TEAM_RATING_MIN_GAMES} games across ≥
-            {TEAM_RATING_MIN_SERIES} distinct series, with every weighted metric
-            measured in ≥{TEAM_RATING_MIN_MEASURED_GAMES} games and ≥
-            {TEAM_RATING_MIN_COVERAGE_PCT}% coverage. Offensive and defensive
-            availability are evaluated independently. The player ten-game rule
-            is never applied to teams. A specific week scopes the calculation
-            cumulatively through that week.
+            {legacy ? "Historical eligibility requires six games, two series, 80% coverage and two qualified teams." : TEAM_COVERAGE_EXPLANATION}
           </p>
-          {kind === "defensive" && (
-            <p>
-              Saves are not weighted in the defensive formula — high save counts
-              alone do not distinguish strong defense from sustained pressure.
-            </p>
-          )}
         </div>
       )}
     </section>
@@ -405,12 +389,12 @@ export function RatingLeaderboards({
     <div>
       <SectionHeading label={sectionLabel} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <TeamRatingCard
+        <TeamRatingCard legacy={(snapshot.seasons.find(s=>s.id===snapshot.selectedSeasonId)?.season_number??8)<8}
           kind="offensive"
           result={boards.offensive}
           indexes={indexes}
         />
-        <TeamRatingCard
+        <TeamRatingCard legacy={(snapshot.seasons.find(s=>s.id===snapshot.selectedSeasonId)?.season_number??8)<8}
           kind="defensive"
           result={boards.defensive}
           indexes={indexes}

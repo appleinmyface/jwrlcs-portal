@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { computeHybridNormalization } from "@/lib/league/hybridNormalization";
 import {
   pressure,
-  expectedAtRating,
   rankAward,
   leaders,
 } from "@/lib/league/additionalScoring";
@@ -43,18 +42,5 @@ describe("additional awards", () => {
     expect(ranked.map((r) => r.rank)).toEqual([1, 2, 2]);
     expect(leaders(ranked).map((r) => r.id)).toEqual(["1", "2"]);
     expect(ranked[1].score).toBeLessThan(50);
-  });
-  it("predicts from the other drafted players and resists one high outlier", () => {
-    const points = [1, 2, 3, 4, 5].map((x) => ({
-      rating: x * 100,
-      performance: x === 5 ? 100 : 10 * x,
-    }));
-    expect(expectedAtRating(points, 250)?.prediction).toBe(25);
-    expect(
-      expectedAtRating(
-        points.map((p) => ({ ...p, rating: 100 })),
-        250,
-      ),
-    ).toBeNull();
   });
 });

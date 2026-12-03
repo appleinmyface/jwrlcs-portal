@@ -668,7 +668,7 @@ export const INFORMATIONAL_AWARDS: InformationalAwardDef[] = [
     status: "informational",
     name: "Draft Steal of the Season",
     accent: "DRAFT",
-    reason: "Performance relative to verified preseason draft MMR.",
+    reason: "Highest regular-season MVP score among eligible drafted starters below 1600 preseason MMR.",
   },
 ];
 

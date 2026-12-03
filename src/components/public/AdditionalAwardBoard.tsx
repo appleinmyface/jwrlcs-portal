@@ -25,6 +25,7 @@ export function AdditionalRanking({
     indexes.playersById.get(id)?.display_name ??
     "Unknown player";
   const winners = leaders(race.rows);
+  const eligible = race.rows.filter((r) => !r.restriction);
   return (
     <>
       {!archivedNames && (
@@ -36,17 +37,21 @@ export function AdditionalRanking({
               : "Insufficient eligible candidates")}
         </p>
       )}
-      {race.rows.length > 0 && (
+      {eligible.length > 0 && (
         <ol className="mt-3 divide-y divide-border">
-          {race.rows.slice(0, 5).map((r) => (
+          {eligible.slice(0, 5).map((r) => (
             <li key={r.id} className="py-2">
-              <span className="mr-2 text-muted">{r.rank}</span>
+              <span className="mr-2 text-muted">
+                {eligible.findIndex((other) => other.score === r.score) + 1}
+              </span>
               {name(r.id)}{" "}
               <strong className="float-right tabular-nums">
                 {r.score.toFixed(2)}
               </strong>
-              {r.restriction && (
-                <small className="block text-muted">{r.restriction}</small>
+              {r.values["Preseason MMR"] != null && (
+                <small className="block text-muted">
+                  {r.values["Preseason MMR"]} preseason MMR
+                </small>
               )}
             </li>
           ))}
@@ -63,6 +68,10 @@ export function AdditionalRanking({
               {name(r.id)} · {r.score.toFixed(2)}
             </summary>
             <p>
+              Statistical rank {r.rank} ·{" "}
+              {r.values["Preseason MMR"] != null && (
+                <>Preseason MMR {r.values["Preseason MMR"]} · </>
+              )}
               {r.games} games · {r.series} series ·{" "}
               {r.restriction ?? "In contention"}
             </p>
@@ -128,7 +137,10 @@ export function AdditionalAwardBoard({
   );
   const legacy = season?.award_winners;
   return (
-    <section aria-labelledby="additional-awards-title" className="additional-honors space-y-4">
+    <section
+      aria-labelledby="additional-awards-title"
+      className="additional-honors space-y-4"
+    >
       <h2 id="additional-awards-title" className="text-display font-bold">
         Additional Season Awards
       </h2>
@@ -151,7 +163,11 @@ export function AdditionalAwardBoard({
               : (indexes.playersById.get(archivedId)?.display_name ??
                 archivedId));
           return (
-            <article className="award-manual min-w-0 rounded-lg p-4" data-honor={k} key={k}>
+            <article
+              className="award-manual min-w-0 rounded-lg p-4"
+              data-honor={k}
+              key={k}
+            >
               <h3 className="font-bold">{awardNames[k]}</h3>
               {decision ? (
                 <>

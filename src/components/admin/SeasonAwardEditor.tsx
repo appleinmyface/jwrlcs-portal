@@ -166,7 +166,7 @@ function DecisionForm({
               : undefined,
         preseasonEditionId:
           award === "bestTeamCaptain" ? report.edition?.id : undefined,
-        model: award === "draftSteal" ? report.model : undefined,
+        draftMmrExclusiveLimit: award === "draftSteal" ? 1600 : undefined,
       };
   const reason = manual ? explanation.trim() : race!.methodology;
   const same =
@@ -292,17 +292,13 @@ function DecisionForm({
       )}
       {award === "draftSteal" && (
         <details>
-          <summary>Draft evidence and model validation</summary>
+          <summary>Draft eligibility verification</summary>
           <p>
             {report.missingRatings
               .map((id) => indexes.playersById.get(id)?.display_name ?? id)
               .join(", ") || "All draft designations verified."}
           </p>
-          <p>
-            Held-out players: {report.model.modeled} · Mean absolute error:{" "}
-            {report.model.mae?.toFixed(2) ?? "pending"} · Median baseline:{" "}
-            {report.model.baselineMAE?.toFixed(2) ?? "pending"}
-          </p>
+
         </details>
       )}
       <div className="flex flex-wrap gap-2">

@@ -124,6 +124,7 @@ export function buildPlayerRatingLeaderboards(
     for (const [pid, results] of allByPlayer) {
       const r = results.find((x) => x.category === def.category);
       if (!r) continue;
+      qualifiedPopulation = r.qualifiedPopulation;
       if (r.status === "rated" && r.rating != null) {
         rated.push({
           playerId: pid,
@@ -179,6 +180,7 @@ export function buildTeamRatingLeaderboards(
     for (const [stId, out2] of ratingsByTeam) {
       const r: TeamRatingKindResult | undefined = out2[kind];
       if (!r) continue;
+      qualifiedPopulation = r.qualifiedPopulation;
       if (r.status === "rated" && r.rating != null) {
         rated.push({
           seasonTeamId: stId,
@@ -220,7 +222,7 @@ function topN<T extends { rating: number | null; rank: number | null }>(
   const sorted = [...rated].sort((a, b) => {
     const av = a.rating ?? -Infinity;
     const bv = b.rating ?? -Infinity;
-    if (Math.abs(bv - av) > 1e-12) return bv - av;
+    if (bv !== av) return bv - av;
     const ao = order?.get(keyOf(a)) ?? Infinity;
     const bo = order?.get(keyOf(b)) ?? Infinity;
     if (ao !== bo) return ao - bo;
@@ -233,7 +235,7 @@ function topN<T extends { rating: number | null; rank: number | null }>(
   let tiedBeyondCutoff = false;
   if (cutoff != null) {
     for (let i = shown; i < sorted.length; i++) {
-      if (Math.abs((sorted[i].rating ?? 0) - (cutoff ?? 0)) < 1e-12) {
+      if (sorted[i].rating === cutoff) {
         tiedBeyondCutoff = true;
         break;
       }

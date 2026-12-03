@@ -66,6 +66,7 @@ export interface PowerRankingEditionRaw {
 }
 
 export interface PowerRankingEntryRaw {
+  preseasonStarters?: {playerId:string;mmr:number}[];
   id: string;
   edition_id: string | null;
   season_team_id: string | null;

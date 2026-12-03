@@ -197,7 +197,7 @@ export function buildSnapshot(
     }
   }
   return {
-    seasons: [{ id: "s1", name: "S8", season_number: 8, status: "active" }],
+    seasons: [{ id: "s1", name: "Season 7", season_number: 7, status: "active" }],
     selectedSeasonId: "s1",
     teams: pubTeams,
     seasonTeams,

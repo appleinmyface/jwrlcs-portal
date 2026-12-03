@@ -70,6 +70,10 @@ export function useAdditionalAwards(
         query,
         db.rpc("additional_award_inputs", { sid: id }),
       ]);
+      // A deployment with neither award relation installed cannot have a published decision.
+      // Preserve real connectivity and authorization errors.
+      if (!admin && rows.error?.code === "PGRST205" && inputs.error?.code === "PGRST202")
+        return { decisions: [] as AwardDecision[], inputs: emptyInputs };
       if (rows.error || inputs.error)
         throw Error(rows.error?.message ?? inputs.error!.message);
       return {

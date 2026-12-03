@@ -2,7 +2,7 @@ import { readPublishedHonors } from "./publishedHonors";
 import { activeGroupMatch } from "./seasonReadiness";
 import { regularAwardsFinal } from "./seasonHonors";
 import { buildIndexes } from "../supabase/publicSnapshotTypes";
-import { percentileQ25 } from "./seriesConsistency";
+
 import type {
   PublicSnapshot,
   SnapshotIndexes,
@@ -17,7 +17,6 @@ import {
   appearances,
   rates,
   rankAward,
-  expectedAtRating,
   improvementWeights,
   clutchWeights,
   type Candidate,
@@ -121,7 +120,9 @@ export function evaluateAdditional(
     let restriction =
       outlook === "clinched" || (!a.final && outlook === "contention")
         ? null
-        : outlook === "eliminated" ? "Team eliminated from playoffs" : "Playoff qualification unverified";
+        : outlook === "eliminated"
+          ? "Team eliminated from playoffs"
+          : "Playoff qualification unverified";
     if (exclusive && !mvpRecord && a.projection.mvp.kind !== "selected")
       restriction = "MVP selection unresolved";
     else if (exclusive && mvpIds.includes(id)) restriction = "MVP exclusivity";
@@ -158,7 +159,6 @@ export function evaluateAdditional(
     })),
     [["wins", 100]],
   );
-  const training: { id: string; rating: number; performance: number }[] = [];
   const leadership = new Map(
     inputs.leadership.map((x) => [x.player_id, x.points]),
   );
@@ -226,46 +226,23 @@ export function evaluateAdditional(
         });
     }
     const rating = inputs.ratings.find((r) => r.player_id === c.id);
-    if (!rating) {
-      missingRatings.push(c.id);
+    const preseason =
+      edition?.entries
+        .flatMap((e) => e.preseasonStarters ?? [])
+        .filter((p) => p.playerId === c.id) ?? [];
+    const mmr = rating
+      ? rating.mmr
+      : preseason.length === 1
+        ? preseason[0].mmr
+        : null;
+    if (rating?.drafted === false || (mmr != null && mmr >= 1600)) continue;
+    if (!rating) missingRatings.push(c.id);
+    if (mmr == null || mmr <= 0 || !Number.isFinite(mmr) || m.mvpScore == null)
       continue;
-    }
-    if (!rating.drafted || rating.mmr == null) continue;
-    training.push({ id: c.id, rating: rating.mmr, performance: perf });
-    const history = a.allStar.ranking.find(
-      (r) => r.playerId === c.id,
-    )?.consistency;
-    const seriesScores =
-      history?.kind === "ok"
-        ? history.series.map((one) =>
-            directKeys.reduce((sum, k, i) => {
-              const normalized = one.breakdown.find(
-                (line) => line.key === k,
-              )?.normalization;
-              return (
-                sum +
-                (directWeights[i] *
-                  (normalized?.kind === "ok"
-                    ? normalized.result.hybridScore
-                    : NaN)) /
-                  77.5
-              );
-            }, 0),
-          )
-        : [];
-    const consistent = seriesScores.length
-      ? percentileQ25(seriesScores.sort((x, y) => x - y))
-      : null;
-    if (consistent != null)
-      draft.push({
-        ...base(c.id, true),
-        values: {
-          "individual performance": perf,
-          impact: m.raw.teamImpactShare!,
-          consistency: consistent,
-          "game wins": gameWins(c.id),
-        },
-      });
+    draft.push({
+      ...base(c.id, true),
+      values: { "MVP score": m.mvpScore, "Preseason MMR": mmr },
+    });
   }
   const periodMetrics = improvementWeights
     .slice(0, 5)
@@ -338,33 +315,10 @@ export function evaluateAdditional(
           ? captainRows[i - 1].rank
           : i + 1),
   );
-  let error = 0,
-    baselineError = 0,
-    modeled = 0;
-  for (const player of training) {
-    const fit = expectedAtRating(
-      training.filter((x) => x.id !== player.id),
-      player.rating,
-    );
-    if (!fit) continue;
-    modeled++;
-    error += Math.abs(player.performance - fit.prediction);
-    baselineError += Math.abs(player.performance - fit.baseline);
-    const r = draft.find((c) => c.id === player.id);
-    if (r) r.values["above expectation"] = player.performance - fit.prediction;
-  }
-  const draftRows = rankAward(draft, [
-    ["above expectation", 45, "signed"],
-    ["individual performance", 25, "direct"],
-    ["impact", 15],
-    ["consistency", 10, "direct"],
-    ["game wins", 5],
-  ]);
+  const draftRows = rankAward(draft, [["MVP score", 100, "direct"]]);
   const draftReady =
-    modeled >= 3 &&
-    modeled === training.length &&
-    error < baselineError &&
-    !missingRatings.length;
+    draftRows.length > 0 &&
+    !missingRatings.some((id) => !base(id, true).restriction);
   const finalsIds = new Set([
     bracket?.grandFinal.gf1.match?.id,
     bracket?.grandFinal.gf2.match?.id,
@@ -463,9 +417,9 @@ export function evaluateAdditional(
       rows: draftRows,
       pending: draftReady
         ? null
-        : "Draft evidence or Season 8 model validation pending.",
+        : "Pending draft verification. Preseason starter rankings below 1600 MMR are provisional.",
       methodology:
-        "Leave-one-out median-slope regression predicts performance from verified preseason MMR. The draft model must improve on a median-only baseline.",
+        "Highest league-wide MVP score among officially drafted starters with verified preseason MMR below 1600. Playoff qualification and MVP exclusivity apply.",
     },
     finalsMvp: {
       rows: bracket?.championSeasonTeamId && !finalsIncomplete ? finalRows : [],
@@ -484,11 +438,6 @@ export function evaluateAdditional(
     standingsRows,
     missing: regular.missing,
     missingRatings,
-    model: {
-      modeled,
-      mae: modeled ? error / modeled : null,
-      baselineMAE: modeled ? baselineError / modeled : null,
-    },
     final: a.final,
     mvpFinal: !!mvpRecord,
   };

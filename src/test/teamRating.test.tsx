@@ -12,13 +12,14 @@ import { MemoryRouter } from "react-router-dom";
 import { buildIndexes } from "@/lib/supabase/publicSnapshotTypes";
 import {
   computeTeamRatings,
-  TEAM_RATING_MIN_GAMES,
+
   type TeamRatingKindResult,
 } from "@/lib/league/teamRating";
 import {
   OFFENSIVE_WEIGHTS,
   DEFENSIVE_WEIGHTS,
 } from "@/lib/league/teamRatingConfig";
+import { TEAM_RATING_MIN_GAMES } from "@/lib/league/teamRatingConfigLegacy";
 import { TeamRatingCards } from "@/components/public/TeamRatingCards";
 import {
   buildLeague,
