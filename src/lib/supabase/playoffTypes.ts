@@ -165,11 +165,8 @@ export type BracketRound =
   | "grand_final";
 
 /**
- * A bracket participant. Future rounds are represented explicitly — a known
- * upper-quarterfinal team is never promoted into a later round. Only an
- * official downstream match row may populate a later round with an actual
- * team. Source participants carry the source node code and whether the slot
- * receives the winner or loser of that source.
+ * Each participant resolves independently from a published result or an
+ * official fixture. Pending slots identify the source and required outcome.
  */
 export type BracketParticipant =
   | { kind: "team"; seasonTeamId: string; seedLabel?: string }

@@ -103,7 +103,7 @@ export default function AdminPlayoffs() {
     standingsError,
     matchesError,
     invalidate,
-  } = usePlayoffs(seasonId || null);
+  } = usePlayoffs(seasonId || null, { watchBracket: true });
   const { snapshot, indexes } = usePublicSnapshot(seasonId || undefined);
   const { generate, isPending: generating } = useGenerateBracket();
 

@@ -36,7 +36,7 @@ export interface PlayoffsData {
   invalidate: () => void;
 }
 
-export function usePlayoffs(seasonId: string | null): PlayoffsData {
+export function usePlayoffs(seasonId: string | null, { watchBracket = false } = {}): PlayoffsData {
   const queryClient = useQueryClient();
 
   const standingsQuery = useQuery({
@@ -49,6 +49,7 @@ export function usePlayoffs(seasonId: string | null): PlayoffsData {
   const matchesQuery = useQuery({
     queryKey: [PLAYOFFS_KEY, seasonId ?? "none"],
     queryFn: () => loadPlayoffMatches(seasonId!),
+    refetchInterval: watchBracket ? 30_000 : false,
     enabled: !!seasonId,
     staleTime: 60 * 1000,
   });

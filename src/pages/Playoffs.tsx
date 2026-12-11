@@ -22,7 +22,7 @@ export default function Playoffs() {
   } = usePublicSnapshot();
   const seasonId = snapshot?.selectedSeasonId ?? null;
   const { standings, matches, isLoading, matchesError, standingsError } =
-    usePlayoffs(seasonId);
+    usePlayoffs(seasonId, { watchBracket: true });
   const preview = useMemo(
     () =>
       snapshot && indexes && !matches.length && !matchesError

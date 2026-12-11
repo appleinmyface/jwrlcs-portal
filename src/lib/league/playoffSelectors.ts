@@ -7,10 +7,8 @@
  * values through the existing season-team → team helpers. Never fabricates a
  * team — missing seeds render TBD.
  *
- * CRITICAL: a known upper-quarterfinal participant is never promoted into a
- * later round. All non-initial nodes are source placeholders ("Winner of…"
- * / "Loser of…") until an official downstream match row exists with actual
- * teams. There is no projected-winner inference.
+ * A completed, published result fills each destination independently while
+ * the other side is pending. Official downstream rows take precedence.
  *
  * Official nodes are identified by bracket_side + round_number +
  * bracket_position (via playoffNodeKey), so upper and lower rounds that share
@@ -64,6 +62,13 @@ function seedLabelFor(group: "A" | "B", rank: number): string | null {
   return seed != null ? SEED_LABELS[seed] : null;
 }
 
+function completedResult(match?: PlayoffMatchRow) {
+  if (match?.status !== "completed" || match.publication_state !== "published") return null;
+  const { home_season_team_id: home, away_season_team_id: away, winner_season_team_id: winner } = match;
+  if (!home || !away || home === away || (winner !== home && winner !== away)) return null;
+  return { winner, loser: winner === home ? away : home };
+}
+
 /** Build a participant from a topology source, given standings + official matches. */
 function resolveSource(
   source: TopologySource,
@@ -83,8 +88,10 @@ function resolveSource(
     }
     return { kind: "tbd", label: "TBD" };
   }
-  // node source — always a placeholder unless the official downstream match
-  // exists AND has a team in this slot. We never infer a winner/loser.
+  const key = playoffNodeKey(source.sourceSide, source.sourceRound, source.sourcePosition);
+  const result = completedResult(officialByKey.get(key));
+  if (result) return { kind: "team", seasonTeamId: result[source.outcome] };
+
   const label = sourceLabel(source.sourceCode, source.outcome);
   return {
     kind: "source",
@@ -101,6 +108,13 @@ function buildSlot(
   officialByKey: Map<string, PlayoffMatchRow>,
 ): BracketSlot {
   const match = officialByKey.get(n.key) ?? null;
+  // Both finals use the same entrants, but a reset only opens after a lower-side win.
+  let sources = officialByKey;
+  if (n.isConditionalReset && !match) {
+    const first = officialByKey.get(TOPOLOGY.grandFinal.gf1.key);
+    const result = completedResult(first);
+    if (!result || result.winner !== first?.away_season_team_id) sources = new Map();
+  }
   const slot: BracketSlot = {
     key: n.key,
     code: n.code,
@@ -110,8 +124,8 @@ function buildSlot(
     roundNumber: n.roundNumber,
     bracketPosition: n.bracketPosition,
     match,
-    home: resolveSource(n.home, standings, officialByKey),
-    away: resolveSource(n.away, standings, officialByKey),
+    home: resolveSource(n.home, standings, sources),
+    away: resolveSource(n.away, standings, sources),
     homeSeedLabel: null,
     awaySeedLabel: null,
     isConditionalReset: n.isConditionalReset,
