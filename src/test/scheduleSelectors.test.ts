@@ -456,16 +456,16 @@ describe("playoff schedule placeholders", () => {
     expect(weeks[4].slots.map((s) => s.code)).toContain("GF2");
   });
 
-  it("a completed QF alone does not populate a semifinal without an official row", () => {
+  it("shows a confirmed semifinalist while the fixture is pending", () => {
     const official: PlayoffMatchRow[] = [
       nodeMatch("ubqf1", "upper", 1, 1, "a1", "b4", "completed"),
     ];
     official[0].winner_season_team_id = "a1";
     const slots = buildPlayoffSchedule(official, fullStandings());
     const sf1 = slots.find((s) => s.code === "UB-SF1")!;
-    // No official SF1 row → still a placeholder, no team inferred.
     expect(isPlaceholderSlot(sf1)).toBe(true);
-    expect(sf1.slot.home.kind).toBe("source");
+    expect(sf1.slot.home).toEqual({ kind: "team", seasonTeamId: "a1" });
+    expect(sf1.slot.away.kind).toBe("source");
   });
 });
 

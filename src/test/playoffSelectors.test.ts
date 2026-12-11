@@ -7,13 +7,13 @@
  *  - Percentages format correctly.
  *  - Projected UB-QF1=A1 vs B4, UB-QF2=B2 vs A3, UB-QF3=B1 vs A4, UB-QF4=A2 vs B3.
  *  - Missing seeds render TBD.
- *  - A known UB-QF participant is NEVER promoted into a later round.
+ *  - An undecided UB-QF participant is never promoted into a later round.
  *  - UB-SF1/UB-SF2/UB-F always show source placeholders when projected.
  *  - Lower bracket wiring: LB-R1M1/LB-R1M2 use losers of UB-QFs; LB-R2M1 uses
  *    Loser UB-SF2; LB-R2M2 uses Loser UB-SF1; LB-SF; LB-F receives Loser UB-F.
  *  - GF1 receives Winner UB-F and Winner LB-F; GF2 is conditional.
  *  - Official rows replace only their exact topology node (no winner inference).
- *  - A completed UB-QF alone does not populate a semifinal without an official row.
+ *  - A completed UB-QF fills both destinations independently.
  *  - Champion resolution: GF2 winner → champion; GF1 upper-entrant win → champion;
  *    GF1 lower-entrant win → reset required (not champion).
  *  - Projected matches are not clickable (no match); official matches are.
@@ -301,14 +301,15 @@ describe("playoffSelectors", () => {
     expect(bracket.upper.sf1.match).toBeNull();
   });
 
-  it("a completed UB-QF alone does not populate a semifinal without an official row", () => {
-    const qf1 = complete(nodeMatch("m1", "upper", 1, 1, "a1", "b4"), "a1");
-    const bracket = resolveBracket([qf1], fullStandings());
-    expect(bracket.upper.sf1.match).toBeNull();
-    expect(participantTeamId(bracket.upper.sf1.home)).toBeNull();
-    expect(participantTeamId(bracket.upper.sf1.away)).toBeNull();
-    expect(isSource(bracket.upper.sf1.home, "Winner of UB-QF1")).toBe(true);
-    expect(isSource(bracket.upper.sf1.away, "Winner of UB-QF2")).toBe(true);
+  it("places Wheaties and Elevate into their next slots while QF3 is pending", () => {
+    const qf4 = complete(nodeMatch("m4", "upper", 1, 4, "Wheaties", "Elevate"), "Wheaties", 4, 3);
+    const bracket = resolveBracket([qf4], fullStandings());
+    expect(bracket.upper.sf2.match).toBeNull();
+    expect(bracket.lower.r1m2.match).toBeNull();
+    expect(participantTeamId(bracket.upper.sf2.away)).toBe("Wheaties");
+    expect(participantTeamId(bracket.lower.r1m2.away)).toBe("Elevate");
+    expect(isSource(bracket.upper.sf2.home, "Winner of UB-QF3")).toBe(true);
+    expect(isSource(bracket.lower.r1m2.home, "Loser of UB-QF3")).toBe(true);
   });
 
   it("an official semifinal row displays its actual database teams", () => {
@@ -344,13 +345,27 @@ describe("playoffSelectors", () => {
     expect(participantTeamId(bracket.grandFinal.gf2.away)).toBe("b2");
   });
 
-  it("no frontend winner inference occurs (official winner never copied downstream)", () => {
-    // QF1 completed with a1 winning; SF1 has no official row.
-    const qf1 = complete(nodeMatch("m1", "upper", 1, 1, "a1", "b4"), "a1");
-    const bracket = resolveBracket([qf1], fullStandings());
-    expect(participantTeamId(bracket.upper.sf1.home)).toBeNull();
-    // Lower bracket R1M1 should still be a source placeholder (loser of UB-QF1).
-    expect(isSource(bracket.lower.r1m1.home, "Loser of UB-QF1")).toBe(true);
+  it("routes an away winner and a crossover loser and retracts a reopened result", () => {
+    const sf = complete(nodeMatch("sf", "upper", 2, 2, "a", "b"), "b");
+    const bracket = resolveBracket([sf], null);
+    expect(participantTeamId(bracket.upper.final.away)).toBe("b");
+    expect(participantTeamId(bracket.lower.r2m1.away)).toBe("a");
+    for (const change of [{ status: "scheduled" }, { winner_season_team_id: "unknown" }, { publication_state: "draft" }]) {
+      const pending = resolveBracket([{ ...sf, ...change }], null);
+      expect(pending.upper.final.away.kind).toBe("source");
+      expect(pending.lower.r2m1.away.kind).toBe("source");
+    }
+  });
+
+  it("keeps the reset conditional until the lower finalist wins GF1", () => {
+    const upper = complete(nodeMatch("u", "upper", 3, 1, "a", "b"), "a");
+    const lower = complete(nodeMatch("l", "lower", 4, 1, "c", "b"), "c");
+    const finals = resolveBracket([upper, lower], null).grandFinal;
+    expect(participantTeamId(finals.gf1.home)).toBe("a");
+    expect(finals.gf2.home.kind).toBe("source");
+    const gf = complete(nodeMatch("g", "grand_final", 1, 1, "a", "c"), "c");
+    const reset = resolveBracket([upper, lower, gf], null).grandFinal.gf2;
+    expect(participantTeamId(reset.away)).toBe("c");
   });
 
   it("projected matches are not clickable (no match row)", () => {
