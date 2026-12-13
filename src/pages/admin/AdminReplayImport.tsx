@@ -31,7 +31,7 @@ import {
 import type { SeasonTeamOption } from "@/lib/supabase/schedule";
 import type { ReplayAccountHint } from "@/lib/supabase/replay";
 import { isReplayParserConfigured } from "@/lib/replay/config";
-import { parseSeries } from "@/lib/replay/client";
+import { parseSeries, warmReplayParser } from "@/lib/replay/client";
 import { type ReplayFileEntry } from "@/lib/replay/validation";
 import {
   warningMessage,
@@ -217,7 +217,14 @@ export default function AdminReplayImport() {
     return () => { active = false; };
   }, [selectedMatch]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void warmReplayParser(controller.signal);
+    return () => {
+      controller.abort();
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const home = useMemo(
     () =>
