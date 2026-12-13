@@ -7,10 +7,6 @@
  * Sends the current Supabase access token as a Bearer header so the parser can
  * authorize the administrator. No service-role key or secret is ever sent or
  * stored. Replays are sent as multipart/form-data and kept in memory only.
- *
- * The parser is NOT deployed yet, so parseSeries returns an error unless a
- * valid parser URL is configured AND a real response is returned. No fake
- * parsing, fake results, or fake database writes are ever performed.
  */
 import { parseSeriesEndpoint, isReplayParserConfigured } from "./config";
 import { SUPPORTED_CONTRACT_VERSIONS, type ParseSeriesResponse } from "./types";
@@ -72,6 +68,43 @@ export function validateParseResponse(res: ParseSeriesResponse): string | null {
   if (!Number.isInteger(res.game_count))
     return "Parser response is missing a valid game count.";
   return null;
+}
+
+// Wake the service while the administrator selects a match and files.
+export async function warmReplayParser(signal: AbortSignal): Promise<void> {
+  if (!isReplayParserConfigured) return;
+  const health = new URL("./health", parseSeriesEndpoint());
+  try {
+    await fetch(health, { signal, cache: "no-store" });
+  } catch {
+    // Readiness is advisory. The upload reports any persistent failure.
+  }
+}
+
+// Parsing is read-only. Retry once on transport or gateway failure, never
+// on a rejected replay, authentication error, cancellation or import write.
+async function uploadReplays(endpoint: string, options: RequestInit): Promise<Response> {
+  try {
+    const response = await fetch(endpoint, options);
+    if (![502, 503, 504].includes(response.status)) return response;
+  } catch (error) {
+    if (options.signal?.aborted || !(error instanceof TypeError)) throw error;
+  }
+
+  const signal = options.signal;
+  await new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, 3000);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+  return fetch(endpoint, options);
 }
 
 /**
@@ -148,7 +181,7 @@ export async function parseSeries(req: ParseSeriesRequest): Promise<{
 
   let res: Response;
   try {
-    res = await fetch(endpoint, {
+    res = await uploadReplays(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -157,7 +190,7 @@ export async function parseSeries(req: ParseSeriesRequest): Promise<{
       signal: req.signal,
     });
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
+    if (req.signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) {
       return {
         data: null,
         error: {
@@ -172,7 +205,7 @@ export async function parseSeries(req: ParseSeriesRequest): Promise<{
       error: {
         status: null,
         message:
-          "Could not reach the replay parser service. Check your network connection and try again.",
+          "The replay parser is still unreachable after retrying. Keep your files selected and try again in a minute.",
         requiresReauth: false,
       },
     };
