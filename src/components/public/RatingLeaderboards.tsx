@@ -185,7 +185,7 @@ function PlayerRatingCard({
           <p>{category.description}</p>
           <p>
             A relative statistical rating from published, completed
-            regular-season games only. Each game is counted once. Ratings
+            games in the selected scope. Each game is counted once. Ratings
             compare qualified players across the selected season — they are not
             opponent-adjusted ratings or percentages of games won. The
             team-relative Star Player score is a separate calculation and does
@@ -316,7 +316,7 @@ function TeamRatingCard({
         >
           <p>
             A relative statistical team rating from published, completed
-            regular-season games only. Each game is counted once. It is not
+            games in the selected scope. Each game is counted once. It is not
             opponent-adjusted and does not measure every aspect of team play.
           </p>
           <p>

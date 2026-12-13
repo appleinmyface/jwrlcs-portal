@@ -711,3 +711,38 @@ describe("Stats page — 10-game eligibility integration (mounted Stats.tsx)", (
     expect(SUBSTITUTE_MIN_GAMES).toBe(2);
   });
 });
+
+it("switches both stats views between regular weeks, playoff games and combined results", () => {
+  currentSnapshot = buildWeekSnapshot();
+  currentSnapshot.matches[1].phase = "playoff";
+  currentSnapshot.matches[1].round_number = 1;
+  renderStats();
+  const phase = (name: string) => fireEvent.click(
+    within(screen.getByRole("group", { name: "Phase" })).getByRole("button", { name }),
+  );
+  const player = (name: string) =>
+    within(screen.getByRole("table", { name: "Player statistics" })).queryByText(name)?.closest("tr");
+  expect(player("LATE")!.children[3]).toHaveTextContent(/^10$/);
+  selectWeek("1");
+  expect(screen.getByRole("button", { name: "Regular Season" })).toHaveAttribute("aria-pressed", "true");
+  phase("Playoffs");
+  expect(screen.queryByLabelText("Filter by competition week")).toBeNull();
+  expect(player("QUAL10")).toBeFalsy();
+  expect(player("LATE")!.children[3]).toHaveTextContent(/^8$/);
+  fireEvent.click(screen.getByRole("button", { name: "Teams" }));
+  const team = () => within(screen.getByRole("table", { name: /team statistics/i })).getAllByRole("row")[1];
+  expect(team().children[3]).toHaveTextContent(/^8$/);
+  phase("Regular Season");
+  expect(team().children[3]).toHaveTextContent(/^12$/);
+  phase("All");
+  expect(team().children[3]).toHaveTextContent(/^20$/);
+});
+
+it("keeps phase controls available when playoffs have no published games", () => {
+  currentSnapshot = buildBaseSnapshot();
+  renderStats();
+  fireEvent.click(screen.getByRole("button", { name: "Playoffs" }));
+  expect(screen.getByText("No published results for Playoffs")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Regular Season" }));
+  expect(screen.getByRole("table", { name: "Player statistics" })).toBeVisible();
+});
