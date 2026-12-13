@@ -79,6 +79,8 @@ import {
 } from "lucide-react";
 import {
   buildWeekOptions,
+  statsRatingScope,
+  type StatsPhase,
   buildScopeLabel,
   resolveWeekValue,
   weekScopeHasCompletedGames,
@@ -126,7 +128,10 @@ export default function Stats() {
     [snapshot],
   );
 
-  const weekValue = resolveWeekValue(params.get("week") ?? "all", weekOptions);
+  const selectedWeek = resolveWeekValue(params.get("week") ?? "all", weekOptions);
+  const phase = choice<StatsPhase>("phase", ["all", "regular", "playoffs"],
+    selectedWeek === "all" ? "all" : "regular");
+  const weekValue = phase === "regular" ? selectedWeek : "all";
 
   const {
     scoped,
@@ -140,6 +145,7 @@ export default function Stats() {
     indexes,
     entity,
     weekValue,
+    phase,
     minGames,
     teamFilter,
     sortKey,
@@ -153,9 +159,10 @@ export default function Stats() {
   // cumulative window; later weeks never influence earlier-week ratings. The
   // shared engines run once over this scoped snapshot/indexes.
   const ratingScoped = useMemo(() => {
-    if (!snapshot || !indexes) return null;
+    if (!snapshot || !indexes || !scoped) return null;
+    if (scoped.isAllWeeks) return statsRatingScope(scoped);
     return scopeSnapshotThroughWeek(snapshot, indexes, weekValue);
-  }, [snapshot, indexes, weekValue]);
+  }, [snapshot, indexes, scoped, weekValue]);
 
   const teamOptions = useMemo(() => {
     if (!snapshot || !indexes) return [];
@@ -225,10 +232,8 @@ export default function Stats() {
   const hasData = playerLeaders.length > 0 || teamLeaders.length > 0;
   // A week with no eligible published completed results shows an honest empty
   // state instead of zeroed tables. Awards Race is season-wide (no week scope).
-  const weekHasResults = scoped.isAllWeeks
-    ? true
-    : weekScopeHasCompletedGames(scoped);
-  const scopeLabel = buildScopeLabel(snapshot, weekValue);
+  const weekHasResults = phase === "all" || weekScopeHasCompletedGames(scoped);
+  const scopeLabel = phase === "playoffs" ? "Playoffs" : buildScopeLabel(scoped.snapshot, weekValue);
   // ONE shared category set drives both views; switching Players ↔ Teams
   // changes only the ranked entities and calculations, not the categories.
   const seasonName = snapshot.seasons.find((s) => s.id === snapshot.selectedSeasonId)?.name ?? "Season";
@@ -277,7 +282,7 @@ export default function Stats() {
           statistic views. (Awards Race now lives on the dedicated /awards
           route.) */}
       <div className="stats-controls">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-3">
           <StatModeToggle value={mode} onChange={value => update({ mode: value, page: null })} />
           <SegmentedEntityControl
             value={entity}
@@ -288,37 +293,47 @@ export default function Stats() {
               { value: "teams", label: "Teams" },
             ]}
           />
+          <SegmentedEntityControl<StatsPhase>
+            label="Phase"
+            value={phase}
+            onChange={value => update({ phase: value === "all" ? null : value, week: null, page: null })}
+            options={[
+              { value: "all", label: "All" },
+              { value: "regular", label: "Regular Season" },
+              { value: "playoffs", label: "Playoffs" },
+            ]}
+          />
         </div>
 
-        {/* Active scope + competition-week filter. The week control applies
-            to the Players/Teams statistic views. */}
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2 text-xs font-medium text-muted">
-            <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="tnum">{scopeLabel}</span>
-          </div>
-          <FilterField label="Week">
-            <Select
-              value={weekValue}
-              onValueChange={week => update({ week, page: null })}
-              disabled={weekOptions.length <= 1}
-            >
-              <SelectTrigger
-                className="h-9 w-full sm:w-40 text-base md:text-sm"
-                aria-label="Filter by competition week"
+        {phase !== "playoffs" && (
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted">
+              <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tnum">{scopeLabel}</span>
+            </div>
+            <FilterField label="Week">
+              <Select
+                value={weekValue}
+                onValueChange={week => update({ phase: "regular", week, page: null })}
+                disabled={weekOptions.length <= 1}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {weekOptions.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FilterField>
-        </div>
+                <SelectTrigger
+                  className="h-9 w-full sm:w-40 text-base md:text-sm"
+                  aria-label="Filter by competition week"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {weekOptions.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+          </div>
+        )}
       </div>
 
       {/* Filters for the Players/Teams statistic views. */}
@@ -430,8 +445,8 @@ export default function Stats() {
 
       {!weekHasResults ? (
         <EmptyState
-          title={`No published results for ${scopeLabel.split(" · ").pop()}`}
-          message="This competition week has no eligible completed games yet. Try All Weeks or another week."
+          title={`No published results for ${phase === "regular" && weekValue === "all" ? "Regular Season" : scopeLabel.split(" · ").pop()}`}
+          message={weekValue === "all" ? "No completed games have been published for this phase yet." : "This competition week has no eligible completed games yet. Try All Weeks or another week."}
         />
       ) : !hasData ? (
         <EmptyState

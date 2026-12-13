@@ -22,6 +22,8 @@ import {
 import type { TeamLeaderRow } from "@/lib/league/teamStats";
 import {
   scopeSnapshotByWeek,
+  scopeStatsPhase,
+  type StatsPhase,
   type WeekScopedData,
 } from "@/lib/league/weekScope";
 import {
@@ -34,6 +36,7 @@ export interface StatsLeaderboardsInput {
   indexes: SnapshotIndexes | null;
   entity: "players" | "teams" | "awards";
   weekValue: string;
+  phase?: StatsPhase;
   /** UI "Min Games" filter (table + leaderboard pre-filter, not eligibility). */
   minGames: string;
   /** UI team filter (players only). */
@@ -68,6 +71,7 @@ export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
     indexes,
     entity,
     weekValue,
+    phase = "all",
     minGames,
     teamFilter,
     sortKey,
@@ -79,8 +83,9 @@ export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
     if (entity === "awards") {
       return { snapshot, indexes, isAllWeeks: true };
     }
+    if (weekValue === "all") return scopeStatsPhase(snapshot, indexes, phase);
     return scopeSnapshotByWeek(snapshot, indexes, weekValue);
-  }, [snapshot, indexes, entity, weekValue]);
+  }, [snapshot, indexes, entity, weekValue, phase]);
 
   // Season-to-date featured eligibility from the UNSCOPED snapshot through
   // the selected week. Only the players view uses it.
@@ -121,13 +126,14 @@ export function useStatsLeaderboards(input: StatsLeaderboardsInput) {
   const filteredPlayers = useMemo<PlayerLeaderRow[]>(() => {
     const min = minGames === "any" ? 0 : parseInt(minGames, 10);
     const list = playerLeaders.filter((p) => {
+      if (phase !== "all" && weekValue === "all" && !p.gamesPlayed) return false;
       if (min && p.gamesPlayed < min) return false;
       if (teamFilter !== "all" && p.teamId !== teamFilter) return false;
       return true;
     });
     list.sort((a, b) => compareStat(a, b, sortKey, sortDir) || a.displayName.localeCompare(b.displayName));
     return list;
-  }, [playerLeaders, minGames, teamFilter, sortKey, sortDir]);
+  }, [playerLeaders, phase, weekValue, minGames, teamFilter, sortKey, sortDir]);
 
   const filteredTeams = useMemo<TeamLeaderEntry[]>(() => {
     const min = minGames === "any" ? 0 : parseInt(minGames, 10);

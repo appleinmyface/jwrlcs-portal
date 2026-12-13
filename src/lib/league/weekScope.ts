@@ -13,7 +13,7 @@
  * filtered set. "All Weeks" returns the original snapshot/indexes unchanged,
  * reproducing the existing season totals exactly.
  *
- * Only published, completed regular-season games are eligible for stats
+ * Only published, completed games are eligible for stats
  * (the snapshot loader already restricts to published rows; the selectors
  * gate on completed game status). Manual and corrected results count
  * normally — they are already normalized into the same games/stats rows.
@@ -30,8 +30,6 @@ import {
   type PublicSnapshot,
   type SnapshotIndexes,
   type PubMatch,
-  type PubGame,
-  type PubStat,
 } from "@/lib/supabase/publicSnapshotTypes";
 import { matchWeekNumber } from "./scheduleWeeks";
 
@@ -62,7 +60,7 @@ export interface WeekScopedData {
 export function buildWeekOptions(matches: PubMatch[]): WeekOption[] {
   const weeks = new Set<number>();
   for (const m of matches) {
-    if ((m.phase ?? "").toLowerCase() === "playoff") continue;
+    if (isPostseason(m)) continue;
     const w = matchWeekNumber(m);
     if (w != null) weeks.add(w);
   }
@@ -88,7 +86,7 @@ export function resolveWeekValue(value: string, options: WeekOption[]): string {
 
 /** True when the match is a regular-season match in the given competition week. */
 function matchInWeek(m: PubMatch, week: number): boolean {
-  if ((m.phase ?? "").toLowerCase() === "playoff") return false;
+  if (isPostseason(m)) return false;
   return matchWeekNumber(m) === week;
 }
 
@@ -117,52 +115,44 @@ export function scopeSnapshotByWeek(
   indexes: SnapshotIndexes,
   weekValue: string,
 ): WeekScopedData {
-  if (weekValue === "all") {
-    return { snapshot, indexes, isAllWeeks: true };
-  }
   const week = Number(weekValue);
   if (!Number.isFinite(week) || week < 1) {
     return { snapshot, indexes, isAllWeeks: true };
   }
+  return filterGames(snapshot, snapshot.matches.filter(m => matchInWeek(m, week)), false);
+}
 
-  const weekMatchIds = new Set<string>();
-  const filteredMatches: PubMatch[] = [];
-  for (const m of snapshot.matches) {
-    if (matchInWeek(m, week)) {
-      weekMatchIds.add(m.id);
-      filteredMatches.push(m);
-    }
-  }
+export type StatsPhase = "all" | "regular" | "playoffs";
 
-  // Keep only games whose match is in the selected week.
-  const weekGameIds = new Set<string>();
-  const filteredGames: PubGame[] = [];
-  for (const g of snapshot.games) {
-    if (weekMatchIds.has(g.match_id)) {
-      weekGameIds.add(g.id);
-      filteredGames.push(g);
-    }
-  }
+function isPostseason(match: PubMatch) {
+  return ["playoff", "playoffs", "championship", "play_in"].includes(match.phase?.toLowerCase());
+}
 
-  // Keep only stat rows whose game is in the selected week.
-  const filteredStats: PubStat[] = [];
-  for (const s of snapshot.stats) {
-    if (weekGameIds.has(s.game_id)) {
-      filteredStats.push(s);
-    }
-  }
+function filterGames(snapshot: PublicSnapshot, matches: PubMatch[], isAllWeeks: boolean): WeekScopedData {
+  const matchIds = new Set(matches.map(match => match.id));
+  const games = snapshot.games.filter(game => matchIds.has(game.match_id));
+  const gameIds = new Set(games.map(game => game.id));
+  const stats = snapshot.stats.filter(stat => gameIds.has(stat.game_id));
+  const filtered = { ...snapshot, matches, games, stats };
+  return { snapshot: filtered, indexes: buildIndexes(filtered), isAllWeeks };
+}
 
-  const filtered: PublicSnapshot = {
-    ...snapshot,
-    matches: filteredMatches,
-    games: filteredGames,
-    stats: filteredStats,
-  };
-  return {
-    snapshot: filtered,
-    indexes: buildIndexes(filtered),
-    isAllWeeks: false,
-  };
+export function scopeStatsPhase(snapshot: PublicSnapshot, indexes: SnapshotIndexes, phase: StatsPhase): WeekScopedData {
+  if (phase === "all") return { snapshot, indexes, isAllWeeks: true };
+  const matches = snapshot.matches.filter(match => phase === "playoffs"
+    ? isPostseason(match)
+    : ["", "regular", "regular_season", "regular-season", "group"].includes((match.phase ?? "").toLowerCase()));
+  return filterGames(snapshot, matches, true);
+}
+
+// The shared rating engines accept regular fixtures only. Adapt just the
+// selected games for this calculation, keeping the source and awards intact.
+export function statsRatingScope(scope: WeekScopedData): WeekScopedData {
+  if (!scope.snapshot.matches.some(isPostseason)) return scope;
+  const matches = scope.snapshot.matches.map(match =>
+    isPostseason(match) ? { ...match, phase: "group" } : match);
+  const snapshot = { ...scope.snapshot, matches };
+  return { ...scope, snapshot, indexes: buildIndexes(snapshot) };
 }
 
 /**
@@ -187,52 +177,14 @@ export function scopeSnapshotThroughWeek(
   indexes: SnapshotIndexes,
   weekValue: string,
 ): WeekScopedData {
-  if (weekValue === "all") {
-    return { snapshot, indexes, isAllWeeks: true };
-  }
   const week = Number(weekValue);
   if (!Number.isFinite(week) || week < 1) {
     return { snapshot, indexes, isAllWeeks: true };
   }
-
-  const weekMatchIds = new Set<string>();
-  const filteredMatches: PubMatch[] = [];
-  for (const m of snapshot.matches) {
-    if ((m.phase ?? "").toLowerCase() === "playoff") continue;
-    const mw = matchWeekNumber(m);
-    if (mw != null && mw <= week) {
-      weekMatchIds.add(m.id);
-      filteredMatches.push(m);
-    }
-  }
-
-  const weekGameIds = new Set<string>();
-  const filteredGames: PubGame[] = [];
-  for (const g of snapshot.games) {
-    if (weekMatchIds.has(g.match_id)) {
-      weekGameIds.add(g.id);
-      filteredGames.push(g);
-    }
-  }
-
-  const filteredStats: PubStat[] = [];
-  for (const s of snapshot.stats) {
-    if (weekGameIds.has(s.game_id)) {
-      filteredStats.push(s);
-    }
-  }
-
-  const filtered: PublicSnapshot = {
-    ...snapshot,
-    matches: filteredMatches,
-    games: filteredGames,
-    stats: filteredStats,
-  };
-  return {
-    snapshot: filtered,
-    indexes: buildIndexes(filtered),
-    isAllWeeks: false,
-  };
+  return filterGames(snapshot, snapshot.matches.filter(match => {
+    const number = matchWeekNumber(match);
+    return !isPostseason(match) && number != null && number <= week;
+  }), false);
 }
 
 /**
@@ -260,6 +212,6 @@ export function buildScopeLabel(
   );
   const seasonName = season?.name ?? "Selected season";
   const weekPart = weekValue === "all" ? "All Weeks" : `Week ${weekValue}`;
-  const hasPlayoffs = weekValue === "all" && snapshot.matches.some((m) => m.phase?.toLowerCase() === "playoff");
+  const hasPlayoffs = weekValue === "all" && snapshot.matches.some(isPostseason);
   return hasPlayoffs ? `${seasonName} · All Weeks` : `${seasonName} · Regular Season · ${weekPart}`;
 }
